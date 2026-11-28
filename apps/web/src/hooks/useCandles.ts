@@ -106,6 +106,14 @@ function openLiveStream(
     }
     // The upstream reconnected: candles may have been missed, so reload history.
     source.addEventListener('resync', onResync)
+
+    // EventSource also reconnects on its own (server restart, stalled client);
+    // the first open is the initial connection, later ones mean a gap.
+    let opened = false
+    source.onopen = () => {
+      if (opened) onResync()
+      opened = true
+    }
     return source
   } catch {
     return null

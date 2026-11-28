@@ -78,6 +78,8 @@ export function createCandleStreamHub(options: CandleStreamHubOptions): CandleSt
   function connect(stream: Stream, isReconnect = false): void {
     if (isReconnect) {
       for (const listener of stream.listeners) listener({ type: 'resync' })
+      // A resync write can drop a stalled client; do not open a socket nobody reads.
+      if (stream.listeners.size === 0) return
     }
 
     stream.socket = createSocket(streamUrl(stream.key), {
