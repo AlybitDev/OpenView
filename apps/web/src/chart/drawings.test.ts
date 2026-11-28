@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   createDrawing,
+  FIB_LEVELS,
+  rayEnd,
   drawingToScreen,
   hitTest,
   hitTestAnchor,
@@ -75,6 +77,68 @@ describe('hitTest', () => {
   it('ignores drawings with missing anchors', () => {
     const broken: Drawing = { id: 'c', kind: 'trendline', points: [], color: '#fff' }
     expect(hitTest(broken, { x: 50, y: 50 }, context)).toBe(false)
+  })
+})
+
+const ray: Drawing = createDrawing('ray', trendline.points, { id: 'r', color: '#f0b90b' })
+const rectangle: Drawing = createDrawing(
+  'rectangle',
+  [
+    { index: 1, price: 120 },
+    { index: 6, price: 180 },
+  ],
+  { id: 'rect', color: '#f0b90b' },
+)
+const fibonacci: Drawing = createDrawing(
+  'fibonacci',
+  [
+    { index: 0, price: 100 },
+    { index: 9, price: 200 },
+  ],
+  { id: 'fib', color: '#f0b90b' },
+)
+
+describe('rays', () => {
+  it('extends to the plot edge in the drawing direction', () => {
+    const end = rayEnd({ x: 50, y: 50 }, { x: 70, y: 60 }, context.plot)
+    expect(end.x).toBeCloseTo(100, 6)
+    expect(end.y).toBeCloseTo(75, 6)
+  })
+
+  it('hits along the extension beyond the second anchor', () => {
+    // The trendline runs 5,100 -> 95,0; the extension continues past 95.
+    expect(hitTest(ray, { x: 60, y: 40 }, context)).toBe(true)
+  })
+
+  it('misses behind the origin', () => {
+    expect(hitTest(ray, { x: 0, y: 105 }, context)).toBe(false)
+  })
+})
+
+describe('rectangles', () => {
+  it('hits inside the shape', () => {
+    expect(hitTest(rectangle, { x: 30, y: 60 }, context)).toBe(true)
+  })
+
+  it('hits the border', () => {
+    expect(hitTest(rectangle, { x: 15, y: 40 }, context)).toBe(true)
+  })
+
+  it('misses outside', () => {
+    expect(hitTest(rectangle, { x: 90, y: 90 }, context)).toBe(false)
+  })
+})
+
+describe('fibonacci', () => {
+  it('hits every level', () => {
+    for (const level of FIB_LEVELS) {
+      const y = 100 + (0 - 100) * level
+      expect(hitTest(fibonacci, { x: 50, y }, context)).toBe(true)
+    }
+  })
+
+  it('misses between levels', () => {
+    expect(hitTest(fibonacci, { x: 50, y: 70 }, context, 3)).toBe(false)
   })
 })
 

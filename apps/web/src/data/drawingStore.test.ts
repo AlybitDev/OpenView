@@ -49,6 +49,22 @@ describe('createDrawingStore', () => {
     expect(store.load('BTCUSDT|15m')).toEqual([])
   })
 
+  it('accepts the newer drawing kinds', () => {
+    const storage = memoryStorage()
+    const store = createDrawingStore(storage)
+    const rectangle = createDrawing(
+      'rectangle',
+      [
+        { index: 1, price: 10 },
+        { index: 4, price: 20 },
+      ],
+      { id: 'r', color: '#fff' },
+    )
+
+    store.save('A', [rectangle])
+    expect(store.load('A')).toEqual([rectangle])
+  })
+
   it('drops entries that are not drawings', () => {
     const storage = memoryStorage({
       'openview:drawings': JSON.stringify({

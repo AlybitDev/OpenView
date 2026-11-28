@@ -15,8 +15,11 @@ const DEFAULT_BARS = 200
 const TOOLS: readonly { id: Tool; label: string; title: string }[] = [
   { id: 'cursor', label: 'Cursor', title: 'Pan, zoom and crosshair' },
   { id: 'select', label: 'Select', title: 'Click a drawing to select it, drag to move, Del to remove' },
-  { id: 'trendline', label: 'Trend line', title: 'Drag between two points' },
-  { id: 'horizontal', label: 'Horizontal', title: 'Click to mark a price level' },
+  { id: 'trendline', label: 'Trend', title: 'Drag between two points' },
+  { id: 'horizontal', label: 'Horiz', title: 'Click to mark a price level' },
+  { id: 'ray', label: 'Ray', title: 'Drag: line extended from the first point' },
+  { id: 'rectangle', label: 'Rect', title: 'Drag: box between two corners' },
+  { id: 'fibonacci', label: 'Fib', title: 'Drag: fibonacci retracement between two points' },
 ]
 
 export default function App() {
