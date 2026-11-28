@@ -28,6 +28,8 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
   /** null means "follow the latest bars"; set once the user pans or zooms. */
   const [viewport, setViewport] = useState<Viewport | null>(null)
   const dragRef = useRef<{ startX: number; from: number; count: number } | null>(null)
+  /** Trackpads emit many tiny deltas; one zoom step per threshold. */
+  const wheelRef = useRef(0)
 
   const onHoverChangeRef = useRef(onHoverChange)
   useEffect(() => {
@@ -115,14 +117,15 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
 
     const bounds = event.currentTarget.getBoundingClientRect()
     const plot = plotRect(bounds.width, bounds.height)
-    const anchor = xToIndex(
-      event.clientX - bounds.left,
-      range.from,
-      range.to,
-      plot,
-    )
+
+    wheelRef.current += event.deltaY
+    const step = wheelRef.current
+    if (Math.abs(step) < 25) return
+    wheelRef.current = 0
+
+    const anchor = xToIndex(event.clientX - bounds.left, range.from, range.to, plot)
     // deltaY > 0 (scroll down) zooms out, like other charting tools.
-    const factor = Math.exp(event.deltaY * 0.0015)
+    const factor = Math.exp(step * 0.0015)
     setViewport(zoomViewport(range, factor, anchor, candles.length))
   }
 
@@ -131,16 +134,18 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
     const plot = plotRect(bounds.width, bounds.height)
 
     const drag = dragRef.current
+    let visible = range
     if (drag) {
-      const slot = Math.max(1, plot.width / drag.count)
+      // Bar width from the actual plot, not a 1px floor: with hundreds of bars
+      // the slot is sub-pixel and a floor would halve the drag distance.
+      const slot = plot.width > 0 ? plot.width / drag.count : 1
       const deltaBars = -(event.clientX - drag.startX) / slot
-      setViewport(
-        panViewport(
-          { from: drag.from, to: drag.from + drag.count },
-          deltaBars,
-          candles.length,
-        ),
+      visible = panViewport(
+        { from: drag.from, to: drag.from + drag.count },
+        deltaBars,
+        candles.length,
       )
+      setViewport(visible)
     }
 
     const x = event.clientX - bounds.left
@@ -155,7 +160,7 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
     }
 
     setHover({ x, y })
-    const index = xToIndex(x, range.from, range.to, plot)
+    const index = xToIndex(x, visible.from, visible.to, plot)
     const candle = candles[index]
     onHoverChange?.(candle ? { index, candle } : null)
   }
