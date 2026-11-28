@@ -118,7 +118,7 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
     const bounds = event.currentTarget.getBoundingClientRect()
     const plot = plotRect(bounds.width, bounds.height)
 
-    wheelRef.current += event.deltaY
+    wheelRef.current += wheelDeltaPixels(event)
     const step = wheelRef.current
     if (Math.abs(step) < 25) return
     wheelRef.current = 0
@@ -204,4 +204,14 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
       />
     </div>
   )
+}
+
+/** `deltaY` is pixels, lines or pages depending on `deltaMode`; normalize to pixels. */
+function wheelDeltaPixels(event: WheelEvent<HTMLCanvasElement>): number {
+  const PIXELS_PER_LINE = 16
+  const PIXELS_PER_PAGE = 400
+
+  if (event.deltaMode === 1) return event.deltaY * PIXELS_PER_LINE
+  if (event.deltaMode === 2) return event.deltaY * PIXELS_PER_PAGE
+  return event.deltaY
 }
