@@ -80,10 +80,6 @@
   margin-left: 4px;
 }
 
-.clear-drawings {
-  color: var(--text-muted);
-}
-
 .button-group button:focus-visible,
 .chart-message button:focus-visible {
   outline: 1px solid var(--focus);

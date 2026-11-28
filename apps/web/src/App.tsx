@@ -1,11 +1,10 @@
 import { INTERVALS, type Interval } from '@openview/shared'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import type { Viewport } from './chart/types'
 import { visibleRange } from './chart/scales'
 import { tailViewport } from './chart/viewport'
 import { CandlestickChart, type HoverInfo } from './components/CandlestickChart'
 import { DrawingLayer, type Tool } from './components/DrawingLayer'
-import { browserDrawingStore } from './data/drawingStore'
 import { useCandles } from './hooks/useCandles'
 import { formatCompact, formatPercent, formatPrice } from './lib/format'
 import './App.css'
@@ -15,6 +14,7 @@ const DEFAULT_BARS = 200
 
 const TOOLS: readonly { id: Tool; label: string; title: string }[] = [
   { id: 'cursor', label: 'Cursor', title: 'Pan, zoom and crosshair' },
+  { id: 'select', label: 'Select', title: 'Click a drawing to select it, drag to move, Del to remove' },
   { id: 'trendline', label: 'Trend line', title: 'Drag between two points' },
   { id: 'horizontal', label: 'Horizontal', title: 'Click to mark a price level' },
 ]
@@ -25,7 +25,6 @@ export default function App() {
   const [timeframe, setTimeframe] = useState<Interval>('15m')
   const [hover, setHover] = useState<HoverInfo | null>(null)
   const [tool, setTool] = useState<Tool>('cursor')
-  const [clearToken, setClearToken] = useState(0)
   const [viewportState, setViewportState] = useState<{ key: string; range: Viewport | null }>({
     key: '',
     range: null,
@@ -36,8 +35,6 @@ export default function App() {
   const seriesKey = `${symbol}|${timeframe}`
   const storedRange = viewportState.key === seriesKey ? viewportState.range : null
   const range = visibleRange(candles.length, storedRange ?? tailViewport(candles.length, DEFAULT_BARS))
-
-  const store = useMemo(() => browserDrawingStore(), [])
 
   const first = candles.at(0)
   const last = candles.at(-1)
@@ -61,11 +58,6 @@ export default function App() {
   function handleTimeframe(next: Interval) {
     setTimeframe(next)
     setTool('cursor')
-  }
-
-  function handleClearDrawings() {
-    store.clear(seriesKey)
-    setClearToken((value) => value + 1)
   }
 
   return (
@@ -112,9 +104,6 @@ export default function App() {
               {option.label}
             </button>
           ))}
-          <button type="button" className="clear-drawings" onClick={handleClearDrawings}>
-            Clear
-          </button>
         </div>
 
         {active && (
@@ -173,7 +162,6 @@ export default function App() {
         {candles.length > 0 && (
           <DrawingLayer
             key={seriesKey}
-            clearToken={clearToken}
             candles={candles}
             range={range}
             tool={tool}

@@ -81,6 +81,35 @@ export function hitTestAnchor(
   return -1
 }
 
+export function translateDrawing(
+  drawing: Drawing,
+  deltaIndex: number,
+  deltaPrice: number,
+): Drawing {
+  return {
+    ...drawing,
+    points: drawing.points.map((point) => ({
+      index: point.index + deltaIndex,
+      price: point.price + deltaPrice,
+    })),
+  }
+}
+
+export function moveAnchor(
+  drawing: Drawing,
+  anchorIndex: number,
+  point: DrawingPoint,
+): Drawing {
+  return {
+    ...drawing,
+    points: drawing.points.map((current, index) => (index === anchorIndex ? point : current)),
+  }
+}
+
+export function removeDrawing(drawings: readonly Drawing[], id: string): Drawing[] {
+  return drawings.filter((drawing) => drawing.id !== id)
+}
+
 export function createDrawing(
   kind: DrawingKind,
   points: DrawingPoint[],
