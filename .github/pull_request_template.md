@@ -18,8 +18,8 @@ Closes #
 ## Checklist
 
 - [ ] One logical change; no unrelated edits or formatting churn
-- [ ] `npm run lint && npm run build && npm test` pass locally
-- [ ] New logic in `src/chart/` has a unit test
+- [ ] `npm run lint && npm test && npm run build` pass locally
+- [ ] New logic in `apps/web/src/chart/` or `apps/server/` has a unit test
 - [ ] UI change has a screenshot above
 - [ ] No new dependency, or the PR body justifies it (licence + size)
 - [ ] Follows the conventions in [AGENTS.md](../AGENTS.md)
