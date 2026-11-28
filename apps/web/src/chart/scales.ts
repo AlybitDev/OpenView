@@ -67,10 +67,10 @@ export function xToIndex(x: number, from: number, to: number, plot: PlotRect): n
   return clamp(index, from, to - 1)
 }
 
-/** Body width in pixels, leaving a visible gap between neighbouring candles. */
+/** Body width in pixels: 70% of the slot, capped so few candles stay readable. */
 export function candleWidth(plot: PlotRect, count: number): number {
   if (count <= 0) return 0
-  return Math.max(1, (plot.width / count) * 0.7)
+  return Math.min(24, Math.max(1, (plot.width / count) * 0.7))
 }
 
 /** Clamp a viewport to the available data. */

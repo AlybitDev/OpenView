@@ -50,11 +50,10 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
   }, [])
 
   const lastCandle = candles[candles.length - 1]
-  const canRender = candles.length > 1 && size.width > 2 && size.height > 2
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas || !canRender) return
+    if (!canvas || size.width < 2 || size.height < 2) return
 
     const { width, height } = size
     const frame = requestAnimationFrame(() => {
@@ -65,6 +64,13 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
       const ctx = canvas.getContext('2d')
       if (!ctx) return
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+      // An empty series must not leave the previous chart on screen.
+      if (candles.length === 0) {
+        ctx.fillStyle = darkTheme.background
+        ctx.fillRect(0, 0, width, height)
+        return
+      }
 
       const plot = plotRect(width, height)
       const range = visibleRange(candles.length, { from: 0, to: candles.length })
@@ -90,7 +96,7 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [candles, size, hover, canRender])
+  }, [candles, size, hover])
 
   const ariaLabel = useMemo(() => {
     if (!lastCandle) return 'Candlestick chart with no data'
@@ -133,7 +139,6 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
       />
-      {!canRender && <p className="chart-empty">Loading chart…</p>}
     </div>
   )
 }

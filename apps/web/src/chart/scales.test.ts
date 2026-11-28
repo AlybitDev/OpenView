@@ -83,6 +83,11 @@ describe('candleWidth', () => {
     expect(candleWidth(plot, 10)).toBeCloseTo(7, 10)
   })
 
+  it('caps the body width so a handful of candles stay readable', () => {
+    expect(candleWidth(plot, 1)).toBe(24)
+    expect(candleWidth(plot, 2)).toBe(24)
+  })
+
   it('never goes below one pixel', () => {
     expect(candleWidth(plot, 1000)).toBe(1)
   })

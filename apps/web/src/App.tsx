@@ -1,19 +1,37 @@
-import { useState } from 'react'
+import { INTERVALS, type Interval } from '@openview/shared'
+import { useState, type FormEvent } from 'react'
 import { CandlestickChart, type HoverInfo } from './components/CandlestickChart'
-import { generateCandles } from './chart/sampleData'
+import { useCandles } from './hooks/useCandles'
 import { formatCompact, formatPercent, formatPrice } from './lib/format'
 import './App.css'
 
-const candles = generateCandles()
-const first = candles[0]
-const last = candles[candles.length - 1]
+const DEFAULT_SYMBOL = 'BTCUSDT'
 
 export default function App() {
+  const [symbol, setSymbol] = useState(DEFAULT_SYMBOL)
+  const [draft, setDraft] = useState(DEFAULT_SYMBOL)
+  const [timeframe, setTimeframe] = useState<Interval>('15m')
   const [hover, setHover] = useState<HoverInfo | null>(null)
-  const active = hover?.candle ?? last
-  const isUp = active.close >= active.open
-  const barChange = ((active.close - active.open) / active.open) * 100
-  const seriesChange = ((last.close - first.close) / first.close) * 100
+
+  const { candles, loading, error, reload } = useCandles({ symbol, interval: timeframe, limit: 500 })
+
+  const first = candles.at(0)
+  const last = candles.at(-1)
+  // A hovered candle belongs to the series that produced it: a new response
+  // hands us new objects, so the stale one no longer matches its index.
+  const hoveredCandle = hover && candles[hover.index] === hover.candle ? hover.candle : undefined
+  const active = hoveredCandle ?? last
+  const isUp = active ? active.close >= active.open : true
+  const barChange = active ? ((active.close - active.open) / active.open) * 100 : 0
+  const seriesChange = first && last ? ((last.close - first.close) / first.close) * 100 : 0
+
+  function handleSymbolSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const next = draft.trim().toUpperCase()
+    if (next && next !== symbol) {
+      setSymbol(next)
+    }
+  }
 
   return (
     <div className="app">
@@ -23,54 +41,102 @@ export default function App() {
           <span className="brand-name">OpenView</span>
         </div>
 
-        <div className="symbol">
-          <span className="symbol-name">OVX</span>
-          <span className="symbol-tag">15m · demo</span>
+        <form className="symbol-form" onSubmit={handleSymbolSubmit}>
+          <input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            aria-label="Symbol"
+            spellCheck={false}
+            autoComplete="off"
+            maxLength={20}
+          />
+        </form>
+
+        <div className="timeframes" role="group" aria-label="Timeframe">
+          {INTERVALS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={option === timeframe}
+              onClick={() => setTimeframe(option)}
+            >
+              {option}
+            </button>
+          ))}
         </div>
 
-        <div className="quote">
-          <span className={`quote-price ${isUp ? 'is-up' : 'is-down'}`}>
-            {formatPrice(active.close)}
-          </span>
-          <span className={`quote-change ${isUp ? 'is-up' : 'is-down'}`}>
-            {formatPercent(barChange)}
-          </span>
-        </div>
+        {active && (
+          <>
+            <div className="quote">
+              <span className={`quote-price ${isUp ? 'is-up' : 'is-down'}`}>
+                {formatPrice(active.close)}
+              </span>
+              <span className={`quote-change ${isUp ? 'is-up' : 'is-down'}`}>
+                {formatPercent(barChange)}
+              </span>
+            </div>
 
-        <dl className="stats">
-          <div>
-            <dt>O</dt>
-            <dd>{formatPrice(active.open)}</dd>
-          </div>
-          <div>
-            <dt>H</dt>
-            <dd>{formatPrice(active.high)}</dd>
-          </div>
-          <div>
-            <dt>L</dt>
-            <dd>{formatPrice(active.low)}</dd>
-          </div>
-          <div>
-            <dt>C</dt>
-            <dd>{formatPrice(active.close)}</dd>
-          </div>
-          <div>
-            <dt>V</dt>
-            <dd>{formatCompact(active.volume)}</dd>
-          </div>
-        </dl>
+            <dl className="stats">
+              <div>
+                <dt>O</dt>
+                <dd>{formatPrice(active.open)}</dd>
+              </div>
+              <div>
+                <dt>H</dt>
+                <dd>{formatPrice(active.high)}</dd>
+              </div>
+              <div>
+                <dt>L</dt>
+                <dd>{formatPrice(active.low)}</dd>
+              </div>
+              <div>
+                <dt>C</dt>
+                <dd>{formatPrice(active.close)}</dd>
+              </div>
+              <div>
+                <dt>V</dt>
+                <dd>{formatCompact(active.volume)}</dd>
+              </div>
+            </dl>
 
-        <div className="period">
-          <span className={seriesChange >= 0 ? 'is-up' : 'is-down'}>
-            {formatPercent(seriesChange)}
-          </span>{' '}
-          over {candles.length} bars
-        </div>
+            <div className="period">
+              <span className={seriesChange >= 0 ? 'is-up' : 'is-down'}>
+                {formatPercent(seriesChange)}
+              </span>{' '}
+              over {candles.length} bars
+            </div>
+          </>
+        )}
       </header>
 
       <main className="chart-area">
-        <CandlestickChart candles={candles} onHoverChange={setHover} />
-        <p className="watermark">OpenView · sample data</p>
+        <CandlestickChart key={`${symbol}|${timeframe}`} candles={candles} onHoverChange={setHover} />
+
+        {!loading && error && (
+          <div className="chart-message" role="alert">
+            <p className="chart-message-title">
+              {symbol} · {timeframe}
+            </p>
+            <p>{error}</p>
+            <button type="button" onClick={reload}>
+              Retry
+            </button>
+          </div>
+        )}
+
+        {loading && candles.length === 0 && (
+          <p className="chart-message chart-message-title">
+            Loading {symbol} · {timeframe}…
+          </p>
+        )}
+
+        {!loading && !error && candles.length === 0 && (
+          <p className="chart-message chart-message-title">
+            No candles for {symbol} · {timeframe}
+          </p>
+        )}
+
+        <p className="watermark">OpenView · Binance</p>
       </main>
     </div>
   )
