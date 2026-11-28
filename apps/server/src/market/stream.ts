@@ -29,12 +29,18 @@ export interface CandleStreamHubOptions {
   clearTimeoutFn?: (handle: unknown) => void
 }
 
+/** Either a live candle, or a heads-up that the upstream reconnected and
+ *  candles may have been missed while it was down. */
+export type StreamEvent =
+  | { type: 'candle'; candle: LiveCandle }
+  | { type: 'resync' }
+
 export interface Subscription {
   close(): void
 }
 
 export interface CandleStreamHub {
-  subscribe(key: StreamKey, listener: (candle: LiveCandle) => void): Subscription
+  subscribe(key: StreamKey, listener: (event: StreamEvent) => void): Subscription
   /** Open upstream connections; one per active symbol+interval. */
   upstreamCount(): number
   /** Close every upstream socket (shutdown, tests). */
@@ -44,7 +50,7 @@ export interface CandleStreamHub {
 interface Stream {
   key: StreamKey
   socket: SocketLike | null
-  listeners: Set<(candle: LiveCandle) => void>
+  listeners: Set<(event: StreamEvent) => void>
   reconnect: unknown | null
 }
 
@@ -69,19 +75,23 @@ export function createCandleStreamHub(options: CandleStreamHubOptions): CandleSt
 
   const streams = new Map<string, Stream>()
 
-  function connect(stream: Stream): void {
+  function connect(stream: Stream, isReconnect = false): void {
+    if (isReconnect) {
+      for (const listener of stream.listeners) listener({ type: 'resync' })
+    }
+
     stream.socket = createSocket(streamUrl(stream.key), {
       onMessage(payload) {
         const candle = parseKline(payload)
         if (!candle) return
-        for (const listener of stream.listeners) listener(candle)
+        for (const listener of stream.listeners) listener({ type: 'candle', candle })
       },
       onClose() {
         stream.socket = null
         if (stream.listeners.size === 0) return
         stream.reconnect = setTimeoutFn(() => {
           stream.reconnect = null
-          if (stream.listeners.size > 0) connect(stream)
+          if (stream.listeners.size > 0) connect(stream, true)
         }, reconnectDelayMs)
       },
     })
@@ -122,6 +132,9 @@ export function createCandleStreamHub(options: CandleStreamHubOptions): CandleSt
 
     shutdown() {
       for (const stream of streams.values()) {
+        // Drop listeners first: closing the socket fires onClose, which would
+        // otherwise schedule a reconnect we no longer track.
+        stream.listeners.clear()
         if (stream.reconnect !== null) clearTimeoutFn(stream.reconnect)
         stream.socket?.close()
       }

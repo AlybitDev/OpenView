@@ -33,9 +33,18 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     registerCandleRoutes(app, candleSource)
   }
 
+  const activeStreams = new Set<() => void>()
+
   if (liveStream) {
-    registerStreamRoute(app, liveStream)
+    registerStreamRoute(app, liveStream, activeStreams)
   }
+
+  // An open SSE response never completes on its own; end them before Fastify
+  // waits for the HTTP server to drain.
+  app.addHook('preClose', async () => {
+    for (const close of [...activeStreams]) close()
+    activeStreams.clear()
+  })
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {

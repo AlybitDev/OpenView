@@ -51,13 +51,18 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
       .then((response) => {
         if (controller.signal.aborted) return
         setResult({ key: requestKey, candles: response.candles, error: null })
-        source = openLiveStream(symbol, interval, (candle) => {
-          setResult((current) =>
-            current.key === requestKey
-              ? { ...current, candles: applyCandle(current.candles, candle) }
-              : current,
-          )
-        })
+        source = openLiveStream(
+          symbol,
+          interval,
+          (candle) => {
+            setResult((current) =>
+              current.key === requestKey
+                ? { ...current, candles: applyCandle(current.candles, candle) }
+                : current,
+            )
+          },
+          () => setRequestNonce((value) => value + 1),
+        )
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return
@@ -87,6 +92,7 @@ function openLiveStream(
   symbol: string,
   interval: string,
   onCandle: (candle: Candle) => void,
+  onResync: () => void,
 ): EventSource | null {
   if (typeof EventSource === 'undefined') return null
 
@@ -98,6 +104,8 @@ function openLiveStream(
       const candle = parseLiveCandle(event.data)
       if (candle) onCandle(candle)
     }
+    // The upstream reconnected: candles may have been missed, so reload history.
+    source.addEventListener('resync', onResync)
     return source
   } catch {
     return null

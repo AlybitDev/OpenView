@@ -1,4 +1,4 @@
-import type { CandleStreamHub, LiveCandle } from '../market/stream.ts'
+import type { CandleStreamHub } from '../market/stream.ts'
 import type { FastifyInstance } from 'fastify'
 import { ApiError } from '../errors.ts'
 import { parseCandlesQuery } from '../market/query.ts'
@@ -7,9 +7,14 @@ const HEARTBEAT_MS = 15_000
 
 /**
  * Server-sent events: one upstream exchange socket feeds every connected
- * browser, and the client needs nothing beyond `EventSource`.
+ * browser. Stalled clients are disconnected rather than buffered — their
+ * EventSource reconnects and resyncs from history.
  */
-export function registerStreamRoute(app: FastifyInstance, hub: CandleStreamHub): void {
+export function registerStreamRoute(
+  app: FastifyInstance,
+  hub: CandleStreamHub,
+  activeStreams: Set<() => void>,
+): void {
   app.get('/api/stream', (request, reply) => {
     const parsed = parseCandlesQuery(request.query)
     if (!parsed.ok) {
@@ -25,19 +30,39 @@ export function registerStreamRoute(app: FastifyInstance, hub: CandleStreamHub):
       connection: 'keep-alive',
       'x-accel-buffering': 'no',
     })
-    reply.raw.write(': connected\n\n')
 
-    const subscription = hub.subscribe(key, (candle: LiveCandle) => {
-      reply.raw.write(`data: ${JSON.stringify(candle)}\n\n`)
+    let heartbeat: ReturnType<typeof setInterval> | undefined
+    let subscription: { close(): void } | undefined
+    let closed = false
+
+    const close = () => {
+      if (closed) return
+      closed = true
+      if (heartbeat) clearInterval(heartbeat)
+      subscription?.close()
+      activeStreams.delete(close)
+      if (!reply.raw.writableEnded) reply.raw.end()
+    }
+
+    const send = (chunk: string) => {
+      if (closed) return
+      // `false` means the socket buffer is full: the client stopped reading.
+      if (!reply.raw.write(chunk)) close()
+    }
+
+    activeStreams.add(close)
+    send(': connected\n\n')
+
+    subscription = hub.subscribe(key, (event) => {
+      if (event.type === 'resync') {
+        send('event: resync\ndata: {}\n\n')
+        return
+      }
+      send(`data: ${JSON.stringify(event.candle)}\n\n`)
     })
 
-    const heartbeat = setInterval(() => {
-      reply.raw.write(': ping\n\n')
-    }, HEARTBEAT_MS)
+    heartbeat = setInterval(() => send(': ping\n\n'), HEARTBEAT_MS)
 
-    request.raw.on('close', () => {
-      clearInterval(heartbeat)
-      subscription.close()
-    })
+    request.raw.on('close', close)
   })
 }

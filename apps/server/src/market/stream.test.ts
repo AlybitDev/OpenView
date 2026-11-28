@@ -84,7 +84,10 @@ describe('createCandleStreamHub', () => {
 
     expect(a).toHaveBeenCalledTimes(1)
     expect(b).toHaveBeenCalledTimes(1)
-    expect(a.mock.calls[0]?.[0]).toMatchObject({ close: 59317.59, closed: false })
+    expect(a.mock.calls[0]?.[0]).toMatchObject({
+      type: 'candle',
+      candle: { close: 59317.59, closed: false },
+    })
 
     hub.shutdown()
   })
@@ -152,6 +155,26 @@ describe('createCandleStreamHub', () => {
     expect(created).toHaveLength(1)
 
     vi.useRealTimers()
+  })
+
+  it('announces a resync when the upstream reconnects', () => {
+    vi.useFakeTimers()
+    const { createSocket, created } = fakeSockets()
+    const hub = createCandleStreamHub({
+      createSocket,
+      streamUrl: () => 'wss://upstream',
+      reconnectDelayMs: 500,
+    })
+
+    const listener = vi.fn()
+    hub.subscribe(key, listener)
+    created[0]?.handlers.onClose()
+    vi.advanceTimersByTime(500)
+
+    expect(listener).toHaveBeenCalledWith({ type: 'resync' })
+
+    vi.useRealTimers()
+    hub.shutdown()
   })
 
   it('ignores unparsable messages', () => {
