@@ -204,13 +204,13 @@
 
 @media (max-width: 820px) {
   .toolbar {
-    gap: 16px;
+    flex-wrap: wrap;
+    gap: 12px;
     padding: 8px 12px;
   }
 
   .stats,
-  .period,
-  .button-group[aria-label='Drawing tools'] {
+  .period {
     display: none;
   }
 }

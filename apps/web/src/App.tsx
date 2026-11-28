@@ -25,7 +25,7 @@ export default function App() {
   const [timeframe, setTimeframe] = useState<Interval>('15m')
   const [hover, setHover] = useState<HoverInfo | null>(null)
   const [tool, setTool] = useState<Tool>('cursor')
-  const [layerVersion, setLayerVersion] = useState(0)
+  const [clearToken, setClearToken] = useState(0)
   const [viewportState, setViewportState] = useState<{ key: string; range: Viewport | null }>({
     key: '',
     range: null,
@@ -65,7 +65,7 @@ export default function App() {
 
   function handleClearDrawings() {
     store.clear(seriesKey)
-    setLayerVersion((value) => value + 1)
+    setClearToken((value) => value + 1)
   }
 
   return (
@@ -163,6 +163,7 @@ export default function App() {
 
       <main className="chart-area">
         <CandlestickChart
+          key={seriesKey}
           candles={candles}
           range={range}
           onRangeChange={(next) => setViewportState({ key: seriesKey, range: next })}
@@ -171,7 +172,8 @@ export default function App() {
 
         {candles.length > 0 && (
           <DrawingLayer
-            key={`${seriesKey}|${layerVersion}`}
+            key={seriesKey}
+            clearToken={clearToken}
             candles={candles}
             range={range}
             tool={tool}

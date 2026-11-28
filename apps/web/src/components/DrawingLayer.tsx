@@ -23,11 +23,17 @@ interface DrawingLayerProps {
   range: Viewport
   tool: Tool
   seriesKey: string
+  /** Bumped by the Clear button; resets this layer without touching storage. */
+  clearToken: number
   onToolDone: () => void
 }
 
 interface Preview {
   start: DrawingPoint
+  /** Pointer-down position in pixels: the click threshold must not use the
+   *  rounded anchor, which can be half a slot away. */
+  startX: number
+  startY: number
   current: DrawingPoint
 }
 
@@ -40,14 +46,23 @@ export function DrawingLayer({
   range,
   tool,
   seriesKey,
+  clearToken,
   onToolDone,
 }: DrawingLayerProps) {
   const store = useMemo(() => browserDrawingStore(), [])
   const [drawings, setDrawings] = useState<Drawing[]>(() => store.load(seriesKey))
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [preview, setPreview] = useState<Preview | null>(null)
+  const [seenClear, setSeenClear] = useState(clearToken)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+
+  // Reset during render rather than in an effect: a failed storage write must
+  // not resurrect the drawings we just cleared.
+  if (clearToken !== seenClear) {
+    setSeenClear(clearToken)
+    setDrawings([])
+  }
 
   useEffect(() => {
     store.save(seriesKey, drawings)
@@ -135,14 +150,14 @@ export function DrawingLayer({
   function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
     if (tool === 'cursor' || candles.length === 0) return
 
-    const { point } = toPoint(event)
+    const { point, x, y } = toPoint(event)
     event.currentTarget.setPointerCapture(event.pointerId)
 
     if (tool === 'horizontal') {
       commit([point])
       return
     }
-    setPreview({ start: point, current: point })
+    setPreview({ start: point, startX: x, startY: y, current: point })
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
@@ -155,8 +170,7 @@ export function DrawingLayer({
     if (!preview) return
 
     const { point, x, y } = toPoint(event)
-    const start = drawingToScreen(preview.start, context)
-    const isClick = Math.hypot(x - start.x, y - start.y) < 5
+    const isClick = Math.hypot(x - preview.startX, y - preview.startY) < 5
 
     setPreview(null)
     if (isClick) return
