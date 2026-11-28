@@ -31,22 +31,55 @@
   letter-spacing: -0.01em;
 }
 
-.symbol {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-}
-
-.symbol-name {
-  font-size: 14px;
+.symbol-form input {
+  width: 108px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
   font-weight: 600;
+  text-transform: uppercase;
 }
 
-.symbol-tag {
+.symbol-form input:focus {
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.timeframes {
+  display: flex;
+  gap: 2px;
+}
+
+.timeframes button {
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
   color: var(--text-muted);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.timeframes button:hover {
+  background: rgb(255 255 255 / 4%);
+  color: var(--text);
+}
+
+.timeframes button[aria-pressed='true'] {
+  border-color: rgb(88 166 255 / 35%);
+  background: rgb(88 166 255 / 14%);
+  color: var(--text);
+}
+
+.timeframes button:focus-visible,
+.chart-message button:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .quote {
@@ -119,6 +152,46 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   pointer-events: none;
+}
+
+.chart-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 10px;
+  place-content: center;
+  justify-items: center;
+  margin: 0;
+  padding: 24px;
+  background: rgb(13 17 23 / 88%);
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.chart-message p {
+  margin: 0;
+}
+
+.chart-message-title {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chart-message button {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chart-message button:hover {
+  border-color: var(--focus);
 }
 
 @media (max-width: 820px) {

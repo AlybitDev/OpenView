@@ -133,7 +133,6 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
       />
-      {!canRender && <p className="chart-empty">Loading chart…</p>}
     </div>
   )
 }
