@@ -6,7 +6,7 @@ export interface DrawingPoint {
   price: number
 }
 
-export type DrawingKind = 'trendline' | 'horizontal'
+export type DrawingKind = 'trendline' | 'horizontal' | 'ray' | 'rectangle' | 'fibonacci'
 
 export interface Drawing {
   id: string
@@ -62,6 +62,39 @@ export function hitTest(
 
   const a = drawingToScreen(start, context)
   const b = drawingToScreen(end, context)
+
+  if (drawing.kind === 'ray') {
+    return distanceToRay(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance
+  }
+
+  if (drawing.kind === 'rectangle') {
+    const left = Math.min(a.x, b.x)
+    const right = Math.max(a.x, b.x)
+    const top = Math.min(a.y, b.y)
+    const bottom = Math.max(a.y, b.y)
+
+    const inside =
+      point.x >= left && point.x <= right && point.y >= top && point.y <= bottom
+    if (inside) return true
+
+    const edges: [number, number, number, number][] = [
+      [left, top, right, top],
+      [right, top, right, bottom],
+      [right, bottom, left, bottom],
+      [left, bottom, left, top],
+    ]
+    return edges.some(
+      ([x1, y1, x2, y2]) => distanceToSegment(point.x, point.y, x1, y1, x2, y2) <= tolerance,
+    )
+  }
+
+  if (drawing.kind === 'fibonacci') {
+    return FIB_LEVELS.some((level) => {
+      const y = a.y + (b.y - a.y) * level
+      return Math.abs(point.y - y) <= tolerance
+    })
+  }
+
   return distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance
 }
 
@@ -110,12 +143,51 @@ export function removeDrawing(drawings: readonly Drawing[], id: string): Drawing
   return drawings.filter((drawing) => drawing.id !== id)
 }
 
+/** Fibonacci retracement levels drawn between the two anchors. */
+export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const
+
+/** Where a ray starting at `a` and passing through `b` leaves the plot. */
+export function rayEnd(a: ScreenPoint, b: ScreenPoint, plot: PlotRect): ScreenPoint {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  if (dx === 0 && dy === 0) return b
+
+  const candidates: number[] = []
+  if (dx > 0) candidates.push((plot.x + plot.width - a.x) / dx)
+  if (dx < 0) candidates.push((plot.x - a.x) / dx)
+  if (dy > 0) candidates.push((plot.y + plot.height - a.y) / dy)
+  if (dy < 0) candidates.push((plot.y - a.y) / dy)
+
+  const positive = candidates.filter((value) => value > 0)
+  const t = positive.length > 0 ? Math.max(1, Math.min(...positive)) : 1
+  return { x: a.x + dx * t, y: a.y + dy * t }
+}
+
 export function createDrawing(
   kind: DrawingKind,
   points: DrawingPoint[],
   options: { id: string; color: string },
 ): Drawing {
   return { id: options.id, kind, points, color: options.color }
+}
+
+function distanceToRay(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const dx = bx - ax
+  const dy = by - ay
+  const lengthSquared = dx * dx + dy * dy
+  if (lengthSquared === 0) return Math.hypot(px - ax, py - ay)
+
+  const t = ((px - ax) * dx + (py - ay) * dy) / lengthSquared
+  if (t <= 0) return Math.hypot(px - ax, py - ay)
+
+  return Math.abs((px - ax) * dy - (py - ay) * dx) / Math.sqrt(lengthSquared)
 }
 
 function distanceToSegment(

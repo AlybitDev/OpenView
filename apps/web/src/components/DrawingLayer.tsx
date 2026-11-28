@@ -7,6 +7,8 @@ import {
   hitTestAnchor,
   moveAnchor,
   removeDrawing,
+  rayEnd,
+  FIB_LEVELS,
   screenToDrawing,
   translateDrawing,
   type Drawing,
@@ -27,7 +29,17 @@ import type { Viewport } from '../chart/types'
 import { browserDrawingStore } from '../data/drawingStore'
 import './DrawingLayer.css'
 
-export type Tool = 'cursor' | 'select' | 'trendline' | 'horizontal'
+export type Tool =
+  | 'cursor'
+  | 'select'
+  | 'trendline'
+  | 'horizontal'
+  | 'ray'
+  | 'rectangle'
+  | 'fibonacci'
+
+/** Tools that create a drawing when the pointer gesture ends. */
+type DrawTool = Exclude<Tool, 'cursor' | 'select'>
 
 export const DRAWING_COLOR = '#f0b90b'
 const SELECTED_COLOR = '#e6edf3'
@@ -139,7 +151,7 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
           ctx,
           {
             id: 'preview',
-            kind: 'trendline',
+            kind: tool as DrawTool,
             points: [preview.start, preview.current],
             color: DRAWING_COLOR,
           },
@@ -151,7 +163,7 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [drawings, preview, dragPreview, selectedId, context, size])
+  }, [drawings, preview, dragPreview, selectedId, context, size, tool])
 
   const commit = (next: Drawing[]) => {
     setHistory((current) => pushHistory(current, next))
@@ -290,11 +302,11 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
 
     setPreview(null)
     if (isClick) return
-    commit([...drawings, newDrawing('trendline', [preview.start, point])])
+    commit([...drawings, newDrawing(tool as DrawTool, [preview.start, point])])
     onToolDone()
   }
 
-  function newDrawing(kind: 'trendline' | 'horizontal', points: DrawingPoint[]): Drawing {
+  function newDrawing(kind: DrawTool, points: DrawingPoint[]): Drawing {
     return createDrawing(kind, points, { id: crypto.randomUUID(), color: DRAWING_COLOR })
   }
 
@@ -413,26 +425,71 @@ function drawDrawing(
   if (!start) return
 
   const a = drawingToScreen(start, context)
-  ctx.strokeStyle = options.selected ? SELECTED_COLOR : drawing.color
+  const colour = options.selected ? SELECTED_COLOR : drawing.color
+  ctx.strokeStyle = colour
+  ctx.fillStyle = colour
   ctx.lineWidth = options.selected ? 2 : 1.5
   ctx.setLineDash(options.dashed ? [5, 4] : [])
 
-  ctx.beginPath()
   if (drawing.kind === 'horizontal') {
+    ctx.beginPath()
     ctx.moveTo(context.plot.x, a.y)
     ctx.lineTo(context.plot.x + context.plot.width, a.y)
-  } else if (end) {
-    const b = drawingToScreen(end, context)
-    ctx.moveTo(a.x, a.y)
-    ctx.lineTo(b.x, b.y)
-  } else {
+    ctx.stroke()
+  } else if (!end) {
     return
-  }
-  ctx.stroke()
-  ctx.setLineDash([])
+  } else {
+    const b = drawingToScreen(end, context)
 
+    switch (drawing.kind) {
+      case 'ray': {
+        const tip = rayEnd(a, b, context.plot)
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(tip.x, tip.y)
+        ctx.stroke()
+        break
+      }
+      case 'rectangle': {
+        const x = Math.min(a.x, b.x)
+        const y = Math.min(a.y, b.y)
+        const width = Math.abs(b.x - a.x)
+        const height = Math.abs(b.y - a.y)
+
+        ctx.save()
+        ctx.globalAlpha = 0.12
+        ctx.fillRect(x, y, width, height)
+        ctx.restore()
+        ctx.strokeRect(x, y, width, height)
+        break
+      }
+      case 'fibonacci': {
+        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace'
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'bottom'
+        for (const level of FIB_LEVELS) {
+          const y = a.y + (b.y - a.y) * level
+          ctx.beginPath()
+          ctx.moveTo(context.plot.x, y)
+          ctx.lineTo(context.plot.x + context.plot.width, y)
+          ctx.stroke()
+          ctx.fillText(`${(level * 100).toFixed(1)}%`, context.plot.x + 4, y - 2)
+        }
+        break
+      }
+      default: {
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+        ctx.stroke()
+      }
+    }
+  }
+
+  ctx.setLineDash([])
   if (options.dashed) return
-  ctx.fillStyle = options.selected ? SELECTED_COLOR : drawing.color
+
+  ctx.fillStyle = colour
   for (const point of drawing.points) {
     const screen = drawingToScreen(point, context)
     ctx.beginPath()
