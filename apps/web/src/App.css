@@ -49,12 +49,12 @@
   outline-offset: 1px;
 }
 
-.timeframes {
+.button-group {
   display: flex;
   gap: 2px;
 }
 
-.timeframes button {
+.button-group button {
   padding: 4px 8px;
   border: 1px solid transparent;
   border-radius: 4px;
@@ -65,18 +65,26 @@
   cursor: pointer;
 }
 
-.timeframes button:hover {
+.button-group button:hover {
   background: rgb(255 255 255 / 4%);
   color: var(--text);
 }
 
-.timeframes button[aria-pressed='true'] {
+.button-group button[aria-pressed='true'] {
   border-color: rgb(88 166 255 / 35%);
   background: rgb(88 166 255 / 14%);
   color: var(--text);
 }
 
-.timeframes button:focus-visible,
+.button-group + .button-group {
+  margin-left: 4px;
+}
+
+.clear-drawings {
+  color: var(--text-muted);
+}
+
+.button-group button:focus-visible,
 .chart-message button:focus-visible {
   outline: 1px solid var(--focus);
   outline-offset: 1px;
@@ -201,7 +209,8 @@
   }
 
   .stats,
-  .period {
+  .period,
+  .button-group[aria-label='Drawing tools'] {
     display: none;
   }
 }

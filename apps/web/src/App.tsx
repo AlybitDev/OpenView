@@ -1,19 +1,43 @@
 import { INTERVALS, type Interval } from '@openview/shared'
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
+import type { Viewport } from './chart/types'
+import { visibleRange } from './chart/scales'
+import { tailViewport } from './chart/viewport'
 import { CandlestickChart, type HoverInfo } from './components/CandlestickChart'
+import { DrawingLayer, type Tool } from './components/DrawingLayer'
+import { browserDrawingStore } from './data/drawingStore'
 import { useCandles } from './hooks/useCandles'
 import { formatCompact, formatPercent, formatPrice } from './lib/format'
 import './App.css'
 
 const DEFAULT_SYMBOL = 'BTCUSDT'
+const DEFAULT_BARS = 200
+
+const TOOLS: readonly { id: Tool; label: string; title: string }[] = [
+  { id: 'cursor', label: 'Cursor', title: 'Pan, zoom and crosshair' },
+  { id: 'trendline', label: 'Trend line', title: 'Drag between two points' },
+  { id: 'horizontal', label: 'Horizontal', title: 'Click to mark a price level' },
+]
 
 export default function App() {
   const [symbol, setSymbol] = useState(DEFAULT_SYMBOL)
   const [draft, setDraft] = useState(DEFAULT_SYMBOL)
   const [timeframe, setTimeframe] = useState<Interval>('15m')
   const [hover, setHover] = useState<HoverInfo | null>(null)
+  const [tool, setTool] = useState<Tool>('cursor')
+  const [layerVersion, setLayerVersion] = useState(0)
+  const [viewportState, setViewportState] = useState<{ key: string; range: Viewport | null }>({
+    key: '',
+    range: null,
+  })
 
   const { candles, loading, error, reload } = useCandles({ symbol, interval: timeframe, limit: 500 })
+
+  const seriesKey = `${symbol}|${timeframe}`
+  const storedRange = viewportState.key === seriesKey ? viewportState.range : null
+  const range = visibleRange(candles.length, storedRange ?? tailViewport(candles.length, DEFAULT_BARS))
+
+  const store = useMemo(() => browserDrawingStore(), [])
 
   const first = candles.at(0)
   const last = candles.at(-1)
@@ -30,7 +54,18 @@ export default function App() {
     const next = draft.trim().toUpperCase()
     if (next && next !== symbol) {
       setSymbol(next)
+      setTool('cursor')
     }
+  }
+
+  function handleTimeframe(next: Interval) {
+    setTimeframe(next)
+    setTool('cursor')
+  }
+
+  function handleClearDrawings() {
+    store.clear(seriesKey)
+    setLayerVersion((value) => value + 1)
   }
 
   return (
@@ -52,17 +87,34 @@ export default function App() {
           />
         </form>
 
-        <div className="timeframes" role="group" aria-label="Timeframe">
+        <div className="button-group" role="group" aria-label="Timeframe">
           {INTERVALS.map((option) => (
             <button
               key={option}
               type="button"
               aria-pressed={option === timeframe}
-              onClick={() => setTimeframe(option)}
+              onClick={() => handleTimeframe(option)}
             >
               {option}
             </button>
           ))}
+        </div>
+
+        <div className="button-group" role="group" aria-label="Drawing tools">
+          {TOOLS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              title={option.title}
+              aria-pressed={option.id === tool}
+              onClick={() => setTool(option.id)}
+            >
+              {option.label}
+            </button>
+          ))}
+          <button type="button" className="clear-drawings" onClick={handleClearDrawings}>
+            Clear
+          </button>
         </div>
 
         {active && (
@@ -110,7 +162,23 @@ export default function App() {
       </header>
 
       <main className="chart-area">
-        <CandlestickChart key={`${symbol}|${timeframe}`} candles={candles} onHoverChange={setHover} />
+        <CandlestickChart
+          candles={candles}
+          range={range}
+          onRangeChange={(next) => setViewportState({ key: seriesKey, range: next })}
+          onHoverChange={setHover}
+        />
+
+        {candles.length > 0 && (
+          <DrawingLayer
+            key={`${seriesKey}|${layerVersion}`}
+            candles={candles}
+            range={range}
+            tool={tool}
+            seriesKey={seriesKey}
+            onToolDone={() => setTool('cursor')}
+          />
+        )}
 
         {!loading && error && (
           <div className="chart-message" role="alert">
