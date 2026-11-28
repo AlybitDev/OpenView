@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
-import { plotRect } from '../chart/layout'
 import { darkTheme, renderChart } from '../chart/render'
+import { plotRect } from '../chart/layout'
 import { niceTicks, priceExtent, visibleRange, xToIndex } from '../chart/scales'
 import type { Candle, Viewport } from '../chart/types'
-import { panViewport, tailViewport, visibleBars, zoomViewport } from '../chart/viewport'
+import { panViewport, visibleBars, zoomViewport } from '../chart/viewport'
 import { formatAxisTime } from '../lib/format'
 import './CandlestickChart.css'
-
-/** Bars shown when the chart first loads or follows the latest data. */
-const DEFAULT_BARS = 200
 
 export interface HoverInfo {
   index: number
@@ -17,19 +14,26 @@ export interface HoverInfo {
 
 interface CandlestickChartProps {
   candles: readonly Candle[]
+  range: Viewport
+  onRangeChange?: (next: Viewport) => void
   onHoverChange?: (hover: HoverInfo | null) => void
 }
 
-export function CandlestickChart({ candles, onHoverChange }: CandlestickChartProps) {
+export function CandlestickChart({
+  candles,
+  range: requestedRange,
+  onRangeChange,
+  onHoverChange,
+}: CandlestickChartProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
-  /** null means "follow the latest bars"; set once the user pans or zooms. */
-  const [viewport, setViewport] = useState<Viewport | null>(null)
   const dragRef = useRef<{ startX: number; from: number; count: number } | null>(null)
-  /** Trackpads emit many tiny deltas; one zoom step per threshold. */
+  /** Trackpads emit many tiny deltas; one zoom step per normalized threshold. */
   const wheelRef = useRef(0)
+
+  const range = visibleRange(candles.length, requestedRange)
 
   const onHoverChangeRef = useRef(onHoverChange)
   useEffect(() => {
@@ -59,7 +63,6 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
   }, [])
 
   const lastCandle = candles[candles.length - 1]
-  const range = visibleRange(candles.length, viewport ?? tailViewport(candles.length, DEFAULT_BARS))
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -117,7 +120,6 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
 
     const bounds = event.currentTarget.getBoundingClientRect()
     const plot = plotRect(bounds.width, bounds.height)
-
     wheelRef.current += wheelDeltaPixels(event)
     const step = wheelRef.current
     if (Math.abs(step) < 25) return
@@ -126,7 +128,7 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
     const anchor = xToIndex(event.clientX - bounds.left, range.from, range.to, plot)
     // deltaY > 0 (scroll down) zooms out, like other charting tools.
     const factor = Math.exp(step * 0.0015)
-    setViewport(zoomViewport(range, factor, anchor, candles.length))
+    onRangeChange?.(zoomViewport(range, factor, anchor, candles.length))
   }
 
   function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
@@ -136,8 +138,7 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
     const drag = dragRef.current
     let visible = range
     if (drag) {
-      // Bar width from the actual plot, not a 1px floor: with hundreds of bars
-      // the slot is sub-pixel and a floor would halve the drag distance.
+      // Real bar slot, not a 1px floor: hundreds of bars means sub-pixel slots.
       const slot = plot.width > 0 ? plot.width / drag.count : 1
       const deltaBars = -(event.clientX - drag.startX) / slot
       visible = panViewport(
@@ -145,7 +146,7 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
         deltaBars,
         candles.length,
       )
-      setViewport(visible)
+      onRangeChange?.(visible)
     }
 
     const x = event.clientX - bounds.left
