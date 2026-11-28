@@ -165,7 +165,7 @@ packages/
 
 ## Backend conventions
 
-- **The browser never talks to an exchange.** All market data goes through `apps/server`; the client only knows `/api/*` and `/ws`. This keeps one upstream connection, one cache and one rate-limit budget for every viewer.
+- **The browser never talks to an exchange.** All market data goes through `apps/server`; the client only knows `/api/*` (REST plus the `/api/stream` SSE feed). This keeps one upstream connection, one cache and one rate-limit budget for every viewer.
 - **Adapters behind one interface.** Exchange-specific code lives in `apps/server/src/market/adapters/` (e.g. `binance.ts`) and returns our `Candle` type. Adding an exchange means adding an adapter, not touching the web app.
 - **Respect upstream rate limits.** Cache history responses with a TTL at least as long as the candle interval, and coalesce concurrent requests for the same key. Binance weights `/api/v3/klines`; a shared 1,200 weight/minute budget is easy to exhaust with per-request fetches.
 - **Bind to `127.0.0.1` by default.** `HOST` may widen this for LAN or container use, but the default must not expose an unauthenticated server to the network.
