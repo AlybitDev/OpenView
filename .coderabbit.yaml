@@ -1,0 +1,42 @@
+# CodeRabbit configuration — see AGENTS.md ("CodeRabbit").
+# Changes to this file are their own PR.
+language: en-US
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+  path_filters:
+    - "!package-lock.json"
+    - "!dist/**"
+    - "!**/*.svg"
+  path_instructions:
+    - path: "src/chart/**"
+      instructions: >
+        This is the framework-free rendering engine. Flag any React import,
+        any per-frame allocation in hot loops (sorting, mapping, object
+        literals inside draw functions), and any code whose cost scales with
+        the full dataset instead of the visible range. Coordinate and scale
+        math must be covered by unit tests.
+    - path: "src/**/*.tsx"
+      instructions: >
+        Components are presentation only. Flag state that belongs in the
+        engine, missing cleanup for listeners/observers/timers, and canvas
+        work that ignores devicePixelRatio.
+    - path: ".github/workflows/**"
+      instructions: >
+        Pinned major versions only, least-privilege permissions, and
+        pull_request triggers must not use pull_request_target.
+
+chat:
+  auto_reply: true

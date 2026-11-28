@@ -1,0 +1,159 @@
+# AGENTS.md
+
+Operating instructions for anyone working in this repository — human contributors and AI agents alike. Read this before opening a branch.
+
+## What OpenView is
+
+OpenView is an open-source, browser-based charting platform: candlestick and line charts, technical indicators, drawing tools, watchlists, and multi-symbol layouts. The goal is feature parity with the workflow traders expect from TradingView, implemented from scratch.
+
+### Rules of origin (non-negotiable)
+
+- **Clean-room implementation.** Never copy TradingView source code, minified bundles, assets, icons, fonts, colour palettes, or proprietary market data. Read their docs and public UI for behaviour; write our own code.
+- **No borrowed branding.** The UI must not use the "TradingView" name, logo, or trade dress. Refer to it descriptively in docs only ("TradingView-compatible workflow").
+- **Permissive dependencies only.** MIT, Apache-2.0, BSD, ISC. No GPL/AGPL/SSPL without an explicit maintainer decision, and never a dependency that ships our code as a closed product.
+- **Data sources must be licensed.** Do not scrape or redistribute exchanges' proprietary feeds. Use public/licensed APIs and let users bring their own keys.
+
+## Stack
+
+| Concern | Choice |
+| --- | --- |
+| Build | Vite |
+| UI | React 19 + TypeScript (strict) |
+| Rendering | Canvas 2D (no charting library — the renderer is ours) |
+| Lint | oxlint |
+| Tests | Vitest |
+| Package manager | npm (`package-lock.json` is committed) |
+
+Do not swap the renderer to WebGL, add a charting library, or introduce a state-management/UI framework without discussing it in an issue first.
+
+## Commands
+
+```bash
+npm install        # install deps
+npm run dev        # dev server on :5173
+npm run build      # typecheck (tsc -b) + production build
+npm run lint       # oxlint
+npm test           # vitest run
+```
+
+Run `npm run lint && npm run build && npm test` before pushing. That is exactly what CI runs.
+
+## All work goes through a pull request
+
+`main` is protected: direct pushes are rejected, and a PR needs green CI plus a CodeRabbit review before it can merge. There is no "quick fix straight to main" path — not even for docs, typos, or lockfile bumps.
+
+### The loop
+
+```bash
+# 1. start from a fresh main
+git switch main
+git pull --ff-only
+
+# 2. branch
+git switch -c feat/drawing-tools
+
+# 3. work in small commits
+git add -p
+git commit -m "feat(chart): add horizontal trendline tool"
+
+# 4. push
+git push -u origin HEAD
+
+# 5. open the PR
+gh pr create --fill          # or --title ... --body-file ...
+
+# 6. wait for CI + CodeRabbit, fix what is valid, push again (same PR updates)
+git push
+
+# 7. merge (squash), then clean up
+gh pr merge --squash --delete-branch
+git switch main && git pull --ff-only
+```
+
+### Branch names
+
+`<type>/<short-slug>` using the same types as commit messages: `feat/volume-profile`, `fix/crosshair-offset`, `refactor/scales`, `docs/pr-workflow`, `chore/deps`, `test/axis-labels`.
+
+### Commit messages — Conventional Commits
+
+```
+<type>(<scope>): <imperative summary>
+
+<why the change is needed, not what the diff already shows>
+```
+
+Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, `build`, `ci`.
+Scopes: `chart`, `data`, `indicators`, `drawing`, `ui`, `deps`, `ci`, `docs`.
+A commit that cannot be described in one line is probably two commits.
+
+### Pull request rules
+
+- **One logical change per PR.** Target under ~400 changed lines; if it grows past that, split it. Large PRs get shallow reviews and stale CodeRabbit comments.
+- **Title** follows Conventional Commits (`feat(chart): pan and zoom`). It becomes the squash commit message, so it must stand alone.
+- **Body** answers: what changed, why, how to verify it by hand. Include screenshots/GIFs for anything visible.
+- **Link issues** with `Closes #12` so they close on merge.
+- **Drafts** for work in progress (`gh pr create --draft`); mark ready only when you believe it is mergeable. CodeRabbit reviews non-drafts.
+- **Rebase freely before review**; after review, prefer follow-up commits over force-pushes so reviewers can see what changed (squash-merge flattens it anyway).
+- **Never merge your own PR** with failing or pending checks, and never bypass protection with admin rights.
+
+### CodeRabbit
+
+CodeRabbit is the standing reviewer and reviews every non-draft PR automatically. Treat its comments as a real review:
+
+- Fix valid findings in the same PR.
+- If a finding is wrong or out of scope, reply with the reasoning and resolve the thread — silence is not an answer.
+- Do not disable, skip, or weaken `.coderabbit.yaml` to make a PR pass. Changes to that file are their own PR.
+- Do not add `@coderabbitai ignore` to dodge feedback.
+
+### Merging
+
+Squash-merge only, so `main` gets one commit per PR and stays bisectable. Delete the branch afterwards. `main` must be green at all times — if it breaks, fixing it is the top priority, via a `fix/` PR.
+
+## Code conventions
+
+- TypeScript strict. No `any` — use `unknown` and narrow. No non-null `!` assertions in new code. Exported functions declare return types.
+- Named exports for all new modules; default exports only for the `App` entry component.
+- Files: `PascalCase.tsx` for components, `camelCase.ts` for everything else. One component per file.
+- Styling: plain CSS, colocated `Component.css`, theme values as CSS custom properties in `src/index.css`. No CSS-in-JS or utility-CSS dependency without discussion.
+- `src/chart/` holds the engine: pure, framework-free functions. Rendering code takes `(ctx, viewport, data)` and must not import React. This keeps it testable and reusable.
+- Canvas discipline: size in CSS pixels, scale by `devicePixelRatio`, resize via `ResizeObserver`, draw in `requestAnimationFrame`, never read layout inside a draw loop.
+- Cost must scale with what is visible, not with the size of the dataset. Decimate or window data before drawing.
+- No `console.log` in shipped code; errors go to the UI or a logger module.
+- Accessibility is part of "done": controls are keyboard reachable and labelled; the canvas exposes an accessible summary of the data.
+- New dependency = a paragraph in the PR: what it does, licence, bundle cost, why we are not writing it ourselves.
+
+## Testing
+
+Vitest. Test the engine, not the pixels:
+
+- Required for scale/coordinate math, data transforms, indicator formulas, and anything with an off-by-one risk.
+- Snapshot or end-to-end UI tests are welcome but not the default; prefer testing the pure function a component calls.
+- A bug fix ships with the test that would have caught it.
+
+## Where things go
+
+```
+src/
+  chart/        engine: scales, viewport, renderers, indicators, drawing tools
+  components/   React UI (toolbar, panels, dialogs)
+  data/         providers, candle series types, caching
+  hooks/        React hooks over the engine
+  App.tsx       layout shell
+.github/        CI, PR template, CodeRabbit config
+```
+
+## Ask before
+
+- Adding or replacing a dependency, or bumping a major version.
+- Touching `.github/workflows/`, `.coderabbit.yaml`, or branch protection.
+- Changing the data model (`Candle`, `Series`, `Viewport`) or the engine's public API.
+- Adding a backend, accounts, or paid APIs — OpenView is client-first.
+
+## Definition of done
+
+- [ ] `npm run lint && npm run build && npm test` pass locally.
+- [ ] PR is scoped to one change, title and body follow the rules above.
+- [ ] New logic in `src/chart/` has a unit test.
+- [ ] UI change includes a screenshot in the PR.
+- [ ] CodeRabbit threads are resolved — fixed or answered.
+- [ ] Squash-merged, branch deleted, `main` still green.
