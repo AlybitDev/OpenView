@@ -41,7 +41,164 @@ Public market data needs no API keys. Binance blocks some regions (notably the U
 
 ## Status
 
-Early. The chart engine, canvas renderer and workspace layout exist; live data and drawing tools are the current milestone. Expect breaking changes.
+Early. Live crypto data, streaming, pan/zoom, drawing tools and the first indicators work. Expect breaking changes.
+
+## Roadmap
+
+Everything below is **planned, not built** unless ticked. Each family lands as its own pull request (see [AGENTS.md](AGENTS.md)), because a tool is not just a shape: it needs anchors, hit testing, handles, settings, persistence and tests.
+
+Drawing names are functional descriptions of a workflow traders expect. OpenView contains no TradingView code, assets or branding.
+
+### Drawing tools
+
+```
+Legend: [x] implemented · [ ] planned
+```
+
+#### Toolbar controls
+
+- [ ] Measure
+- [ ] Eraser
+- [ ] Keep drawing (stay in the tool after placing a shape)
+- [ ] Hide all drawings
+- [ ] Lock all drawings
+- [ ] Magnet mode — off / weak / strong
+- [ ] Remove all objects
+- [ ] Zoom in / zoom out
+
+#### Trend tools
+
+- [x] Trend line
+- [x] Ray
+- [ ] Extended line
+- [ ] Trend angle
+- [x] Horizontal line
+- [ ] Horizontal ray
+- [ ] Vertical line
+- [ ] Cross line
+- [ ] Parallel channel
+- [ ] Regression trend
+- [ ] Flat top/bottom
+- [ ] Disjoint channel
+- [ ] Pitchfork
+- [ ] Schiff pitchfork
+- [ ] Modified Schiff pitchfork
+- [ ] Inside pitchfork
+
+#### Gann and Fibonacci
+
+- [x] Fib retracement
+- [ ] Trend-based fib extension
+- [ ] Fib channel
+- [ ] Fib time zone
+- [ ] Fib speed resistance fan
+- [ ] Trend-based fib time
+- [ ] Fib circles
+- [ ] Fib spiral
+- [ ] Fib speed resistance arcs
+- [ ] Fib wedge
+- [ ] Pitchfan
+- [ ] Gann box
+- [ ] Gann fixed square
+- [ ] Gann square
+- [ ] Gann fan
+
+#### Patterns
+
+- [ ] XABCD pattern
+- [ ] Cypher pattern
+- [ ] Head and shoulders
+- [ ] ABCD pattern
+- [ ] Triangle pattern
+- [ ] Three drives pattern
+- [ ] Elliott impulse wave (12345)
+- [ ] Elliott correction wave (ABC)
+- [ ] Elliott triangle wave (ABCDE)
+- [ ] Elliott double combo wave (WXY)
+- [ ] Elliott triple combo wave (WXYXZ)
+- [ ] Cyclic lines
+- [ ] Time cycles
+- [ ] Sine line
+
+#### Forecasting and measurement
+
+- [ ] Long position
+- [ ] Short position
+- [ ] Position forecast
+- [ ] Bar pattern
+- [ ] Ghost feed
+- [ ] Sector
+- [ ] Anchored VWAP
+- [ ] Fixed range volume profile
+- [ ] Anchored volume profile
+- [ ] Price range
+- [ ] Date range
+- [ ] Date and price range
+
+#### Geometric shapes
+
+- [ ] Brush
+- [ ] Highlighter
+- [ ] Arrow marker
+- [ ] Arrow
+- [ ] Arrow mark up
+- [ ] Arrow mark down
+- [x] Rectangle
+- [ ] Rotated rectangle
+- [ ] Path
+- [ ] Circle
+- [ ] Ellipse
+- [ ] Polyline
+- [ ] Triangle
+- [ ] Arc
+- [ ] Curve
+- [ ] Double curve
+
+#### Annotation
+
+- [ ] Text
+- [ ] Anchored text
+- [ ] Note
+- [ ] Price note
+- [ ] Pin
+- [ ] Table
+- [ ] Callout
+- [ ] Comment
+- [ ] Price label
+- [ ] Signpost
+- [ ] Flag mark
+- [ ] Image
+- [ ] Post
+- [ ] Idea
+
+#### Visuals
+
+- [ ] Emojis
+- [ ] Stickers
+- [ ] Icons
+
+#### Editing and interaction (partly done)
+
+- [x] Select and drag a drawing
+- [x] Move individual anchors
+- [x] Delete a drawing
+- [x] Undo / redo
+- [x] Persist per symbol + interval
+- [ ] Resize and rotate handles
+- [ ] Per-drawing settings (colour, width, style, fib levels)
+- [ ] Drawing templates / defaults
+- [ ] Cross-interval anchors (keep a drawing when switching timeframe)
+- [ ] Copy / paste and duplicate
+
+### After drawings
+
+- [ ] Indicator panes (RSI, MACD, volume as a sub-chart)
+- [ ] Indicator settings and persistence
+- [ ] Symbol search and watchlist
+- [ ] Price alerts
+- [ ] Saved multi-chart layouts
+- [ ] Bar replay
+- [ ] Binance.US / alternative exchange adapter
 
 ## Contributing
 
