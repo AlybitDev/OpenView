@@ -22,7 +22,12 @@ export function parseCandlesQuery(raw: unknown): ParseQueryResult {
     return { ok: false, message: 'symbol must be 2-20 letters or digits, e.g. BTCUSDT' }
   }
 
-  const interval = typeof query.interval === 'string' ? query.interval : DEFAULT_INTERVAL
+  const rawInterval = query.interval
+  if (rawInterval !== undefined && typeof rawInterval !== 'string') {
+    return { ok: false, message: `interval must be one of ${INTERVALS.join(', ')}` }
+  }
+
+  const interval = rawInterval ?? DEFAULT_INTERVAL
   if (!isInterval(interval)) {
     return { ok: false, message: `interval must be one of ${INTERVALS.join(', ')}` }
   }

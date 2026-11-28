@@ -22,6 +22,11 @@ describe('parseCandlesQuery', () => {
     if (!result.ok) expect(result.message).toContain('interval must be one of')
   })
 
+  it('rejects repeated or non-string intervals instead of defaulting', () => {
+    expect(parseCandlesQuery({ symbol: 'BTCUSDT', interval: ['1h', '4h'] }).ok).toBe(false)
+    expect(parseCandlesQuery({ symbol: 'BTCUSDT', interval: 60 }).ok).toBe(false)
+  })
+
   it('rejects malformed symbols', () => {
     for (const symbol of ['', 'B', 'BTC-USDT', 'BTC USDT', 'BTC/USDT', 'x'.repeat(21)]) {
       expect(parseCandlesQuery({ symbol }).ok).toBe(false)

@@ -80,7 +80,14 @@ describe('createBinanceAdapter', () => {
       fetchImpl: fakeFetch(
         () =>
           new Response(
-            JSON.stringify([ROW, ['nope'], [], [1, 'x', '2', '3', '4', '5']]),
+            JSON.stringify([
+              ROW,
+              ['nope'],
+              [],
+              [1, 'x', '2', '3', '4', '5'],
+              [1, '', '2', '3', '4', '5'],
+              [1, '  ', '2', '3', '4', '5'],
+            ]),
             { status: 200 },
           ),
       ),
@@ -101,14 +108,32 @@ describe('createBinanceAdapter', () => {
     expect((error as Error).message).not.toContain('api.binance.com')
   })
 
-  it('wraps network failures', async () => {
+  it('wraps network failures without echoing the request URL', async () => {
     const adapter = createBinanceAdapter({
-      fetchImpl: fakeFetch(() => Promise.reject(new Error('connect ECONNREFUSED'))),
+      baseUrl: 'https://user:secret@mirror.example',
+      fetchImpl: fakeFetch(() =>
+        Promise.reject(new Error('connect ECONNREFUSED https://user:secret@mirror.example')),
+      ),
     })
 
-    await expect(adapter.fetchCandles(query)).rejects.toThrow(
-      'exchange request failed: connect ECONNREFUSED',
-    )
+    const error = await adapter.fetchCandles(query).catch((reason: unknown) => reason)
+    expect(error).toBeInstanceOf(UpstreamError)
+    expect((error as Error).message).toBe('exchange request failed')
+    expect((error as Error).message).not.toContain('secret')
+  })
+
+  it('treats a blank base URL as unset', async () => {
+    const seen: URL[] = []
+    const adapter = createBinanceAdapter({
+      baseUrl: '   ',
+      fetchImpl: fakeFetch((url) => {
+        seen.push(url)
+        return new Response('[]', { status: 200 })
+      }),
+    })
+
+    await adapter.fetchCandles(query)
+    expect(seen[0]?.origin).toBe('https://api.binance.com')
   })
 
   it('rejects invalid or unexpected payloads', async () => {

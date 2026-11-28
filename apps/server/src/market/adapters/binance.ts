@@ -16,7 +16,8 @@ export interface BinanceAdapterOptions {
  * with numbers encoded as strings.
  */
 export function createBinanceAdapter(options: BinanceAdapterOptions = {}): MarketDataAdapter {
-  const baseUrl = (options.baseUrl ?? 'https://api.binance.com').replace(/\/+$/, '')
+  const configured = options.baseUrl?.trim()
+  const baseUrl = (configured ? configured : 'https://api.binance.com').replace(/\/+$/, '')
   const fetchImpl = options.fetchImpl ?? fetch
   const timeoutMs = options.timeoutMs ?? 5_000
 
@@ -33,9 +34,10 @@ export function createBinanceAdapter(options: BinanceAdapterOptions = {}): Marke
       let response: Response
       try {
         response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) })
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : 'unknown error'
-        throw new UpstreamError(`exchange request failed: ${reason}`)
+      } catch {
+        // Never echo the underlying message: `fetch` includes the request URL,
+        // which may carry credentials, and this string reaches the client.
+        throw new UpstreamError('exchange request failed')
       }
 
       if (!response.ok) {
@@ -75,6 +77,11 @@ function toCandle(row: unknown): Candle[] {
 function toNumber(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
   if (typeof value !== 'string') return null
-  const parsed = Number(value)
+
+  const trimmed = value.trim()
+  // Number('') and Number('  ') are 0, which would fabricate a price.
+  if (trimmed === '') return null
+
+  const parsed = Number(trimmed)
   return Number.isFinite(parsed) ? parsed : null
 }
