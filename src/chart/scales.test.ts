@@ -150,4 +150,16 @@ describe('niceTicks', () => {
     expect(niceTicks(20, 10)).toEqual([])
     expect(niceTicks(Number.NaN, 10)).toEqual([])
   })
+
+  it('terminates on a near-equal range', () => {
+    const ticks = niceTicks(1, 1 + Number.EPSILON)
+    expect(ticks.length).toBeLessThanOrEqual(6)
+    expect(ticks.length).toBeGreaterThan(0)
+
+    const large = niceTicks(1e15, 1e15 + 1)
+    expect(large.length).toBeLessThanOrEqual(6)
+    for (let i = 1; i < large.length; i += 1) {
+      expect(large[i]).toBeGreaterThan(large[i - 1])
+    }
+  })
 })

@@ -36,14 +36,18 @@ export function linearScale(
   return (value) => rangeMin + (value - domainMin) * factor
 }
 
-/** Prices grow upwards, pixels grow downwards. */
+/** Prices grow upwards, pixels grow downwards. Allocation-free: called per candle per frame. */
 export function priceToY(price: number, extent: PriceExtent, plot: PlotRect): number {
-  return linearScale(extent.min, extent.max, plot.y + plot.height, plot.y)(price)
+  const span = extent.max - extent.min
+  if (span === 0) return plot.y + plot.height / 2
+  return plot.y + (1 - (price - extent.min) / span) * plot.height
 }
 
 /** Inverse of {@link priceToY}. */
 export function yToPrice(y: number, extent: PriceExtent, plot: PlotRect): number {
-  return linearScale(plot.y + plot.height, plot.y, extent.min, extent.max)(y)
+  const span = extent.max - extent.min
+  if (span === 0) return extent.min
+  return extent.min + (1 - (y - plot.y) / plot.height) * span
 }
 
 /** Horizontal centre of the candle at index `index`, given the visible window `[from, to)`. */
@@ -117,8 +121,14 @@ export function niceTicks(min: number, max: number, target = 5): number[] {
   const ticks: number[] = []
   const first = Math.ceil(min / step)
   const last = Math.floor(max / step)
-  for (let i = first; i <= last; i += 1) {
-    ticks.push(i * step)
+  const total = last - first + 1
+  if (!Number.isFinite(total) || total <= 0) return []
+
+  // Bounded by count, not by incrementing the index: for near-equal ranges the
+  // index exceeds 2^53 and `i += 1` would never advance.
+  const limit = Math.min(total, Math.max(1, target + 1))
+  for (let k = 0; k < limit; k += 1) {
+    ticks.push((first + k) * step)
   }
   return ticks
 }

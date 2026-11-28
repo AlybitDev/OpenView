@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { Candle } from '../chart/types'
 import { darkTheme, renderChart } from '../chart/render'
-import { niceTicks, priceExtent, visibleRange, xToIndex, type PlotRect } from '../chart/scales'
+import { plotRect } from '../chart/layout'
+import { niceTicks, priceExtent, visibleRange, xToIndex } from '../chart/scales'
 import { formatAxisTime } from '../lib/format'
 import './CandlestickChart.css'
-
-const AXIS_WIDTH = 76
-const AXIS_HEIGHT = 26
-const PADDING_TOP = 12
-const PADDING_LEFT = 12
 
 export interface HoverInfo {
   index: number
@@ -26,17 +22,28 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
 
+  const onHoverChangeRef = useRef(onHoverChange)
+  useEffect(() => {
+    onHoverChangeRef.current = onHoverChange
+  }, [onHoverChange])
+
   useEffect(() => {
     const element = wrapRef.current
     if (!element) return
 
+    let previous = { width: 0, height: 0 }
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0]
       if (!entry) return
       const { width, height } = entry.contentRect
-      setSize((current) =>
-        current.width === width && current.height === height ? current : { width, height },
-      )
+      if (width === previous.width && height === previous.height) return
+
+      // The crosshair is stored in pixels, so it no longer points at the same
+      // candle once the plot geometry changes.
+      previous = { width, height }
+      setSize(previous)
+      setHover(null)
+      onHoverChangeRef.current?.(null)
     })
     observer.observe(element)
     return () => observer.disconnect()
@@ -129,13 +136,4 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
       {!canRender && <p className="chart-empty">Loading chart…</p>}
     </div>
   )
-}
-
-function plotRect(width: number, height: number): PlotRect {
-  return {
-    x: PADDING_LEFT,
-    y: PADDING_TOP,
-    width: Math.max(0, width - AXIS_WIDTH - PADDING_LEFT),
-    height: Math.max(0, height - AXIS_HEIGHT - PADDING_TOP),
-  }
 }
