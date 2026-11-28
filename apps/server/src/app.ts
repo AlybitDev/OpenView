@@ -1,23 +1,44 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import type { ApiErrorBody } from '@openview/shared'
 import fastifyStatic from '@fastify/static'
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify'
+import { ApiError } from './errors.ts'
+import type { CandleSource } from './market/types.ts'
+import { registerCandleRoutes } from './routes/candles.ts'
 
 export interface ServerOptions {
   /** Directory containing the built web app (index.html + assets). */
   webDist?: string
   /** Serve the built web app and fall back to index.html for client routes. */
   serveStatic?: boolean
+  /** Market data source; routes are only registered when present. */
+  candleSource?: CandleSource
   logger?: FastifyServerOptions['logger']
 }
 
 export async function createServer(options: ServerOptions = {}): Promise<FastifyInstance> {
-  const { webDist, serveStatic = false, logger = false } = options
+  const { webDist, serveStatic = false, candleSource, logger = false } = options
   const app = Fastify({ logger })
   const indexFile = webDist ? join(webDist, 'index.html') : null
   const hasBuild = indexFile !== null && existsSync(indexFile)
 
   app.get('/api/health', async () => ({ status: 'ok', uptime: Math.round(process.uptime()) }))
+
+  if (candleSource) {
+    registerCandleRoutes(app, candleSource)
+  }
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ApiError) {
+      reply.code(error.statusCode)
+      return { error: error.code, message: error.message } satisfies ApiErrorBody
+    }
+
+    request.log.error(error)
+    reply.code(500)
+    return { error: 'internal_error' } satisfies ApiErrorBody
+  })
 
   if (serveStatic && webDist && hasBuild) {
     await app.register(fastifyStatic, { root: webDist })
@@ -27,7 +48,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     const path = request.url.split('?')[0] ?? ''
     if (path === '/api' || path.startsWith('/api/')) {
       reply.code(404)
-      return { error: 'not_found', path: request.url }
+      return { error: 'not_found', path: request.url } satisfies ApiErrorBody & { path: string }
     }
 
     if (!serveStatic) {
@@ -35,7 +56,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       return {
         error: 'internal_error',
         message: 'Static serving is disabled in development. Use the Vite dev server.',
-      }
+      } satisfies ApiErrorBody
     }
 
     if (!webDist || !hasBuild) {
@@ -43,7 +64,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       return {
         error: 'internal_error',
         message: 'Web build not found. Run `npm run build` first.',
-      }
+      } satisfies ApiErrorBody
     }
 
     return reply.sendFile('index.html')
