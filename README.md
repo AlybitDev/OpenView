@@ -35,7 +35,9 @@ Environment: `PORT` (default `8787`), `HOST` (default `127.0.0.1`). Nothing is s
 
 ## Data
 
-Market data comes from Binance's public REST/WebSocket API through an adapter in `apps/server`. Public market data needs no keys; add your own provider by implementing the adapter interface. Binance blocks some regions (notably the US) — if your network is blocked, the adapter layer is the place to add an alternative exchange.
+The server is the only process that will talk to an exchange — the browser talks to `/api` and `/ws`, never to Binance. The Binance REST/WebSocket adapter, the shared candle cache and the `/api/candles` endpoint are the current milestone; until they land, the chart renders deterministic sample data.
+
+Public market data needs no API keys. Binance blocks some regions (notably the US) — when the adapter lands, `BINANCE_API_URL` and the adapter interface are the place to point at an alternative.
 
 ## Status
 

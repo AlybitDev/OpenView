@@ -24,6 +24,25 @@ describe('createServer', () => {
     await app.close()
   })
 
+  it('returns JSON for the bare API root', async () => {
+    const app = await createServer()
+    for (const url of ['/api', '/api?probe=1']) {
+      const response = await app.inject({ url })
+      expect(response.statusCode).toBe(404)
+      expect(response.json()).toMatchObject({ error: 'not_found' })
+    }
+    await app.close()
+  })
+
+  it('does not fall back to sendFile when static serving is disabled', async () => {
+    const app = await createServer({ serveStatic: false, webDist: '/tmp/whatever' })
+    const response = await app.inject({ url: '/' })
+
+    expect(response.statusCode).toBe(503)
+    expect(response.json()).toMatchObject({ error: 'internal_error' })
+    await app.close()
+  })
+
   it('explains that the web build is missing', async () => {
     const app = await createServer({ serveStatic: true, webDist: '/definitely/not/here' })
     const response = await app.inject({ url: '/' })

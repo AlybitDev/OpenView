@@ -99,7 +99,7 @@ A commit that cannot be described in one line is probably two commits.
 ### Pull request rules
 
 - **One logical change per PR.** Target under ~400 changed lines; if it grows past that, split it. Large PRs get shallow reviews and stale CodeRabbit comments.
-- **Stack, don't bloat.** When a feature spans several changes, open the next PR against the previous branch (`gh pr create --base feat/previous`), never against `main` mid-stack. Once the parent merges, rebase the child onto `main` and retarget it (`gh pr edit --base main`). Each PR stays reviewable and `main` stays buildable.
+- **Stack, don't bloat.** When a feature spans several changes, open the next PR against the previous branch (`gh pr create --base feat/previous`), never against `main` mid-stack. Once the parent squash-merges, its individual commits are not ancestors of `main`, so rebase only the child's own commits: `git rebase --onto main <parent-head-before-merge>`, then retarget (`gh pr edit --base main`). Each PR stays reviewable and `main` stays buildable.
 - **Title** follows Conventional Commits (`feat(chart): pan and zoom`). It becomes the squash commit message, so it must stand alone.
 - **Body** answers: what changed, why, how to verify it by hand. Include screenshots/GIFs for anything visible.
 - **Link issues** with `Closes #12` so they close on merge.
@@ -186,7 +186,7 @@ packages/
 
 - [ ] `npm run lint && npm test && npm run build` pass locally.
 - [ ] PR is scoped to one change, title and body follow the rules above.
-- [ ] New logic in `src/chart/` or `apps/server/` has a unit test.
+- [ ] New logic in `apps/web/src/chart/` or `apps/server/` has a unit test.
 - [ ] UI change includes a screenshot in the PR.
 - [ ] CodeRabbit threads are resolved — fixed or answered.
 - [ ] Squash-merged, branch deleted, `main` still green.

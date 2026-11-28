@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify'
 import fastifyStatic from '@fastify/static'
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify'
 
 export interface ServerOptions {
   /** Directory containing the built web app (index.html + assets). */
@@ -24,14 +24,28 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   }
 
   app.setNotFoundHandler((request, reply) => {
-    if (request.url.startsWith('/api/')) {
+    const path = request.url.split('?')[0] ?? ''
+    if (path === '/api' || path.startsWith('/api/')) {
       reply.code(404)
       return { error: 'not_found', path: request.url }
     }
-    if (!webDist || !hasBuild) {
-      reply.code(503).type('text/plain; charset=utf-8')
-      return 'Web build not found. Run `npm run build` first.\n'
+
+    if (!serveStatic) {
+      reply.code(503)
+      return {
+        error: 'internal_error',
+        message: 'Static serving is disabled in development. Use the Vite dev server.',
+      }
     }
+
+    if (!webDist || !hasBuild) {
+      reply.code(503)
+      return {
+        error: 'internal_error',
+        message: 'Web build not found. Run `npm run build` first.',
+      }
+    }
+
     return reply.sendFile('index.html')
   })
 
