@@ -17,26 +17,36 @@ OpenView is an open-source, browser-based charting platform: candlestick and lin
 
 | Concern | Choice |
 | --- | --- |
+| Monorepo | npm workspaces: `apps/*` (shippable), `packages/*` (internal libs) |
 | Build | Vite |
 | UI | React 19 + TypeScript (strict) |
 | Rendering | Canvas 2D (no charting library — the renderer is ours) |
+| Server | Node 22+ · Fastify 5 · run from source with `tsx` (no server build step) |
+| Shared types | `packages/shared` — source-only package, exported as `.ts`, bundled by both sides |
 | Lint | oxlint |
 | Tests | Vitest |
 | Package manager | npm (`package-lock.json` is committed) |
 
 Do not swap the renderer to WebGL, add a charting library, or introduce a state-management/UI framework without discussing it in an issue first.
 
+**Self-hosted by design.** OpenView is run locally: `npm run dev` for development, `npm run build && npm start` for a single-process server on `127.0.0.1:8787` that serves both the API and the built web app. Do not add cloud-only services (managed databases, serverless functions, hosted queues) — a plain `npm start` must stay sufficient.
+
 ## Commands
 
+Everything runs from the repository root.
+
 ```bash
-npm install        # install deps
-npm run dev        # dev server on :5173
-npm run build      # typecheck (tsc -b) + production build
-npm run lint       # oxlint
-npm test           # vitest run
+npm install            # installs every workspace
+npm run dev            # server (:8787) + Vite (:5173) together
+npm run build          # typecheck all workspaces, then build the web app
+npm start              # serve the built app + API on http://127.0.0.1:8787
+npm run lint           # oxlint over the whole repo
+npm test               # vitest in every workspace that has tests
 ```
 
-Run `npm run lint && npm run build && npm test` before pushing. That is exactly what CI runs.
+Target one workspace with `-w`: `npm run test -w @openview/server`, `npm run dev -w @openview/web`.
+
+Run `npm run lint && npm test && npm run build` before pushing. That is exactly what CI runs.
 
 ## All work goes through a pull request
 
@@ -89,6 +99,7 @@ A commit that cannot be described in one line is probably two commits.
 ### Pull request rules
 
 - **One logical change per PR.** Target under ~400 changed lines; if it grows past that, split it. Large PRs get shallow reviews and stale CodeRabbit comments.
+- **Stack, don't bloat.** When a feature spans several changes, open the next PR against the previous branch (`gh pr create --base feat/previous`), never against `main` mid-stack. Once the parent merges, rebase the child onto `main` and retarget it (`gh pr edit --base main`). Each PR stays reviewable and `main` stays buildable.
 - **Title** follows Conventional Commits (`feat(chart): pan and zoom`). It becomes the squash commit message, so it must stand alone.
 - **Body** answers: what changed, why, how to verify it by hand. Include screenshots/GIFs for anything visible.
 - **Link issues** with `Closes #12` so they close on merge.
@@ -133,27 +144,49 @@ Vitest. Test the engine, not the pixels:
 ## Where things go
 
 ```
-src/
-  chart/        engine: scales, viewport, renderers, indicators, drawing tools
-  components/   React UI (toolbar, panels, dialogs)
-  data/         providers, candle series types, caching
-  hooks/        React hooks over the engine
-  App.tsx       layout shell
-.github/        CI, PR template, CodeRabbit config
+apps/
+  web/            Vite + React app (the only thing a browser downloads)
+    src/
+      chart/      engine: scales, viewport, renderers, indicators, drawing tools
+      components/ React UI (toolbar, panels, dialogs)
+      data/       API client, live stream, caching
+      hooks/      React hooks over the engine
+      App.tsx     layout shell
+  server/         Fastify API + static hosting for the built web app
+    src/
+      app.ts      buildServer(): routes and plugins, no listen()
+      index.ts    entry point: config + listen
+      config.ts   env parsing (PORT, HOST, NODE_ENV)
+      market/     exchange adapters, candle cache, live streams
+packages/
+  shared/         wire contract: Candle, Interval, API request/response types
+.github/          CI, PR template, CodeRabbit config
 ```
+
+## Backend conventions
+
+- **The browser never talks to an exchange.** All market data goes through `apps/server`; the client only knows `/api/*` and `/ws`. This keeps one upstream connection, one cache and one rate-limit budget for every viewer.
+- **Adapters behind one interface.** Exchange-specific code lives in `apps/server/src/market/adapters/` (e.g. `binance.ts`) and returns our `Candle` type. Adding an exchange means adding an adapter, not touching the web app.
+- **Respect upstream rate limits.** Cache history responses with a TTL at least as long as the candle interval, and coalesce concurrent requests for the same key. Binance weights `/api/v3/klines`; a shared 1,200 weight/minute budget is easy to exhaust with per-request fetches.
+- **Bind to `127.0.0.1` by default.** `HOST` may widen this for LAN or container use, but the default must not expose an unauthenticated server to the network.
+- **Config via environment, never in code.** `PORT`, `HOST`, `NODE_ENV`. No API keys in the repo; `.env` is gitignored.
+- **Money and time.** Prices are plain `number`s, timestamps are milliseconds since the epoch, and `Candle.time` is the interval **start**. Convert to display strings at the edge only.
+- **Errors are JSON.** `{ "error": "not_found" | "bad_request" | "upstream_error", "message"?: string }` with a matching 4xx/5xx. Never leak upstream URLs or stack traces.
+- **Server code is testable without network access.** Route tests use `app.inject()`; adapter tests replay recorded fixtures.
 
 ## Ask before
 
 - Adding or replacing a dependency, or bumping a major version.
 - Touching `.github/workflows/`, `.coderabbit.yaml`, or branch protection.
-- Changing the data model (`Candle`, `Series`, `Viewport`) or the engine's public API.
-- Adding a backend, accounts, or paid APIs — OpenView is client-first.
+- Changing the wire contract in `packages/shared`, or the engine's public API.
+- Adding a second exchange adapter, accounts, or persistence beyond `localStorage`.
+- Making anything depend on a hosted service — OpenView must run from `npm start`.
 
 ## Definition of done
 
-- [ ] `npm run lint && npm run build && npm test` pass locally.
+- [ ] `npm run lint && npm test && npm run build` pass locally.
 - [ ] PR is scoped to one change, title and body follow the rules above.
-- [ ] New logic in `src/chart/` has a unit test.
+- [ ] New logic in `src/chart/` or `apps/server/` has a unit test.
 - [ ] UI change includes a screenshot in the PR.
 - [ ] CodeRabbit threads are resolved — fixed or answered.
 - [ ] Squash-merged, branch deleted, `main` still green.

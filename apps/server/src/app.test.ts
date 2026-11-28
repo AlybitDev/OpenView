@@ -1,0 +1,101 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createServer } from './app.ts'
+import { loadConfig } from './config.ts'
+
+describe('createServer', () => {
+  it('answers the health check', async () => {
+    const app = await createServer()
+    const response = await app.inject({ method: 'GET', url: '/api/health' })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ status: 'ok' })
+    await app.close()
+  })
+
+  it('returns JSON for unknown API routes', async () => {
+    const app = await createServer()
+    const response = await app.inject({ url: '/api/nope' })
+
+    expect(response.statusCode).toBe(404)
+    expect(response.json()).toMatchObject({ error: 'not_found' })
+    await app.close()
+  })
+
+  it('explains that the web build is missing', async () => {
+    const app = await createServer({ serveStatic: true, webDist: '/definitely/not/here' })
+    const response = await app.inject({ url: '/' })
+
+    expect(response.statusCode).toBe(503)
+    expect(response.body).toContain('npm run build')
+    await app.close()
+  })
+
+  describe('with a web build', () => {
+    let webDist = ''
+
+    beforeAll(async () => {
+      webDist = await mkdtemp(join(tmpdir(), 'openview-web-'))
+      await writeFile(join(webDist, 'index.html'), '<!doctype html><title>OpenView</title>')
+      await mkdir(join(webDist, 'assets'))
+      await writeFile(join(webDist, 'assets', 'app.js'), 'console.log("app")')
+    })
+
+    afterAll(async () => {
+      await rm(webDist, { recursive: true, force: true })
+    })
+
+    it('serves the shell for client-side routes', async () => {
+      const app = await createServer({ serveStatic: true, webDist })
+      const response = await app.inject({ url: '/charts/btcusdt' })
+
+      expect(response.statusCode).toBe(200)
+      expect(response.body).toContain('OpenView')
+      await app.close()
+    })
+
+    it('serves static assets', async () => {
+      const app = await createServer({ serveStatic: true, webDist })
+      const response = await app.inject({ url: '/assets/app.js' })
+
+      expect(response.statusCode).toBe(200)
+      expect(response.body).toContain('console.log')
+      await app.close()
+    })
+
+    it('still 404s unknown API routes', async () => {
+      const app = await createServer({ serveStatic: true, webDist })
+      const response = await app.inject({ url: '/api/nope' })
+
+      expect(response.statusCode).toBe(404)
+      expect(response.json()).toMatchObject({ error: 'not_found' })
+      await app.close()
+    })
+  })
+})
+
+describe('loadConfig', () => {
+  it('defaults to localhost:8787 in production mode', () => {
+    const config = loadConfig({})
+
+    expect(config.port).toBe(8787)
+    expect(config.host).toBe('127.0.0.1')
+    expect(config.serveStatic).toBe(true)
+    expect(config.webDist.endsWith(join('apps', 'web', 'dist'))).toBe(true)
+  })
+
+  it('reads PORT, HOST and NODE_ENV', () => {
+    const config = loadConfig({ PORT: '9000', HOST: '0.0.0.0', NODE_ENV: 'development' })
+
+    expect(config.port).toBe(9000)
+    expect(config.host).toBe('0.0.0.0')
+    expect(config.serveStatic).toBe(false)
+  })
+
+  it('falls back on an invalid port', () => {
+    expect(loadConfig({ PORT: 'not-a-port' }).port).toBe(8787)
+    expect(loadConfig({ PORT: '70000' }).port).toBe(8787)
+  })
+})
