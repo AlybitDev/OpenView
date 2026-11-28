@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
-import { darkTheme, renderChart } from '../chart/render'
+import { darkTheme, renderChart, type OverlaySeries } from '../chart/render'
 import { plotRect } from '../chart/layout'
 import { niceTicks, priceExtent, visibleRange, xToIndex } from '../chart/scales'
 import type { Candle, Viewport } from '../chart/types'
@@ -15,6 +15,7 @@ export interface HoverInfo {
 interface CandlestickChartProps {
   candles: readonly Candle[]
   range: Viewport
+  overlays?: readonly OverlaySeries[]
   onRangeChange?: (next: Viewport) => void
   onHoverChange?: (hover: HoverInfo | null) => void
 }
@@ -22,6 +23,7 @@ interface CandlestickChartProps {
 export function CandlestickChart({
   candles,
   range: requestedRange,
+  overlays = [],
   onRangeChange,
   onHoverChange,
 }: CandlestickChartProps) {
@@ -102,13 +104,14 @@ export function CandlestickChart({
         extent,
         priceTicks: niceTicks(extent.min, extent.max),
         timeLabel: (time) => formatAxisTime(time, span),
+        overlays,
         hover,
         theme: darkTheme,
       })
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [candles, size, hover, range.from, range.to])
+  }, [candles, size, hover, range.from, range.to, overlays])
 
   const ariaLabel = useMemo(() => {
     if (!lastCandle) return 'Candlestick chart with no data'
