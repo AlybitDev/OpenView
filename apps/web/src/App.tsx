@@ -17,7 +17,10 @@ export default function App() {
 
   const first = candles.at(0)
   const last = candles.at(-1)
-  const active = hover?.candle ?? last
+  // A hovered candle belongs to the series that produced it: a new response
+  // hands us new objects, so the stale one no longer matches its index.
+  const hoveredCandle = hover && candles[hover.index] === hover.candle ? hover.candle : undefined
+  const active = hoveredCandle ?? last
   const isUp = active ? active.close >= active.open : true
   const barChange = active ? ((active.close - active.open) / active.open) * 100 : 0
   const seriesChange = first && last ? ((last.close - first.close) / first.close) * 100 : 0
@@ -107,7 +110,7 @@ export default function App() {
       </header>
 
       <main className="chart-area">
-        <CandlestickChart candles={candles} onHoverChange={setHover} />
+        <CandlestickChart key={`${symbol}|${timeframe}`} candles={candles} onHoverChange={setHover} />
 
         {!loading && error && (
           <div className="chart-message" role="alert">
@@ -124,6 +127,12 @@ export default function App() {
         {loading && candles.length === 0 && (
           <p className="chart-message chart-message-title">
             Loading {symbol} · {timeframe}…
+          </p>
+        )}
+
+        {!loading && !error && candles.length === 0 && (
+          <p className="chart-message chart-message-title">
+            No candles for {symbol} · {timeframe}
           </p>
         )}
 
