@@ -1,122 +1,77 @@
 import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { CandlestickChart, type HoverInfo } from './components/CandlestickChart'
+import { generateCandles } from './chart/sampleData'
+import { formatCompact, formatPercent, formatPrice } from './lib/format'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+const candles = generateCandles()
+const first = candles[0]
+const last = candles[candles.length - 1]
+
+export default function App() {
+  const [hover, setHover] = useState<HoverInfo | null>(null)
+  const active = hover?.candle ?? last
+  const isUp = active.close >= active.open
+  const barChange = ((active.close - active.open) / active.open) * 100
+  const seriesChange = ((last.close - first.close) / first.close) * 100
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="app">
+      <header className="toolbar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <span className="brand-name">OpenView</span>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+        <div className="symbol">
+          <span className="symbol-name">OVX</span>
+          <span className="symbol-tag">15m · demo</span>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+        <div className="quote">
+          <span className={`quote-price ${isUp ? 'is-up' : 'is-down'}`}>
+            {formatPrice(active.close)}
+          </span>
+          <span className={`quote-change ${isUp ? 'is-up' : 'is-down'}`}>
+            {formatPercent(barChange)}
+          </span>
+        </div>
+
+        <dl className="stats">
+          <div>
+            <dt>O</dt>
+            <dd>{formatPrice(active.open)}</dd>
+          </div>
+          <div>
+            <dt>H</dt>
+            <dd>{formatPrice(active.high)}</dd>
+          </div>
+          <div>
+            <dt>L</dt>
+            <dd>{formatPrice(active.low)}</dd>
+          </div>
+          <div>
+            <dt>C</dt>
+            <dd>{formatPrice(active.close)}</dd>
+          </div>
+          <div>
+            <dt>V</dt>
+            <dd>{formatCompact(active.volume)}</dd>
+          </div>
+        </dl>
+
+        <div className="period">
+          <span className={seriesChange >= 0 ? 'is-up' : 'is-down'}>
+            {formatPercent(seriesChange)}
+          </span>{' '}
+          over {candles.length} bars
+        </div>
+      </header>
+
+      <main className="chart-area">
+        <CandlestickChart candles={candles} onHoverChange={setHover} />
+        <p className="watermark">OpenView · sample data</p>
+      </main>
+    </div>
   )
 }
-
-export default App

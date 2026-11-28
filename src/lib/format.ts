@@ -1,0 +1,40 @@
+const priceFormat = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+const compactFormat = new Intl.NumberFormat('en-US', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+})
+
+const dayFormat = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' })
+const clockFormat = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+
+/** Price labels: grouped thousands, two decimals. */
+export function formatPrice(value: number): string {
+  return priceFormat.format(value)
+}
+
+/** Volume labels: 1.2M, 84.5K. */
+export function formatCompact(value: number): string {
+  return compactFormat.format(value)
+}
+
+/** Signed percentage, e.g. `+2.41%`. */
+export function formatPercent(value: number): string {
+  const sign = value > 0 ? '+' : ''
+  return `${sign}${value.toFixed(2)}%`
+}
+
+/**
+ * Axis label for a timestamp: clock time for intraday spans, calendar date for
+ * anything longer than two days.
+ */
+export function formatAxisTime(time: number, spanMs: number): string {
+  return spanMs > 48 * 60 * 60 * 1000 ? dayFormat.format(time) : clockFormat.format(time)
+}
