@@ -53,6 +53,8 @@ interface DrawingLayerProps {
 }
 
 interface Preview {
+  /** Tool that started the gesture: changing tools mid-drag must not change it. */
+  kind: DrawTool
   start: DrawingPoint
   /** Pointer-down position in pixels: the click threshold must not use the
    *  rounded anchor, which can be half a slot away. */
@@ -151,7 +153,7 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
           ctx,
           {
             id: 'preview',
-            kind: tool as DrawTool,
+            kind: preview.kind,
             points: [preview.start, preview.current],
             color: DRAWING_COLOR,
           },
@@ -163,7 +165,7 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [drawings, preview, dragPreview, selectedId, context, size, tool])
+  }, [drawings, preview, dragPreview, selectedId, context, size])
 
   const commit = (next: Drawing[]) => {
     setHistory((current) => pushHistory(current, next))
@@ -265,7 +267,7 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
       return
     }
 
-    setPreview({ start: point, startX: x, startY: y, current: point })
+    setPreview({ kind: tool as DrawTool, start: point, startX: x, startY: y, current: point })
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
@@ -302,7 +304,7 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
 
     setPreview(null)
     if (isClick) return
-    commit([...drawings, newDrawing(tool as DrawTool, [preview.start, point])])
+    commit([...drawings, newDrawing(preview.kind, [preview.start, point])])
     onToolDone()
   }
 
