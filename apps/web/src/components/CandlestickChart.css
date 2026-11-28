@@ -13,3 +13,7 @@
   cursor: crosshair;
   touch-action: none;
 }
+
+.chart-canvas:active {
+  cursor: grabbing;
+}

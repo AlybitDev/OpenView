@@ -32,9 +32,9 @@ export function formatPercent(value: number): string {
 }
 
 /**
- * Axis label for a timestamp: clock time for intraday spans, calendar date for
- * anything longer than two days.
+ * Axis label for a timestamp: clock time for intraday spans, calendar date once
+ * the visible window covers more than five days.
  */
 export function formatAxisTime(time: number, spanMs: number): string {
-  return spanMs > 48 * 60 * 60 * 1000 ? dayFormat.format(time) : clockFormat.format(time)
+  return spanMs > 5 * 24 * 60 * 60 * 1000 ? dayFormat.format(time) : clockFormat.format(time)
 }
