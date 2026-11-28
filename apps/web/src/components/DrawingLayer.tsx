@@ -1,5 +1,5 @@
 import type { Candle } from '@openview/shared'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createDrawing,
   drawingToScreen,
@@ -157,41 +157,60 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
     setHistory((current) => pushHistory(current, next))
   }
 
+  const clearInteraction = useCallback(() => {
+    dragRef.current = null
+    setDragPreview(null)
+    setPreview(null)
+  }, [])
+
+  const deleteSelected = useCallback(() => {
+    if (!selectedId) return
+    setHistory((current) => {
+      const next = removeDrawing(current.present, selectedId)
+      // Selection can be stale after an undo; committing a no-op would also
+      // throw away the redo branch.
+      return next.length === current.present.length ? current : pushHistory(current, next)
+    })
+    setSelectedId(null)
+  }, [selectedId])
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (isEditableTarget(event.target)) return
+
       const modifier = event.metaKey || event.ctrlKey
       const key = event.key.toLowerCase()
 
       if (modifier && key === 'z') {
         event.preventDefault()
+        clearInteraction()
         setHistory((current) => (event.shiftKey ? redoHistory(current) : undoHistory(current)))
         setSelectedId(null)
         return
       }
       if (modifier && key === 'y') {
         event.preventDefault()
+        clearInteraction()
         setHistory((current) => redoHistory(current))
         setSelectedId(null)
         return
       }
       if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
         event.preventDefault()
-        setHistory((current) => pushHistory(current, removeDrawing(current.present, selectedId)))
-        setSelectedId(null)
+        clearInteraction()
+        deleteSelected()
         return
       }
       if (event.key === 'Escape') {
-        setPreview(null)
+        clearInteraction()
         setSelectedId(null)
-        dragRef.current = null
-        setDragPreview(null)
         onToolDone()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedId, onToolDone])
+  }, [selectedId, onToolDone, clearInteraction, deleteSelected])
+
 
   function toPoint(event: React.PointerEvent<HTMLCanvasElement>) {
     const bounds = event.currentTarget.getBoundingClientRect()
@@ -281,7 +300,14 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
 
   function resolveDrag(drag: Drag, point: DrawingPoint): Drawing {
     if (drag.mode.kind === 'anchor') {
-      return moveAnchor(drag.original, drag.mode.anchor, point)
+      const anchor = drag.original.points[drag.mode.anchor]
+      if (!anchor) return drag.original
+      // Move by delta, so grabbing an anchor slightly off-centre does not jump
+      // it onto the pointer, and a click without movement changes nothing.
+      return moveAnchor(drag.original, drag.mode.anchor, {
+        index: anchor.index + (point.index - drag.start.index),
+        price: anchor.price + (point.price - drag.start.price),
+      })
     }
     return translateDrawing(
       drag.original,
@@ -306,6 +332,7 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={clearInteraction}
       />
 
       {showControls && (
@@ -315,7 +342,11 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
             title="Undo (Ctrl+Z)"
             aria-label="Undo"
             disabled={!canUndo(history)}
-            onClick={() => setHistory((current) => undoHistory(current))}
+            onClick={() => {
+              clearInteraction()
+              setHistory((current) => undoHistory(current))
+              setSelectedId(null)
+            }}
           >
             ↶
           </button>
@@ -324,7 +355,11 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
             title="Redo (Ctrl+Shift+Z)"
             aria-label="Redo"
             disabled={!canRedo(history)}
-            onClick={() => setHistory((current) => redoHistory(current))}
+            onClick={() => {
+              clearInteraction()
+              setHistory((current) => redoHistory(current))
+              setSelectedId(null)
+            }}
           >
             ↷
           </button>
@@ -333,11 +368,7 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
             title="Delete selected (Del)"
             aria-label="Delete selected drawing"
             disabled={!selectedId}
-            onClick={() => {
-              if (!selectedId) return
-              commit(removeDrawing(drawings, selectedId))
-              setSelectedId(null)
-            }}
+            onClick={deleteSelected}
           >
             ✕
           </button>
@@ -345,6 +376,7 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
             type="button"
             title="Clear all drawings for this symbol and interval"
             onClick={() => {
+              clearInteraction()
               commit([])
               setSelectedId(null)
             }}
@@ -355,6 +387,12 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
       )}
     </div>
   )
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
 function sameDrawing(a: Drawing, b: Drawing): boolean {
