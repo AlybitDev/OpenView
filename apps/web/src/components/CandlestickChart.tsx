@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import type { Candle } from '../chart/types'
-import { darkTheme, renderChart } from '../chart/render'
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
 import { plotRect } from '../chart/layout'
+import { darkTheme, renderChart } from '../chart/render'
 import { niceTicks, priceExtent, visibleRange, xToIndex } from '../chart/scales'
+import type { Candle, Viewport } from '../chart/types'
+import { panViewport, tailViewport, visibleBars, zoomViewport } from '../chart/viewport'
 import { formatAxisTime } from '../lib/format'
 import './CandlestickChart.css'
+
+/** Bars shown when the chart first loads or follows the latest data. */
+const DEFAULT_BARS = 200
 
 export interface HoverInfo {
   index: number
@@ -21,6 +25,11 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
+  /** null means "follow the latest bars"; set once the user pans or zooms. */
+  const [viewport, setViewport] = useState<Viewport | null>(null)
+  const dragRef = useRef<{ startX: number; from: number; count: number } | null>(null)
+  /** Trackpads emit many tiny deltas; one zoom step per threshold. */
+  const wheelRef = useRef(0)
 
   const onHoverChangeRef = useRef(onHoverChange)
   useEffect(() => {
@@ -50,6 +59,7 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
   }, [])
 
   const lastCandle = candles[candles.length - 1]
+  const range = visibleRange(candles.length, viewport ?? tailViewport(candles.length, DEFAULT_BARS))
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -73,7 +83,6 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
       }
 
       const plot = plotRect(width, height)
-      const range = visibleRange(candles.length, { from: 0, to: candles.length })
       const visible = candles.slice(range.from, range.to)
       const extent = priceExtent(visible)
       const first = candles[range.from]
@@ -96,19 +105,51 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [candles, size, hover])
+  }, [candles, size, hover, range.from, range.to])
 
   const ariaLabel = useMemo(() => {
     if (!lastCandle) return 'Candlestick chart with no data'
-    return `Candlestick chart, ${candles.length} bars. Last close ${lastCandle.close.toFixed(2)}.`
-  }, [candles.length, lastCandle])
+    return `Candlestick chart, ${visibleBars(range)} of ${candles.length} bars visible. Last close ${lastCandle.close.toFixed(2)}.`
+  }, [candles.length, lastCandle, range])
+
+  function handleWheel(event: WheelEvent<HTMLCanvasElement>) {
+    if (candles.length === 0) return
+
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const plot = plotRect(bounds.width, bounds.height)
+
+    wheelRef.current += wheelDeltaPixels(event)
+    const step = wheelRef.current
+    if (Math.abs(step) < 25) return
+    wheelRef.current = 0
+
+    const anchor = xToIndex(event.clientX - bounds.left, range.from, range.to, plot)
+    // deltaY > 0 (scroll down) zooms out, like other charting tools.
+    const factor = Math.exp(step * 0.0015)
+    setViewport(zoomViewport(range, factor, anchor, candles.length))
+  }
 
   function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
     const bounds = event.currentTarget.getBoundingClientRect()
-    const x = event.clientX - bounds.left
-    const y = event.clientY - bounds.top
     const plot = plotRect(bounds.width, bounds.height)
 
+    const drag = dragRef.current
+    let visible = range
+    if (drag) {
+      // Bar width from the actual plot, not a 1px floor: with hundreds of bars
+      // the slot is sub-pixel and a floor would halve the drag distance.
+      const slot = plot.width > 0 ? plot.width / drag.count : 1
+      const deltaBars = -(event.clientX - drag.startX) / slot
+      visible = panViewport(
+        { from: drag.from, to: drag.from + drag.count },
+        deltaBars,
+        candles.length,
+      )
+      setViewport(visible)
+    }
+
+    const x = event.clientX - bounds.left
+    const y = event.clientY - bounds.top
     const inside =
       x >= plot.x && x <= plot.x + plot.width && y >= plot.y && y <= plot.y + plot.height
 
@@ -119,12 +160,31 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
     }
 
     setHover({ x, y })
-    const index = xToIndex(x, 0, candles.length, plot)
+    const index = xToIndex(x, visible.from, visible.to, plot)
     const candle = candles[index]
     onHoverChange?.(candle ? { index, candle } : null)
   }
 
+  function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    if (candles.length === 0) return
+
+    dragRef.current = {
+      startX: event.clientX,
+      from: range.from,
+      count: visibleBars(range),
+    }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function handlePointerUp(event: PointerEvent<HTMLCanvasElement>) {
+    dragRef.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+  }
+
   function handlePointerLeave() {
+    dragRef.current = null
     setHover(null)
     onHoverChange?.(null)
   }
@@ -136,9 +196,22 @@ export function CandlestickChart({ candles, onHoverChange }: CandlestickChartPro
         className="chart-canvas"
         role="img"
         aria-label={ariaLabel}
+        onWheel={handleWheel}
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
       />
     </div>
   )
+}
+
+/** `deltaY` is pixels, lines or pages depending on `deltaMode`; normalize to pixels. */
+function wheelDeltaPixels(event: WheelEvent<HTMLCanvasElement>): number {
+  const PIXELS_PER_LINE = 16
+  const PIXELS_PER_PAGE = 400
+
+  if (event.deltaMode === 1) return event.deltaY * PIXELS_PER_LINE
+  if (event.deltaMode === 2) return event.deltaY * PIXELS_PER_PAGE
+  return event.deltaY
 }

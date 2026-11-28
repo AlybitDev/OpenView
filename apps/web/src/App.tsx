@@ -136,7 +136,7 @@ export default function App() {
           </p>
         )}
 
-        <p className="watermark">OpenView · Binance</p>
+        <p className="watermark">OpenView · Binance · drag to pan · scroll to zoom</p>
       </main>
     </div>
   )
