@@ -26,6 +26,14 @@ export const darkTheme: ChartTheme = {
   text: '#8b949e',
 }
 
+export interface OverlaySeries {
+  id: string
+  label: string
+  color: string
+  /** One value per candle; `null` where the indicator is not defined yet. */
+  values: readonly (number | null)[]
+}
+
 export interface RenderInput {
   width: number
   height: number
@@ -37,6 +45,8 @@ export interface RenderInput {
   priceTicks: readonly number[]
   /** Formats a candle timestamp for the time axis. */
   timeLabel: (time: number) => string
+  /** Indicator lines drawn above the candles. */
+  overlays?: readonly OverlaySeries[]
   /** Pointer position in CSS pixels, or null when the pointer is outside the plot. */
   hover: { x: number; y: number } | null
   theme: ChartTheme
@@ -49,7 +59,20 @@ const AXIS_FONT = '11px ui-monospace, SFMono-Regular, Menlo, monospace'
  * requestAnimationFrame callback, passing state rather than reading the DOM.
  */
 export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): void {
-  const { width, height, plot, candles, from, to, extent, priceTicks, timeLabel, hover, theme } = input
+  const {
+    width,
+    height,
+    plot,
+    candles,
+    from,
+    to,
+    extent,
+    priceTicks,
+    overlays = [],
+    timeLabel,
+    hover,
+    theme,
+  } = input
 
   ctx.save()
   ctx.fillStyle = theme.background
@@ -60,6 +83,7 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
   drawPriceGrid(ctx, plot, extent, priceTicks, theme)
   drawTimeAxis(ctx, plot, candles, from, to, timeLabel, theme)
   drawCandles(ctx, plot, candles, from, to, extent, theme)
+  if (overlays.length > 0) drawOverlays(ctx, plot, overlays, extent, from, to)
   drawAxisBorder(ctx, plot, theme)
   if (hover) drawCrosshair(ctx, width, plot, extent, hover, theme)
 
@@ -169,6 +193,47 @@ function drawCandles(
     const bodyHeight = Math.max(1, Math.round(Math.abs(closeY - openY)))
     ctx.fillRect(Math.round(x - bodyWidth / 2), bodyTop, Math.max(1, Math.round(bodyWidth)), bodyHeight)
   }
+}
+
+function drawOverlays(
+  ctx: CanvasRenderingContext2D,
+  plot: PlotRect,
+  overlays: readonly OverlaySeries[],
+  extent: PriceExtent,
+  from: number,
+  to: number,
+): void {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(plot.x, plot.y, plot.width, plot.height)
+  ctx.clip()
+  ctx.lineWidth = 1.5
+  ctx.lineJoin = 'round'
+
+  for (const overlay of overlays) {
+    ctx.strokeStyle = overlay.color
+    ctx.beginPath()
+
+    let started = false
+    for (let index = from; index < to; index += 1) {
+      const value = overlay.values[index]
+      if (value === null || value === undefined) {
+        started = false
+        continue
+      }
+      const x = indexToX(index, from, to, plot)
+      const y = priceToY(value, extent, plot)
+      if (started) {
+        ctx.lineTo(x, y)
+      } else {
+        ctx.moveTo(x, y)
+        started = true
+      }
+    }
+    ctx.stroke()
+  }
+
+  ctx.restore()
 }
 
 function drawAxisBorder(ctx: CanvasRenderingContext2D, plot: PlotRect, theme: ChartTheme): void {

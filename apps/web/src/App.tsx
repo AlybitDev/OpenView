@@ -1,5 +1,7 @@
 import { INTERVALS, type Interval } from '@openview/shared'
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { ema, lastValue, sma } from './chart/indicators'
+import type { OverlaySeries } from './chart/render'
 import type { Viewport } from './chart/types'
 import { visibleRange } from './chart/scales'
 import { tailViewport } from './chart/viewport'
@@ -28,6 +30,7 @@ export default function App() {
   const [timeframe, setTimeframe] = useState<Interval>('15m')
   const [hover, setHover] = useState<HoverInfo | null>(null)
   const [tool, setTool] = useState<Tool>('cursor')
+  const [indicators, setIndicators] = useState({ sma: false, ema: false })
   const [viewportState, setViewportState] = useState<{ key: string; range: Viewport | null }>({
     key: '',
     range: null,
@@ -38,6 +41,20 @@ export default function App() {
   const seriesKey = `${symbol}|${timeframe}`
   const storedRange = viewportState.key === seriesKey ? viewportState.range : null
   const range = visibleRange(candles.length, storedRange ?? tailViewport(candles.length, DEFAULT_BARS))
+
+  const overlays = useMemo<OverlaySeries[]>(() => {
+    if (candles.length === 0) return []
+
+    const closes = candles.map((candle) => candle.close)
+    const list: OverlaySeries[] = []
+    if (indicators.sma) {
+      list.push({ id: 'sma20', label: 'SMA 20', color: '#58a6ff', values: sma(closes, 20) })
+    }
+    if (indicators.ema) {
+      list.push({ id: 'ema50', label: 'EMA 50', color: '#f0b90b', values: ema(closes, 50) })
+    }
+    return list
+  }, [candles, indicators])
 
   const first = candles.at(0)
   const last = candles.at(-1)
@@ -109,6 +126,25 @@ export default function App() {
           ))}
         </div>
 
+        <div className="button-group" role="group" aria-label="Indicators">
+          <button
+            type="button"
+            title="Simple moving average, 20 periods"
+            aria-pressed={indicators.sma}
+            onClick={() => setIndicators((current) => ({ ...current, sma: !current.sma }))}
+          >
+            SMA 20
+          </button>
+          <button
+            type="button"
+            title="Exponential moving average, 50 periods"
+            aria-pressed={indicators.ema}
+            onClick={() => setIndicators((current) => ({ ...current, ema: !current.ema }))}
+          >
+            EMA 50
+          </button>
+        </div>
+
         {active && (
           <>
             <div className="quote">
@@ -158,6 +194,7 @@ export default function App() {
           key={seriesKey}
           candles={candles}
           range={range}
+          overlays={overlays}
           onRangeChange={(next) => setViewportState({ key: seriesKey, range: next })}
           onHoverChange={setHover}
         />
@@ -171,6 +208,20 @@ export default function App() {
             seriesKey={seriesKey}
             onToolDone={() => setTool('cursor')}
           />
+        )}
+
+        {overlays.length > 0 && (
+          <ul className="indicator-legend">
+            {overlays.map((overlay) => {
+              const value = lastValue(overlay.values)
+              return (
+                <li key={overlay.id} style={{ color: overlay.color }}>
+                  {overlay.label}
+                  {value === null ? '' : ` ${formatPrice(value)}`}
+                </li>
+              )
+            })}
+          </ul>
         )}
 
         {!loading && error && (
