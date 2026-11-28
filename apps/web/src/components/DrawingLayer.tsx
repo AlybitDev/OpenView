@@ -1,30 +1,42 @@
 import type { Candle } from '@openview/shared'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createDrawing,
   drawingToScreen,
+  hitTest,
+  hitTestAnchor,
+  moveAnchor,
+  removeDrawing,
   screenToDrawing,
+  translateDrawing,
   type Drawing,
   type DrawingContext,
   type DrawingPoint,
 } from '../chart/drawings'
+import {
+  canRedo,
+  canUndo,
+  createHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+} from '../chart/history'
 import { plotRect } from '../chart/layout'
 import { priceExtent } from '../chart/scales'
 import type { Viewport } from '../chart/types'
 import { browserDrawingStore } from '../data/drawingStore'
 import './DrawingLayer.css'
 
-export type Tool = 'cursor' | 'trendline' | 'horizontal'
+export type Tool = 'cursor' | 'select' | 'trendline' | 'horizontal'
 
 export const DRAWING_COLOR = '#f0b90b'
+const SELECTED_COLOR = '#e6edf3'
 
 interface DrawingLayerProps {
   candles: readonly Candle[]
   range: Viewport
   tool: Tool
   seriesKey: string
-  /** Bumped by the Clear button; resets this layer without touching storage. */
-  clearToken: number
   onToolDone: () => void
 }
 
@@ -37,32 +49,31 @@ interface Preview {
   current: DrawingPoint
 }
 
+type DragMode = { kind: 'anchor'; anchor: number } | { kind: 'move' }
+
+interface Drag {
+  mode: DragMode
+  start: DrawingPoint
+  original: Drawing
+}
+
 /**
  * Transparent canvas above the chart. Drawings live in data space (index, price)
- * so they stay anchored while the viewport pans and zooms.
+ * so they stay anchored while the viewport pans and zooms. The layer owns the
+ * drawing list, its undo history and the current selection.
  */
-export function DrawingLayer({
-  candles,
-  range,
-  tool,
-  seriesKey,
-  clearToken,
-  onToolDone,
-}: DrawingLayerProps) {
+export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: DrawingLayerProps) {
   const store = useMemo(() => browserDrawingStore(), [])
-  const [drawings, setDrawings] = useState<Drawing[]>(() => store.load(seriesKey))
+  const [history, setHistory] = useState(() => createHistory<Drawing[]>(store.load(seriesKey)))
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [preview, setPreview] = useState<Preview | null>(null)
-  const [seenClear, setSeenClear] = useState(clearToken)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [dragPreview, setDragPreview] = useState<Drawing | null>(null)
+  const dragRef = useRef<Drag | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
-  // Reset during render rather than in an effect: a failed storage write must
-  // not resurrect the drawings we just cleared.
-  if (clearToken !== seenClear) {
-    setSeenClear(clearToken)
-    setDrawings([])
-  }
+  const drawings = history.present
 
   useEffect(() => {
     store.save(seriesKey, drawings)
@@ -113,34 +124,95 @@ export function DrawingLayer({
       ctx.rect(context.plot.x, context.plot.y, context.plot.width, context.plot.height)
       ctx.clip()
 
-      for (const drawing of drawings) {
-        drawPossiblyPartial(ctx, drawing, context, false)
+      const rendered = dragPreview
+        ? drawings.map((drawing) => (drawing.id === dragPreview.id ? dragPreview : drawing))
+        : drawings
+
+      for (const drawing of rendered) {
+        drawDrawing(ctx, drawing, context, {
+          selected: drawing.id === selectedId && !preview,
+        })
       }
+
       if (preview) {
-        drawPossiblyPartial(
+        drawDrawing(
           ctx,
-          { id: 'preview', kind: 'trendline', points: [preview.start, preview.current], color: DRAWING_COLOR },
+          {
+            id: 'preview',
+            kind: 'trendline',
+            points: [preview.start, preview.current],
+            color: DRAWING_COLOR,
+          },
           context,
-          true,
+          { dashed: true },
         )
       }
       ctx.restore()
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [drawings, preview, context, size])
+  }, [drawings, preview, dragPreview, selectedId, context, size])
 
+  const commit = (next: Drawing[]) => {
+    setHistory((current) => pushHistory(current, next))
+  }
+
+  const clearInteraction = useCallback(() => {
+    dragRef.current = null
+    setDragPreview(null)
+    setPreview(null)
+  }, [])
+
+  const deleteSelected = useCallback(() => {
+    if (!selectedId) return
+    setHistory((current) => {
+      const next = removeDrawing(current.present, selectedId)
+      // Selection can be stale after an undo; committing a no-op would also
+      // throw away the redo branch.
+      return next.length === current.present.length ? current : pushHistory(current, next)
+    })
+    setSelectedId(null)
+  }, [selectedId])
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
-      setPreview(null)
-      onToolDone()
+      if (isEditableTarget(event.target)) return
+
+      const modifier = event.metaKey || event.ctrlKey
+      const key = event.key.toLowerCase()
+
+      if (modifier && key === 'z') {
+        event.preventDefault()
+        clearInteraction()
+        setHistory((current) => (event.shiftKey ? redoHistory(current) : undoHistory(current)))
+        setSelectedId(null)
+        return
+      }
+      if (modifier && key === 'y') {
+        event.preventDefault()
+        clearInteraction()
+        setHistory((current) => redoHistory(current))
+        setSelectedId(null)
+        return
+      }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
+        event.preventDefault()
+        clearInteraction()
+        deleteSelected()
+        return
+      }
+      if (event.key === 'Escape') {
+        clearInteraction()
+        setSelectedId(null)
+        onToolDone()
+      }
     }
+
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onToolDone])
+  }, [selectedId, onToolDone, clearInteraction, deleteSelected])
 
-  function toPoint(event: React.PointerEvent<HTMLCanvasElement>): { point: DrawingPoint; x: number; y: number } {
+
+  function toPoint(event: React.PointerEvent<HTMLCanvasElement>) {
     const bounds = event.currentTarget.getBoundingClientRect()
     const x = event.clientX - bounds.left
     const y = event.clientY - bounds.top
@@ -153,20 +225,64 @@ export function DrawingLayer({
     const { point, x, y } = toPoint(event)
     event.currentTarget.setPointerCapture(event.pointerId)
 
-    if (tool === 'horizontal') {
-      commit([point])
+    if (tool === 'select') {
+      const screen = { x, y }
+      for (let index = drawings.length - 1; index >= 0; index -= 1) {
+        const drawing = drawings[index]
+        if (!drawing) continue
+
+        const anchor = hitTestAnchor(drawing, screen, context)
+        if (anchor >= 0) {
+          setSelectedId(drawing.id)
+          dragRef.current = { mode: { kind: 'anchor', anchor }, start: point, original: drawing }
+          return
+        }
+        if (hitTest(drawing, screen, context)) {
+          setSelectedId(drawing.id)
+          dragRef.current = { mode: { kind: 'move' }, start: point, original: drawing }
+          return
+        }
+      }
+      setSelectedId(null)
       return
     }
+
+    if (tool === 'horizontal') {
+      commit([...drawings, newDrawing('horizontal', [point])])
+      onToolDone()
+      return
+    }
+
     setPreview({ start: point, startX: x, startY: y, current: point })
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
+    const drag = dragRef.current
+    if (drag) {
+      const { point } = toPoint(event)
+      setDragPreview(resolveDrag(drag, point))
+      return
+    }
     if (!preview) return
+
     const { point } = toPoint(event)
     setPreview((current) => (current ? { ...current, current: point } : current))
   }
 
   function handlePointerUp(event: React.PointerEvent<HTMLCanvasElement>) {
+    const drag = dragRef.current
+    if (drag) {
+      const { point } = toPoint(event)
+      const next = resolveDrag(drag, point)
+      dragRef.current = null
+      setDragPreview(null)
+
+      if (!sameDrawing(next, drag.original)) {
+        commit(drawings.map((drawing) => (drawing.id === next.id ? next : drawing)))
+      }
+      return
+    }
+
     if (!preview) return
 
     const { point, x, y } = toPoint(event)
@@ -174,20 +290,41 @@ export function DrawingLayer({
 
     setPreview(null)
     if (isClick) return
-    commit([preview.start, point])
-  }
-
-  function commit(points: DrawingPoint[]) {
-    const drawing = createDrawing(tool === 'horizontal' ? 'horizontal' : 'trendline', points, {
-      id: crypto.randomUUID(),
-      color: DRAWING_COLOR,
-    })
-    setDrawings((current) => [...current, drawing])
+    commit([...drawings, newDrawing('trendline', [preview.start, point])])
     onToolDone()
   }
 
+  function newDrawing(kind: 'trendline' | 'horizontal', points: DrawingPoint[]): Drawing {
+    return createDrawing(kind, points, { id: crypto.randomUUID(), color: DRAWING_COLOR })
+  }
+
+  function resolveDrag(drag: Drag, point: DrawingPoint): Drawing {
+    if (drag.mode.kind === 'anchor') {
+      const anchor = drag.original.points[drag.mode.anchor]
+      if (!anchor) return drag.original
+      // Move by delta, so grabbing an anchor slightly off-centre does not jump
+      // it onto the pointer, and a click without movement changes nothing.
+      return moveAnchor(drag.original, drag.mode.anchor, {
+        index: anchor.index + (point.index - drag.start.index),
+        price: anchor.price + (point.price - drag.start.price),
+      })
+    }
+    return translateDrawing(
+      drag.original,
+      point.index - drag.start.index,
+      point.price - drag.start.price,
+    )
+  }
+
+  const showControls = drawings.length > 0 || canUndo(history) || canRedo(history)
+
   return (
-    <div className={`drawing-layer${tool === 'cursor' ? '' : ' is-active'}`} ref={wrapRef}>
+    <div
+      className={`drawing-layer${tool === 'cursor' ? '' : ' is-active'}${
+        tool === 'select' ? ' is-selecting' : ''
+      }`}
+      ref={wrapRef}
+    >
       <canvas
         ref={canvasRef}
         className="drawing-canvas"
@@ -195,24 +332,90 @@ export function DrawingLayer({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={clearInteraction}
       />
+
+      {showControls && (
+        <div className="drawing-controls">
+          <button
+            type="button"
+            title="Undo (Ctrl+Z)"
+            aria-label="Undo"
+            disabled={!canUndo(history)}
+            onClick={() => {
+              clearInteraction()
+              setHistory((current) => undoHistory(current))
+              setSelectedId(null)
+            }}
+          >
+            ↶
+          </button>
+          <button
+            type="button"
+            title="Redo (Ctrl+Shift+Z)"
+            aria-label="Redo"
+            disabled={!canRedo(history)}
+            onClick={() => {
+              clearInteraction()
+              setHistory((current) => redoHistory(current))
+              setSelectedId(null)
+            }}
+          >
+            ↷
+          </button>
+          <button
+            type="button"
+            title="Delete selected (Del)"
+            aria-label="Delete selected drawing"
+            disabled={!selectedId}
+            onClick={deleteSelected}
+          >
+            ✕
+          </button>
+          <button
+            type="button"
+            title="Clear all drawings for this symbol and interval"
+            onClick={() => {
+              clearInteraction()
+              commit([])
+              setSelectedId(null)
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      )}
     </div>
   )
 }
 
-function drawPossiblyPartial(
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+}
+
+function sameDrawing(a: Drawing, b: Drawing): boolean {
+  if (a.kind !== b.kind || a.points.length !== b.points.length) return false
+  return a.points.every((point, index) => {
+    const other = b.points[index]
+    return other !== undefined && point.index === other.index && point.price === other.price
+  })
+}
+
+function drawDrawing(
   ctx: CanvasRenderingContext2D,
   drawing: Drawing,
   context: DrawingContext,
-  dashed: boolean,
+  options: { dashed?: boolean; selected?: boolean } = {},
 ): void {
   const [start, end] = drawing.points
   if (!start) return
 
   const a = drawingToScreen(start, context)
-  ctx.strokeStyle = drawing.color
-  ctx.lineWidth = 1.5
-  ctx.setLineDash(dashed ? [5, 4] : [])
+  ctx.strokeStyle = options.selected ? SELECTED_COLOR : drawing.color
+  ctx.lineWidth = options.selected ? 2 : 1.5
+  ctx.setLineDash(options.dashed ? [5, 4] : [])
 
   ctx.beginPath()
   if (drawing.kind === 'horizontal') {
@@ -228,12 +431,12 @@ function drawPossiblyPartial(
   ctx.stroke()
   ctx.setLineDash([])
 
-  if (dashed) return
-  ctx.fillStyle = drawing.color
+  if (options.dashed) return
+  ctx.fillStyle = options.selected ? SELECTED_COLOR : drawing.color
   for (const point of drawing.points) {
     const screen = drawingToScreen(point, context)
     ctx.beginPath()
-    ctx.arc(screen.x, screen.y, 3, 0, Math.PI * 2)
+    ctx.arc(screen.x, screen.y, options.selected ? 4 : 3, 0, Math.PI * 2)
     ctx.fill()
   }
 }

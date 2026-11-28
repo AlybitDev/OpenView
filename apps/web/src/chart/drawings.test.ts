@@ -4,7 +4,10 @@ import {
   drawingToScreen,
   hitTest,
   hitTestAnchor,
+  moveAnchor,
+  removeDrawing,
   screenToDrawing,
+  translateDrawing,
   type Drawing,
   type DrawingContext,
 } from './drawings.ts'
@@ -72,6 +75,30 @@ describe('hitTest', () => {
   it('ignores drawings with missing anchors', () => {
     const broken: Drawing = { id: 'c', kind: 'trendline', points: [], color: '#fff' }
     expect(hitTest(broken, { x: 50, y: 50 }, context)).toBe(false)
+  })
+})
+
+describe('mutations', () => {
+  it('translates every anchor', () => {
+    const moved = translateDrawing(trendline, 3, -10)
+    expect(moved.points).toEqual([
+      { index: 3, price: 90 },
+      { index: 12, price: 190 },
+    ])
+    expect(trendline.points[0]).toEqual({ index: 0, price: 100 })
+  })
+
+  it('moves one anchor', () => {
+    const moved = moveAnchor(trendline, 1, { index: 4, price: 111 })
+    expect(moved.points).toEqual([
+      { index: 0, price: 100 },
+      { index: 4, price: 111 },
+    ])
+  })
+
+  it('removes by id', () => {
+    expect(removeDrawing([trendline, horizontal], 'a')).toEqual([horizontal])
+    expect(removeDrawing([trendline], 'missing')).toEqual([trendline])
   })
 })
 
