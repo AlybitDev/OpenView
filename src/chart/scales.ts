@@ -125,10 +125,14 @@ export function niceTicks(min: number, max: number, target = 5): number[] {
   if (!Number.isFinite(total) || total <= 0) return []
 
   // Bounded by count, not by incrementing the index: for near-equal ranges the
-  // index exceeds 2^53 and `i += 1` would never advance.
+  // index exceeds 2^53 and `i += 1` would never advance. Rounding can also map
+  // two indices onto the same tick, so only strictly increasing values are kept.
   const limit = Math.min(total, Math.max(1, target + 1))
   for (let k = 0; k < limit; k += 1) {
-    ticks.push((first + k) * step)
+    const tick = (first + k) * step
+    if (ticks.length === 0 || tick > ticks[ticks.length - 1]) {
+      ticks.push(tick)
+    }
   }
   return ticks
 }

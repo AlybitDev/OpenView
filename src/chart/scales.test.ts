@@ -155,6 +155,9 @@ describe('niceTicks', () => {
     const ticks = niceTicks(1, 1 + Number.EPSILON)
     expect(ticks.length).toBeLessThanOrEqual(6)
     expect(ticks.length).toBeGreaterThan(0)
+    for (let i = 1; i < ticks.length; i += 1) {
+      expect(ticks[i]).toBeGreaterThan(ticks[i - 1])
+    }
 
     const large = niceTicks(1e15, 1e15 + 1)
     expect(large.length).toBeLessThanOrEqual(6)
