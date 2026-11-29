@@ -24,6 +24,8 @@ interface ObjectTreePanelProps {
   candle?: Candle
   /** Bar the data window describes: hovered, or the newest. */
   index: number
+  /** False while the drawing layer is unmounted (loading or error). */
+  canEditDrawings: boolean
   onRemoveDrawing: (id: string) => void
   onClearDrawings: () => void
 }
@@ -47,6 +49,7 @@ export function ObjectTreePanel({
   drawings,
   candle,
   index,
+  canEditDrawings,
   onRemoveDrawing,
   onClearDrawings,
 }: ObjectTreePanelProps) {
@@ -101,7 +104,8 @@ export function ObjectTreePanel({
             <button
               type="button"
               className="panel-icon"
-              title="Remove all drawings"
+              title={canEditDrawings ? 'Remove all drawings' : 'Drawings are reloading'}
+              disabled={!canEditDrawings}
               onClick={onClearDrawings}
             >
               <Icon name="trash" size={16} />
@@ -122,6 +126,7 @@ export function ObjectTreePanel({
                     className="object-remove"
                     title={`Delete ${object.label}`}
                     aria-label={`Delete ${object.label}`}
+                    disabled={!canEditDrawings}
                     onClick={() => {
                       if (object.drawingId) onRemoveDrawing(object.drawingId)
                     }}

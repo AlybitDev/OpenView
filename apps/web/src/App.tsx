@@ -210,17 +210,18 @@ export default function App() {
 
   function resetView() {
     setPreset(null)
-    setDrawings([])
     setViewportState({ key: seriesKey, range: null })
   }
 
   function handleSymbol(next: string) {
+    if (next !== symbol) setDrawings([])
     setSymbol(next)
     setTool('cursor')
     resetView()
   }
 
   function handleTimeframe(next: Interval) {
+    if (next !== timeframe) setDrawings([])
     setTimeframe(next)
     setTool('cursor')
     resetView()
@@ -418,6 +419,7 @@ export default function App() {
             drawings={drawings}
             candle={active}
             index={activeIndex}
+            canEditDrawings={candles.length > 0}
             onRemoveDrawing={(id) => sendDrawingCommand({ type: 'remove', id })}
             onClearDrawings={() => sendDrawingCommand({ type: 'clearAll' })}
           />
