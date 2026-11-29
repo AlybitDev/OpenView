@@ -56,6 +56,21 @@ describe('alert store', () => {
     expect(createAlertStore(storage).load()).toEqual({ alerts: [alert], events: [event] })
   })
 
+  it('rejects a non-numeric triggeredAt', () => {
+    const storage = memoryStorage({
+      'openview:alerts': JSON.stringify({
+        alerts: [
+          { ...alert, status: 'triggered', triggeredAt: 'yesterday' },
+          { ...alert, status: 'triggered', triggeredAt: 123 },
+        ],
+        events: [],
+      }),
+    })
+    const loaded = createAlertStore(storage).load()
+    expect(loaded.alerts).toHaveLength(1)
+    expect(loaded.alerts[0]?.triggeredAt).toBe(123)
+  })
+
   it('ignores malformed JSON', () => {
     expect(createAlertStore(memoryStorage({ 'openview:alerts': '][' })).load()).toEqual({
       alerts: [],

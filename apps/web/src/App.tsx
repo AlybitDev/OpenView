@@ -1,4 +1,4 @@
-import type { Interval } from '@openview/shared'
+import type { Candle, Interval } from '@openview/shared'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ema, sma } from './chart/indicators'
 import { rangeForPreset, type RangePreset } from './chart/ranges'
@@ -19,6 +19,7 @@ import { ToolRail } from './components/ToolRail'
 import { TopBar, type IndicatorId } from './components/TopBar'
 import { browserAlertStore } from './data/alertStore'
 import { checkAlerts, type AlertCondition, type AlertEvent, type PriceAlert } from './data/alerts'
+import type { Quote } from './data/quotes'
 import { browserWatchlistStore, normaliseSymbol } from './data/watchlistStore'
 import { useCandles } from './hooks/useCandles'
 import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH } from './data/panelWidth'
@@ -77,6 +78,8 @@ export default function App() {
   const [alerts, setAlerts] = useState<PriceAlert[]>(() => alertStore.load().alerts)
   const [alertEvents, setAlertEvents] = useState<AlertEvent[]>(() => alertStore.load().events)
   const previousPrices = useRef<Record<string, number>>({})
+  const quoteRefs = useRef<Record<string, Quote>>({})
+  const lastPriceRef = useRef<Candle | null>(null)
 
   // Alert symbols outside the watchlist still need a price feed; fold them into
   // the same quote poll.
@@ -129,16 +132,27 @@ export default function App() {
     alertStore.save({ alerts, events: alertEvents })
   }, [alerts, alertEvents, alertStore])
 
-  // Alerts are checked whenever a price we know about changes: watchlist polls
-  // and the chart's live candle. Only crossing state changes, so a quiet market
-  // never re-renders this component.
+  // Alerts are checked on fresh observations only: a newly polled quote or a
+  // new live candle. A cached quote must not count as a new price when the
+  // chart switches symbol, or an old crossing could fire.
   useEffect(() => {
-    const prices: Record<string, number> = {}
-    for (const quote of Object.values(quotes)) prices[quote.symbol] = quote.price
-    if (last) prices[symbol] = last.close
+    const fresh: Record<string, number> = {}
 
-    const fired = checkAlerts(alerts, prices, previousPrices.current, Date.now())
-    previousPrices.current = { ...previousPrices.current, ...prices }
+    for (const quote of Object.values(quotes)) {
+      if (quoteRefs.current[quote.symbol] === quote) continue
+      quoteRefs.current[quote.symbol] = quote
+      fresh[quote.symbol] = quote.price
+    }
+
+    if (last && last !== lastPriceRef.current) {
+      lastPriceRef.current = last
+      fresh[symbol] = last.close
+    }
+
+    if (Object.keys(fresh).length === 0) return
+
+    const fired = checkAlerts(alerts, fresh, previousPrices.current, Date.now())
+    previousPrices.current = { ...previousPrices.current, ...fresh }
     if (fired.length === 0) return
 
     const byId = new Map(fired.map((trigger) => [trigger.alertId, trigger]))

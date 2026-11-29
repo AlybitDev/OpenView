@@ -76,6 +76,8 @@ function isAlert(value: unknown): value is PriceAlert {
     typeof alert.price === 'number' &&
     Number.isFinite(alert.price) &&
     typeof alert.createdAt === 'number' &&
+    (alert.triggeredAt === undefined ||
+      (typeof alert.triggeredAt === 'number' && Number.isFinite(alert.triggeredAt))) &&
     CONDITIONS.includes(alert.condition as AlertCondition) &&
     STATUSES.includes(alert.status as AlertStatus)
   )

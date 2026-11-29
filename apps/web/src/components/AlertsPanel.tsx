@@ -129,6 +129,8 @@ export function AlertsPanel({
               value={symbol}
               onChange={(event) => setSymbol(event.target.value)}
               aria-label="Alert symbol"
+              aria-describedby={error ? 'alert-form-error' : undefined}
+              aria-invalid={error ? true : undefined}
               placeholder="BTCUSDT"
               spellCheck={false}
               autoComplete="off"
@@ -149,12 +151,18 @@ export function AlertsPanel({
               value={price}
               onChange={(event) => setPrice(event.target.value)}
               aria-label="Alert price"
+              aria-describedby={error ? 'alert-form-error' : undefined}
+              aria-invalid={error ? true : undefined}
               placeholder="60,000"
               inputMode="decimal"
             />
             <button type="submit">Create</button>
           </div>
-          {error && <p className="alert-error">{error}</p>}
+          {error && (
+            <p className="alert-error" id="alert-form-error" role="alert">
+              {error}
+            </p>
+          )}
         </form>
       )}
 
