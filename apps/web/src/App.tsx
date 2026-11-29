@@ -1,28 +1,23 @@
 import { INTERVALS, type Interval } from '@openview/shared'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ema, lastValue, sma } from './chart/indicators'
 import type { OverlaySeries } from './chart/render'
-import type { Viewport } from './chart/types'
 import { visibleRange } from './chart/scales'
-import { tailViewport } from './chart/viewport'
+import type { Viewport } from './chart/types'
+import { tailViewport, zoomViewport } from './chart/viewport'
+import { sendDrawingCommand } from './commands'
 import { CandlestickChart, type HoverInfo } from './components/CandlestickChart'
 import { DrawingLayer, type Tool } from './components/DrawingLayer'
+import { RightRail } from './components/RightRail'
+import { ToolRail } from './components/ToolRail'
 import { useCandles } from './hooks/useCandles'
+import { isEditableTarget } from './lib/dom'
 import { formatCompact, formatPercent, formatPrice } from './lib/format'
+import { toolForShortcut } from './toolbox'
 import './App.css'
 
 const DEFAULT_SYMBOL = 'BTCUSDT'
 const DEFAULT_BARS = 200
-
-const TOOLS: readonly { id: Tool; label: string; title: string }[] = [
-  { id: 'cursor', label: 'Cursor', title: 'Pan, zoom and crosshair' },
-  { id: 'select', label: 'Select', title: 'Click a drawing to select it, drag to move, Del to remove' },
-  { id: 'trendline', label: 'Trend', title: 'Drag between two points' },
-  { id: 'horizontal', label: 'Horiz', title: 'Click to mark a price level' },
-  { id: 'ray', label: 'Ray', title: 'Drag: line extended from the first point' },
-  { id: 'rectangle', label: 'Rect', title: 'Drag: box between two corners' },
-  { id: 'fibonacci', label: 'Fib', title: 'Drag: fibonacci retracement between two points' },
-]
 
 export default function App() {
   const [symbol, setSymbol] = useState(DEFAULT_SYMBOL)
@@ -31,12 +26,19 @@ export default function App() {
   const [hover, setHover] = useState<HoverInfo | null>(null)
   const [tool, setTool] = useState<Tool>('cursor')
   const [indicators, setIndicators] = useState({ sma: false, ema: false })
+  const [magnet, setMagnet] = useState(false)
+  const [locked, setLocked] = useState(false)
+  const [drawingsHidden, setDrawingsHidden] = useState(false)
   const [viewportState, setViewportState] = useState<{ key: string; range: Viewport | null }>({
     key: '',
     range: null,
   })
 
-  const { candles, loading, error, reload } = useCandles({ symbol, interval: timeframe, limit: 500 })
+  const { candles, loading, error, reload } = useCandles({
+    symbol,
+    interval: timeframe,
+    limit: 500,
+  })
 
   const seriesKey = `${symbol}|${timeframe}`
   const storedRange = viewportState.key === seriesKey ? viewportState.range : null
@@ -66,18 +68,41 @@ export default function App() {
   const barChange = active ? ((active.close - active.open) / active.open) * 100 : 0
   const seriesChange = first && last ? ((last.close - first.close) / first.close) * 100 : 0
 
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (isEditableTarget(event.target)) return
+      const next = toolForShortcut(event)
+      if (!next) return
+      event.preventDefault()
+      setTool(next)
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
   function handleSymbolSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const next = draft.trim().toUpperCase()
     if (next && next !== symbol) {
       setSymbol(next)
       setTool('cursor')
+      setViewportState({ key: `${next}|${timeframe}`, range: null })
     }
   }
 
   function handleTimeframe(next: Interval) {
     setTimeframe(next)
     setTool('cursor')
+    setViewportState({ key: `${symbol}|${next}`, range: null })
+  }
+
+  function zoomBy(factor: number) {
+    // A zero-length viewport cannot be zoomed back out; ignore clicks while the
+    // first request is still in flight.
+    if (candles.length === 0) return
+    const anchor = (range.from + range.to) / 2
+    setViewportState({ key: seriesKey, range: zoomViewport(range, factor, anchor, candles.length) })
   }
 
   return (
@@ -108,20 +133,6 @@ export default function App() {
               onClick={() => handleTimeframe(option)}
             >
               {option}
-            </button>
-          ))}
-        </div>
-
-        <div className="button-group" role="group" aria-label="Drawing tools">
-          {TOOLS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              title={option.title}
-              aria-pressed={option.id === tool}
-              onClick={() => setTool(option.id)}
-            >
-              {option.label}
             </button>
           ))}
         </div>
@@ -189,67 +200,87 @@ export default function App() {
         )}
       </header>
 
-      <main className="chart-area">
-        <CandlestickChart
-          key={seriesKey}
-          candles={candles}
-          range={range}
-          overlays={overlays}
-          onRangeChange={(next) => setViewportState({ key: seriesKey, range: next })}
-          onHoverChange={setHover}
+      <div className="workspace">
+        <ToolRail
+          tool={tool}
+          magnet={magnet}
+          locked={locked}
+          hidden={drawingsHidden}
+          onTool={setTool}
+          onToggleMagnet={() => setMagnet((current) => !current)}
+          onToggleLock={() => setLocked((current) => !current)}
+          onToggleHidden={() => setDrawingsHidden((current) => !current)}
+          onZoom={zoomBy}
+          onClearAll={() => sendDrawingCommand('clearAll')}
         />
 
-        {candles.length > 0 && (
-          <DrawingLayer
+        <main className="chart-area">
+          <CandlestickChart
             key={seriesKey}
             candles={candles}
             range={range}
-            tool={tool}
-            seriesKey={seriesKey}
-            onToolDone={() => setTool('cursor')}
+            overlays={overlays}
+            onRangeChange={(next) => setViewportState({ key: seriesKey, range: next })}
+            onHoverChange={setHover}
           />
-        )}
 
-        {overlays.length > 0 && (
-          <ul className="indicator-legend">
-            {overlays.map((overlay) => {
-              const value = lastValue(overlay.values)
-              return (
-                <li key={overlay.id} style={{ color: overlay.color }}>
-                  {overlay.label}
-                  {value === null ? '' : ` ${formatPrice(value)}`}
-                </li>
-              )
-            })}
-          </ul>
-        )}
+          {candles.length > 0 && (
+            <DrawingLayer
+              key={seriesKey}
+              candles={candles}
+              range={range}
+              tool={tool}
+              seriesKey={seriesKey}
+              magnet={magnet}
+              hidden={drawingsHidden}
+              locked={locked}
+              onToolDone={() => setTool('cursor')}
+            />
+          )}
 
-        {!loading && error && (
-          <div className="chart-message" role="alert">
-            <p className="chart-message-title">
-              {symbol} · {timeframe}
+          {overlays.length > 0 && (
+            <ul className="indicator-legend">
+              {overlays.map((overlay) => {
+                const value = lastValue(overlay.values)
+                return (
+                  <li key={overlay.id} style={{ color: overlay.color }}>
+                    {overlay.label}
+                    {value === null ? '' : ` ${formatPrice(value)}`}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+
+          {!loading && error && (
+            <div className="chart-message" role="alert">
+              <p className="chart-message-title">
+                {symbol} · {timeframe}
+              </p>
+              <p>{error}</p>
+              <button type="button" onClick={reload}>
+                Retry
+              </button>
+            </div>
+          )}
+
+          {loading && candles.length === 0 && (
+            <p className="chart-message chart-message-title">
+              Loading {symbol} · {timeframe}…
             </p>
-            <p>{error}</p>
-            <button type="button" onClick={reload}>
-              Retry
-            </button>
-          </div>
-        )}
+          )}
 
-        {loading && candles.length === 0 && (
-          <p className="chart-message chart-message-title">
-            Loading {symbol} · {timeframe}…
-          </p>
-        )}
+          {!loading && !error && candles.length === 0 && (
+            <p className="chart-message chart-message-title">
+              No candles for {symbol} · {timeframe}
+            </p>
+          )}
 
-        {!loading && !error && candles.length === 0 && (
-          <p className="chart-message chart-message-title">
-            No candles for {symbol} · {timeframe}
-          </p>
-        )}
+          <p className="watermark">OpenView · Binance · drag to pan · scroll to zoom</p>
+        </main>
 
-        <p className="watermark">OpenView · Binance · drag to pan · scroll to zoom</p>
-      </main>
+        <RightRail />
+      </div>
     </div>
   )
 }

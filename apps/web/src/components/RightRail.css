@@ -1,0 +1,42 @@
+.right-rail {
+  display: flex;
+  flex: 0 0 48px;
+  flex-direction: column;
+  align-items: center;
+  width: 48px;
+  padding: 6px 0 8px;
+  border-left: 1px solid var(--border);
+  background: var(--bg-bar);
+}
+
+.right-rail-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.right-rail-buttons::-webkit-scrollbar {
+  display: none;
+}
+
+.right-rail .rail-button {
+  width: 36px;
+  height: 34px;
+  opacity: 0.55;
+}
+
+.right-rail .rail-button[aria-disabled='true'] {
+  cursor: default;
+}
+
+.right-rail .rail-button[aria-disabled='true']:hover {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.right-rail-help {
+  margin-top: auto;
+  opacity: 1;
+}

@@ -8,6 +8,7 @@ import {
   moveAnchor,
   removeDrawing,
   rayEnd,
+  snapPrice,
   FIB_LEVELS,
   screenToDrawing,
   translateDrawing,
@@ -16,8 +17,6 @@ import {
   type DrawingPoint,
 } from '../chart/drawings'
 import {
-  canRedo,
-  canUndo,
   createHistory,
   pushHistory,
   redoHistory,
@@ -26,7 +25,9 @@ import {
 import { plotRect } from '../chart/layout'
 import { priceExtent } from '../chart/scales'
 import type { Viewport } from '../chart/types'
+import { subscribeToDrawingCommands } from '../commands'
 import { browserDrawingStore } from '../data/drawingStore'
+import { isEditableTarget } from '../lib/dom'
 import './DrawingLayer.css'
 
 export type Tool =
@@ -44,11 +45,17 @@ type DrawTool = Exclude<Tool, 'cursor' | 'select'>
 export const DRAWING_COLOR = '#f0b90b'
 const SELECTED_COLOR = '#e6edf3'
 
-interface DrawingLayerProps {
+export interface DrawingLayerProps {
   candles: readonly Candle[]
   range: Viewport
   tool: Tool
   seriesKey: string
+  /** Snap anchors to the nearest OHLC value of the hovered bar. */
+  magnet?: boolean
+  /** Drawings are still in the store but not drawn or editable. */
+  hidden?: boolean
+  /** Drawings are visible but cannot be selected or moved. */
+  locked?: boolean
   onToolDone: () => void
 }
 
@@ -67,7 +74,8 @@ type DragMode = { kind: 'anchor'; anchor: number } | { kind: 'move' }
 
 interface Drag {
   mode: DragMode
-  start: DrawingPoint
+  /** Unsapped pointer-down position: drag deltas must not use the magnet. */
+  startRaw: DrawingPoint
   original: Drawing
 }
 
@@ -76,7 +84,16 @@ interface Drag {
  * so they stay anchored while the viewport pans and zooms. The layer owns the
  * drawing list, its undo history and the current selection.
  */
-export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: DrawingLayerProps) {
+export function DrawingLayer({
+  candles,
+  range,
+  tool,
+  seriesKey,
+  magnet = false,
+  hidden = false,
+  locked = false,
+  onToolDone,
+}: DrawingLayerProps) {
   const store = useMemo(() => browserDrawingStore(), [])
   const [history, setHistory] = useState(() => createHistory<Drawing[]>(store.load(seriesKey)))
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -132,6 +149,7 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
       if (!ctx) return
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, size.width, size.height)
+      if (hidden) return
 
       ctx.save()
       ctx.beginPath()
@@ -165,7 +183,7 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [drawings, preview, dragPreview, selectedId, context, size])
+  }, [drawings, preview, dragPreview, selectedId, context, size, hidden])
 
   const commit = (next: Drawing[]) => {
     setHistory((current) => pushHistory(current, next))
@@ -176,6 +194,51 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
     setDragPreview(null)
     setPreview(null)
   }, [])
+
+  const undo = useCallback(() => {
+    clearInteraction()
+    setHistory((current) => undoHistory(current))
+    setSelectedId(null)
+  }, [clearInteraction])
+
+  const redo = useCallback(() => {
+    clearInteraction()
+    setHistory((current) => redoHistory(current))
+    setSelectedId(null)
+  }, [clearInteraction])
+
+  const clearAll = useCallback(() => {
+    clearInteraction()
+    setHistory((current) => {
+      // Clearing an empty list would also discard a redo branch created by
+      // undoing the last drawing away.
+      if (current.present.length === 0) return current
+      return pushHistory(current, [])
+    })
+    setSelectedId(null)
+  }, [clearInteraction])
+
+  useEffect(
+    () =>
+      subscribeToDrawingCommands((command) => {
+        if (command === 'undo') undo()
+        else if (command === 'redo') redo()
+        else clearAll()
+      }),
+    [undo, redo, clearAll],
+  )
+
+  // A hidden or locked layer cannot keep a selection: the handles would be
+  // invisible or refuse to move. The props change from outside, so this is one
+  // of the cases where synchronising internal state in an effect is correct.
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => {
+    if (!locked && !hidden) return
+    // oxlint-disable-next-line react/set-state-in-effect
+    clearInteraction()
+    // oxlint-disable-next-line react/set-state-in-effect
+    setSelectedId(null)
+  }, [locked, hidden, clearInteraction])
 
   const deleteSelected = useCallback(() => {
     if (!selectedId) return
@@ -196,19 +259,16 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
 
       if (modifier && key === 'z') {
         event.preventDefault()
-        clearInteraction()
-        setHistory((current) => (event.shiftKey ? redoHistory(current) : undoHistory(current)))
-        setSelectedId(null)
+        if (event.shiftKey) redo()
+        else undo()
         return
       }
       if (modifier && key === 'y') {
         event.preventDefault()
-        clearInteraction()
-        setHistory((current) => redoHistory(current))
-        setSelectedId(null)
+        redo()
         return
       }
-      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId && !locked && !hidden) {
         event.preventDefault()
         clearInteraction()
         deleteSelected()
@@ -223,20 +283,23 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedId, onToolDone, clearInteraction, deleteSelected])
+  }, [selectedId, onToolDone, clearInteraction, deleteSelected, undo, redo, locked, hidden])
 
 
   function toPoint(event: React.PointerEvent<HTMLCanvasElement>) {
     const bounds = event.currentTarget.getBoundingClientRect()
     const x = event.clientX - bounds.left
     const y = event.clientY - bounds.top
-    return { point: screenToDrawing(x, y, context), x, y }
+    const raw = screenToDrawing(x, y, context)
+    const candle = candles[Math.round(raw.index)]
+    const point = magnet && candle ? { ...raw, price: snapPrice(raw.price, candle) } : raw
+    return { point, raw, x, y }
   }
 
   function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
-    if (tool === 'cursor' || candles.length === 0) return
+    if (tool === 'cursor' || candles.length === 0 || hidden || locked) return
 
-    const { point, x, y } = toPoint(event)
+    const { point, raw, x, y } = toPoint(event)
     event.currentTarget.setPointerCapture(event.pointerId)
 
     if (tool === 'select') {
@@ -248,12 +311,12 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
         const anchor = hitTestAnchor(drawing, screen, context)
         if (anchor >= 0) {
           setSelectedId(drawing.id)
-          dragRef.current = { mode: { kind: 'anchor', anchor }, start: point, original: drawing }
+          dragRef.current = { mode: { kind: 'anchor', anchor }, startRaw: raw, original: drawing }
           return
         }
         if (hitTest(drawing, screen, context)) {
           setSelectedId(drawing.id)
-          dragRef.current = { mode: { kind: 'move' }, start: point, original: drawing }
+          dragRef.current = { mode: { kind: 'move' }, startRaw: raw, original: drawing }
           return
         }
       }
@@ -271,10 +334,11 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (hidden || locked) return
     const drag = dragRef.current
     if (drag) {
-      const { point } = toPoint(event)
-      setDragPreview(resolveDrag(drag, point))
+      const { raw } = toPoint(event)
+      setDragPreview(resolveDrag(drag, raw))
       return
     }
     if (!preview) return
@@ -286,8 +350,8 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
   function handlePointerUp(event: React.PointerEvent<HTMLCanvasElement>) {
     const drag = dragRef.current
     if (drag) {
-      const { point } = toPoint(event)
-      const next = resolveDrag(drag, point)
+      const { raw } = toPoint(event)
+      const next = resolveDrag(drag, raw)
       dragRef.current = null
       setDragPreview(null)
 
@@ -312,31 +376,41 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
     return createDrawing(kind, points, { id: crypto.randomUUID(), color: DRAWING_COLOR })
   }
 
-  function resolveDrag(drag: Drag, point: DrawingPoint): Drawing {
+  function resolveDrag(drag: Drag, raw: DrawingPoint): Drawing {
+    const deltaIndex = raw.index - drag.startRaw.index
+    const deltaPrice = raw.price - drag.startRaw.price
+
     if (drag.mode.kind === 'anchor') {
       const anchor = drag.original.points[drag.mode.anchor]
       if (!anchor) return drag.original
-      // Move by delta, so grabbing an anchor slightly off-centre does not jump
-      // it onto the pointer, and a click without movement changes nothing.
-      return moveAnchor(drag.original, drag.mode.anchor, {
-        index: anchor.index + (point.index - drag.start.index),
-        price: anchor.price + (point.price - drag.start.price),
-      })
-    }
-    return translateDrawing(
-      drag.original,
-      point.index - drag.start.index,
-      point.price - drag.start.price,
-    )
-  }
+      // A click without movement must not re-snap an off-magnet anchor.
+      if (deltaIndex === 0 && deltaPrice === 0) return drag.original
 
-  const showControls = drawings.length > 0 || canUndo(history) || canRedo(history)
+      // Deltas come from the unsnapped pointer, so the anchor cannot jump just
+      // because its own start snapped to a different OHLC level than the target.
+      const index = anchor.index + deltaIndex
+      const movedPrice = anchor.price + deltaPrice
+      const candle = candles[Math.round(index)]
+      const price = magnet && candle ? snapPrice(movedPrice, candle) : movedPrice
+      return moveAnchor(drag.original, drag.mode.anchor, { index, price })
+    }
+
+    // Translating a whole shape keeps its geometry: snapping one anchor would
+    // distort it.
+    return translateDrawing(drag.original, deltaIndex, deltaPrice)
+  }
 
   return (
     <div
-      className={`drawing-layer${tool === 'cursor' ? '' : ' is-active'}${
-        tool === 'select' ? ' is-selecting' : ''
-      }`}
+      className={[
+        'drawing-layer',
+        tool === 'cursor' ? '' : 'is-active',
+        tool === 'select' ? 'is-selecting' : '',
+        hidden ? 'is-hidden' : '',
+        locked ? 'is-locked' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       ref={wrapRef}
     >
       <canvas
@@ -348,65 +422,8 @@ export function DrawingLayer({ candles, range, tool, seriesKey, onToolDone }: Dr
         onPointerUp={handlePointerUp}
         onPointerCancel={clearInteraction}
       />
-
-      {showControls && (
-        <div className="drawing-controls">
-          <button
-            type="button"
-            title="Undo (Ctrl+Z)"
-            aria-label="Undo"
-            disabled={!canUndo(history)}
-            onClick={() => {
-              clearInteraction()
-              setHistory((current) => undoHistory(current))
-              setSelectedId(null)
-            }}
-          >
-            ↶
-          </button>
-          <button
-            type="button"
-            title="Redo (Ctrl+Shift+Z)"
-            aria-label="Redo"
-            disabled={!canRedo(history)}
-            onClick={() => {
-              clearInteraction()
-              setHistory((current) => redoHistory(current))
-              setSelectedId(null)
-            }}
-          >
-            ↷
-          </button>
-          <button
-            type="button"
-            title="Delete selected (Del)"
-            aria-label="Delete selected drawing"
-            disabled={!selectedId}
-            onClick={deleteSelected}
-          >
-            ✕
-          </button>
-          <button
-            type="button"
-            title="Clear all drawings for this symbol and interval"
-            onClick={() => {
-              clearInteraction()
-              commit([])
-              setSelectedId(null)
-            }}
-          >
-            Clear
-          </button>
-        </div>
-      )}
     </div>
   )
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
 function sameDrawing(a: Drawing, b: Drawing): boolean {

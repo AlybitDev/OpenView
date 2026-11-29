@@ -9,6 +9,7 @@ import {
   moveAnchor,
   removeDrawing,
   screenToDrawing,
+  snapPrice,
   translateDrawing,
   type Drawing,
   type DrawingContext,
@@ -174,5 +175,20 @@ describe('hitTestAnchor', () => {
 
   it('returns -1 when no anchor is close', () => {
     expect(hitTestAnchor(trendline, { x: 50, y: 50 }, context)).toBe(-1)
+  })
+})
+
+describe('snapPrice', () => {
+  const candle = { time: 0, open: 100, high: 110, low: 90, close: 104, volume: 1 }
+
+  it('snaps to the nearest OHLC value', () => {
+    expect(snapPrice(101, candle)).toBe(100)
+    expect(snapPrice(109.6, candle)).toBe(110)
+    expect(snapPrice(91, candle)).toBe(90)
+    expect(snapPrice(103.9, candle)).toBe(104)
+  })
+
+  it('leaves an exact value alone', () => {
+    expect(snapPrice(110, candle)).toBe(110)
   })
 })

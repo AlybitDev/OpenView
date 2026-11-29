@@ -1,4 +1,5 @@
 import { indexToX, priceToY, yToPrice, type PlotRect, type PriceExtent } from './scales'
+import type { Candle } from './types'
 
 /** An anchor in data space: a candle index and a price. */
 export interface DrawingPoint {
@@ -145,6 +146,25 @@ export function removeDrawing(drawings: readonly Drawing[], id: string): Drawing
 
 /** Fibonacci retracement levels drawn between the two anchors. */
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const
+
+/**
+ * Nearest of the candle's four prices. Magnet mode uses this so anchors land on
+ * values a trader can name rather than on arbitrary pixels.
+ */
+export function snapPrice(price: number, candle: Candle): number {
+  const candidates = [candle.open, candle.high, candle.low, candle.close]
+  let best = candidates[0] ?? price
+  let distance = Math.abs(best - price)
+
+  for (const candidate of candidates) {
+    const next = Math.abs(candidate - price)
+    if (next < distance) {
+      best = candidate
+      distance = next
+    }
+  }
+  return best
+}
 
 /** Where a ray starting at `a` and passing through `b` leaves the plot. */
 export function rayEnd(a: ScreenPoint, b: ScreenPoint, plot: PlotRect): ScreenPoint {

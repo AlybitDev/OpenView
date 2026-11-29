@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest'
+import {
+  TOOL_MENUS,
+  allToolItems,
+  implementedTools,
+  matchesShortcut,
+  toolForShortcut,
+} from './toolbox.ts'
+
+const NONE = { altKey: false, shiftKey: false, ctrlKey: false, metaKey: false }
+
+describe('tool catalogue', () => {
+  it('has no duplicate labels inside a menu', () => {
+    const labels = allToolItems().map((item) => item.label)
+    expect(new Set(labels).size).toBe(labels.length)
+  })
+
+  it('only exposes tools the drawing layer understands', () => {
+    const tools = implementedTools()
+    expect(tools).toContain('trendline')
+    expect(tools).toContain('ray')
+    expect(tools).toContain('horizontal')
+    expect(tools).toContain('rectangle')
+    expect(tools).toContain('fibonacci')
+  })
+
+  it('every section has a title and at least one item', () => {
+    for (const menu of TOOL_MENUS) {
+      expect(menu.sections.length).toBeGreaterThan(0)
+      for (const section of menu.sections) {
+        expect(section.title.length).toBeGreaterThan(0)
+        expect(section.items.length).toBeGreaterThan(0)
+      }
+    }
+  })
+})
+
+describe('matchesShortcut', () => {
+  it('matches the key and modifiers exactly', () => {
+    expect(matchesShortcut('Alt + T', { ...NONE, altKey: true, key: 't' })).toBe(true)
+    expect(matchesShortcut('Alt + T', { ...NONE, altKey: true, key: 'T' })).toBe(true)
+    expect(matchesShortcut('Alt + T', { ...NONE, key: 't' })).toBe(false)
+    expect(matchesShortcut('Alt + T', { ...NONE, altKey: true, shiftKey: true, key: 't' })).toBe(
+      false,
+    )
+  })
+
+  it('handles two modifiers', () => {
+    expect(
+      matchesShortcut('Alt + Shift + R', { ...NONE, altKey: true, shiftKey: true, key: 'r' }),
+    ).toBe(true)
+    expect(matchesShortcut('Alt + Shift + R', { ...NONE, altKey: true, key: 'r' })).toBe(false)
+  })
+})
+
+describe('toolForShortcut', () => {
+  it('maps a registered shortcut to its tool', () => {
+    expect(toolForShortcut({ ...NONE, altKey: true, key: 't' })).toBe('trendline')
+    expect(toolForShortcut({ ...NONE, altKey: true, key: 'h' })).toBe('horizontal')
+  })
+
+  it('ignores unbound keys', () => {
+    expect(toolForShortcut({ ...NONE, altKey: true, key: 'q' })).toBeNull()
+    expect(toolForShortcut({ ...NONE, key: 'a' })).toBeNull()
+  })
+})
