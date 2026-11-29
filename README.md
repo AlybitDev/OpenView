@@ -195,6 +195,7 @@ Legend: [x] implemented · [ ] planned
 - [ ] Indicator panes (RSI, MACD, volume as a sub-chart)
 - [ ] Indicator settings and persistence
 - [x] Watchlist panel
+- [x] Object tree and data window
 - [ ] Symbol search and categories
 - [x] Price alerts
 - [ ] Saved multi-chart layouts

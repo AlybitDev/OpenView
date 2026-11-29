@@ -1,5 +1,5 @@
 import type { Candle, Interval } from '@openview/shared'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ema, sma } from './chart/indicators'
 import { rangeForPreset, type RangePreset } from './chart/ranges'
 import type { OverlaySeries } from './chart/render'
@@ -12,11 +12,13 @@ import { ChartFooter } from './components/ChartFooter'
 import { ChartLegend } from './components/ChartLegend'
 import { CandlestickChart, type HoverInfo } from './components/CandlestickChart'
 import { DrawingLayer, type Tool } from './components/DrawingLayer'
+import { ObjectTreePanel } from './components/ObjectTreePanel'
 import { PanelResizer } from './components/PanelResizer'
 import { RightRail } from './components/RightRail'
 import { WatchlistPanel } from './components/WatchlistPanel'
 import { ToolRail } from './components/ToolRail'
 import { TopBar, type IndicatorId } from './components/TopBar'
+import type { Drawing } from './chart/drawings'
 import { browserAlertStore } from './data/alertStore'
 import { checkAlerts, type AlertCondition, type AlertEvent, type PriceAlert } from './data/alerts'
 import type { Quote } from './data/quotes'
@@ -80,6 +82,8 @@ export default function App() {
   const previousPrices = useRef<Record<string, number>>({})
   const quoteRefs = useRef<Record<string, Quote>>({})
   const lastPriceRef = useRef<Candle | null>(null)
+  const [drawings, setDrawings] = useState<Drawing[]>([])
+  const handleDrawingsChange = useCallback((next: Drawing[]) => setDrawings(next), [])
 
   // Alert symbols outside the watchlist still need a price feed; fold them into
   // the same quote poll.
@@ -206,6 +210,7 @@ export default function App() {
 
   function resetView() {
     setPreset(null)
+    setDrawings([])
     setViewportState({ key: seriesKey, range: null })
   }
 
@@ -285,8 +290,8 @@ export default function App() {
         onSymbol={handleSymbol}
         onInterval={handleTimeframe}
         onToggleIndicator={toggleIndicator}
-        onUndo={() => sendDrawingCommand('undo')}
-        onRedo={() => sendDrawingCommand('redo')}
+        onUndo={() => sendDrawingCommand({ type: 'undo' })}
+        onRedo={() => sendDrawingCommand({ type: 'redo' })}
         onFullscreen={toggleFullscreen}
         onToggleDrawings={() => setDrawingsHidden((current) => !current)}
         onAlerts={() => setPanel('alerts')}
@@ -303,7 +308,7 @@ export default function App() {
           onToggleLock={() => setLocked((current) => !current)}
           onToggleHidden={() => setDrawingsHidden((current) => !current)}
           onZoom={zoomBy}
-          onClearAll={() => sendDrawingCommand('clearAll')}
+          onClearAll={() => sendDrawingCommand({ type: 'clearAll' })}
         />
 
         <div className="chart-column">
@@ -331,6 +336,7 @@ export default function App() {
                 magnet={magnet}
                 hidden={drawingsHidden}
                 locked={locked}
+                onDrawingsChange={handleDrawingsChange}
                 onToolDone={() => setTool('cursor')}
               />
             )}
@@ -400,6 +406,20 @@ export default function App() {
             onSelect={handleSymbol}
             onAdd={addToWatchlist}
             onRemove={removeFromWatchlist}
+          />
+        )}
+
+        {panel === 'objects' && (
+          <ObjectTreePanel
+            width={panelWidth}
+            symbol={symbol}
+            interval={timeframe}
+            overlays={overlays}
+            drawings={drawings}
+            candle={active}
+            index={activeIndex}
+            onRemoveDrawing={(id) => sendDrawingCommand({ type: 'remove', id })}
+            onClearDrawings={() => sendDrawingCommand({ type: 'clearAll' })}
           />
         )}
 

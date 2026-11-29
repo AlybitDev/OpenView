@@ -1,8 +1,13 @@
 /**
- * Tiny command bus between the chrome (top bar, rail) and the drawing layer.
- * The drawing layer owns its history; the buttons only ask for an action.
+ * Tiny command bus between the chrome (top bar, rail, object tree) and the
+ * drawing layer. The drawing layer owns its history; the buttons only ask for
+ * an action.
  */
-export type DrawingCommand = 'undo' | 'redo' | 'clearAll'
+export type DrawingCommand =
+  | { type: 'undo' }
+  | { type: 'redo' }
+  | { type: 'clearAll' }
+  | { type: 'remove'; id: string }
 
 type Listener = (command: DrawingCommand) => void
 
