@@ -1,15 +1,25 @@
 :root {
-  --bg: #0d1117;
-  --bg-elevated: #161b22;
-  --border: #21262d;
-  --text: #e6edf3;
-  --text-muted: #8b949e;
-  --up: #26a69a;
-  --down: #ef5350;
-  --focus: #58a6ff;
+  /* Chart and chrome surfaces: our own dark palette, not a borrowed theme. */
+  --bg: #0e1116;
+  --bg-bar: #10141b;
+  --bg-panel: #171b23;
+  --bg-elevated: #1c212b;
+  --bg-active: #262c38;
+  --border: #222835;
+  --border-strong: #313848;
+
+  --text: #d9dde5;
+  --text-muted: #8a91a0;
+  --text-dim: #5f6675;
+
+  --up: #2ebd85;
+  --down: #f6465d;
+  --focus: #4c8dff;
 
   color-scheme: dark;
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -29,4 +39,17 @@ body {
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
 }

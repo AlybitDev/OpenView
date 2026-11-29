@@ -16,6 +16,8 @@ interface CandlestickChartProps {
   candles: readonly Candle[]
   range: Viewport
   overlays?: readonly OverlaySeries[]
+  /** Time left in the current candle, shown under the live price tag. */
+  countdown?: string
   onRangeChange?: (next: Viewport) => void
   onHoverChange?: (hover: HoverInfo | null) => void
 }
@@ -24,6 +26,7 @@ export function CandlestickChart({
   candles,
   range: requestedRange,
   overlays = [],
+  countdown,
   onRangeChange,
   onHoverChange,
 }: CandlestickChartProps) {
@@ -102,16 +105,17 @@ export function CandlestickChart({
         from: range.from,
         to: range.to,
         extent,
-        priceTicks: niceTicks(extent.min, extent.max),
+        priceTicks: niceTicks(extent.min, extent.max, 8),
         timeLabel: (time) => formatAxisTime(time, span),
         overlays,
+        countdown,
         hover,
         theme: darkTheme,
       })
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [candles, size, hover, range.from, range.to, overlays])
+  }, [candles, size, hover, range.from, range.to, overlays, countdown])
 
   const ariaLabel = useMemo(() => {
     if (!lastCandle) return 'Candlestick chart with no data'
