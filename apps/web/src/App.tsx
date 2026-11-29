@@ -193,16 +193,18 @@ export default function App() {
       }
     }
 
-    previousPrices.current = { ...previousPrices.current }
     if (triggers.length === 0) return
 
     const byId = new Map(triggers.map((trigger) => [trigger.alertId, trigger]))
+    // Market prices are the external event driving this effect.
+    // oxlint-disable-next-line react/set-state-in-effect
     setAlerts((current) =>
       current.map((alert) => {
         const trigger = byId.get(alert.id)
         return trigger ? { ...alert, status: 'triggered', triggeredAt: trigger.time } : alert
       }),
     )
+    // oxlint-disable-next-line react/set-state-in-effect
     setAlertEvents(
       (current) =>
         [
