@@ -1,8 +1,10 @@
 import type { Interval } from '@openview/shared'
 import { describe, expect, it } from 'vitest'
 import {
+  formatAdaptive,
   formatClock,
   formatCountdown,
+  formatSignedAdaptive,
   formatSignedPrice,
   formatTimezoneOffset,
   intervalName,
@@ -13,6 +15,31 @@ describe('formatSignedPrice', () => {
     expect(formatSignedPrice(65.867)).toBe('+65.87')
     expect(formatSignedPrice(-9.75)).toBe('-9.75')
     expect(formatSignedPrice(0)).toBe('0.00')
+  })
+})
+
+describe('formatAdaptive', () => {
+  it('drops cents for thousands and keeps them below', () => {
+    expect(formatAdaptive(60_602)).toBe('60,602')
+    expect(formatAdaptive(1_671.36)).toBe('1,671.36')
+  })
+
+  it('keeps significant digits for small prices', () => {
+    expect(formatAdaptive(0.0582877)).toBe('0.0582877')
+    expect(formatAdaptive(0.0015724)).toBe('0.0015724')
+    expect(formatAdaptive(0.00001234)).toBe('0.00001234')
+    expect(formatSignedAdaptive(0.00148)).toBe('+0.00148')
+  })
+
+  it('handles zero without a wall of decimals', () => {
+    expect(formatAdaptive(0)).toBe('0.00')
+  })
+})
+
+describe('formatSignedAdaptive', () => {
+  it('signs gains', () => {
+    expect(formatSignedAdaptive(1284)).toBe('+1,284')
+    expect(formatSignedAdaptive(-18.51)).toBe('-18.51')
   })
 })
 

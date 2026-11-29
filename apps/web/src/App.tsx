@@ -11,12 +11,19 @@ import { ChartFooter } from './components/ChartFooter'
 import { ChartLegend } from './components/ChartLegend'
 import { CandlestickChart, type HoverInfo } from './components/CandlestickChart'
 import { DrawingLayer, type Tool } from './components/DrawingLayer'
+import { PanelResizer } from './components/PanelResizer'
 import { RightRail } from './components/RightRail'
+import { WatchlistPanel } from './components/WatchlistPanel'
 import { ToolRail } from './components/ToolRail'
 import { TopBar, type IndicatorId } from './components/TopBar'
+import { browserWatchlistStore, normaliseSymbol } from './data/watchlistStore'
 import { useCandles } from './hooks/useCandles'
+import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH } from './data/panelWidth'
+import { usePanelWidth } from './hooks/usePanelWidth'
+import { useWatchlistQuotes } from './hooks/useWatchlistQuotes'
 import { isEditableTarget } from './lib/dom'
 import { formatCountdown } from './lib/format'
+import type { SidePanelId } from './sidePanels'
 import { toolForShortcut } from './toolbox'
 import './App.css'
 
@@ -44,6 +51,7 @@ export default function App() {
   const [magnet, setMagnet] = useState(false)
   const [locked, setLocked] = useState(false)
   const [drawingsHidden, setDrawingsHidden] = useState(false)
+  const [panel, setPanel] = useState<SidePanelId | null>(null)
   const [preset, setPreset] = useState<RangePreset | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [viewportState, setViewportState] = useState<{ key: string; range: Viewport | null }>({
@@ -57,6 +65,11 @@ export default function App() {
     limit: 500,
   })
 
+  const watchlistStore = useMemo(() => browserWatchlistStore(), [])
+  const [watchlist, setWatchlist] = useState<string[]>(() => watchlistStore.load())
+  const { quotes, loading: quotesLoading } = useWatchlistQuotes(watchlist)
+
+  const { width: panelWidth, startResize, resizeBy, resizeTo } = usePanelWidth()
   const seriesKey = `${symbol}|${timeframe}`
   const storedRange = viewportState.key === seriesKey ? viewportState.range : null
   // A preset is a live window, not a frozen one: recomputing it from the newest
@@ -88,6 +101,10 @@ export default function App() {
   const active = hoveredCandle ?? last
   const activeIndex = hoveredCandle && hover ? hover.index : candles.length - 1
   const countdown = last ? formatCountdown(last.time + INTERVAL_MS[timeframe] - now) : undefined
+
+  useEffect(() => {
+    watchlistStore.save(watchlist)
+  }, [watchlist, watchlistStore])
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
@@ -138,6 +155,16 @@ export default function App() {
     const anchor = (range.from + range.to) / 2
     setViewportState({ key: seriesKey, range: zoomViewport(range, factor, anchor, candles.length) })
     setPreset(null)
+  }
+
+  function addToWatchlist(raw: string) {
+    const next = normaliseSymbol(raw)
+    if (!next) return
+    setWatchlist((current) => (current.includes(next) ? current : [...current, next]))
+  }
+
+  function removeFromWatchlist(toRemove: string) {
+    setWatchlist((current) => current.filter((entry) => entry !== toRemove))
   }
 
   function toggleIndicator(id: IndicatorId) {
@@ -255,7 +282,31 @@ export default function App() {
           <ChartFooter candles={candles} preset={preset} now={now} onRange={handleRange} />
         </div>
 
-        <RightRail />
+        {panel !== null && (
+          <PanelResizer
+            width={panelWidth}
+            min={MIN_PANEL_WIDTH}
+            max={MAX_PANEL_WIDTH}
+            onPointerDown={startResize}
+            onResizeBy={resizeBy}
+            onResizeTo={resizeTo}
+          />
+        )}
+
+        {panel === 'watchlist' && (
+          <WatchlistPanel
+            width={panelWidth}
+            symbols={watchlist}
+            quotes={quotes}
+            loading={quotesLoading}
+            selected={symbol}
+            onSelect={handleSymbol}
+            onAdd={addToWatchlist}
+            onRemove={removeFromWatchlist}
+          />
+        )}
+
+        <RightRail panel={panel} onPanel={setPanel} />
       </div>
     </div>
   )
