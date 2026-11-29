@@ -227,10 +227,15 @@
 }
 
 @media (max-width: 900px) {
-  .topbar-action span,
   .topbar-action {
-    font-size: 0;
     gap: 0;
+    font-size: 0;
+  }
+
+  /* The interval itself must stay readable when the labels collapse. */
+  .interval-button .interval-short {
+    font-size: 13px;
+    margin-right: 2px;
   }
 
   .topbar-action svg {

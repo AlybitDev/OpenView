@@ -66,6 +66,7 @@ export default function App() {
   // hands us new objects, so the stale one no longer matches its index.
   const hoveredCandle = hover && candles[hover.index] === hover.candle ? hover.candle : undefined
   const active = hoveredCandle ?? last
+  const activeIndex = hoveredCandle && hover ? hover.index : candles.length - 1
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -176,6 +177,7 @@ export default function App() {
                 symbol={symbol}
                 interval={timeframe}
                 candle={active}
+                index={activeIndex}
                 status={stream}
                 overlays={overlays}
               />

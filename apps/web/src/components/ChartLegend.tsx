@@ -1,5 +1,5 @@
 import type { Candle, Interval } from '@openview/shared'
-import { lastValue } from '../chart/indicators'
+import { valueAt } from '../chart/indicators'
 import type { OverlaySeries } from '../chart/render'
 import { describeSymbol, symbolAccent } from '../data/symbols'
 import type { StreamStatus } from '../hooks/useCandles'
@@ -10,6 +10,8 @@ interface ChartLegendProps {
   symbol: string
   interval: Interval
   candle?: Candle
+  /** Bar the header describes: the hovered one, or the newest. */
+  index: number
   status: StreamStatus
   overlays: readonly OverlaySeries[]
 }
@@ -34,7 +36,14 @@ function intervalShort(interval: Interval): string {
 }
 
 /** Symbol header, OHLC readout and indicator values over the top-left plot area. */
-export function ChartLegend({ symbol, interval, candle, status, overlays }: ChartLegendProps) {
+export function ChartLegend({
+  symbol,
+  interval,
+  candle,
+  index,
+  status,
+  overlays,
+}: ChartLegendProps) {
   const info = describeSymbol(symbol)
   const change = candle ? candle.close - candle.open : 0
   const changePercent = candle && candle.open !== 0 ? (change / candle.open) * 100 : 0
@@ -63,7 +72,11 @@ export function ChartLegend({ symbol, interval, candle, status, overlays }: Char
         </div>
 
         <div className="legend-badges">
-          <span className={`status-badge is-${status}`} title={`Live stream ${STATUS_LABEL[status]}`}>
+          <span
+            className={`status-badge is-${status}`}
+            role="status"
+            title={`Live stream ${STATUS_LABEL[status]}`}
+          >
             <i aria-hidden="true" />
             {STATUS_LABEL[status]}
           </span>
@@ -104,12 +117,14 @@ export function ChartLegend({ symbol, interval, candle, status, overlays }: Char
       {overlays.length > 0 && (
         <ul className="legend-indicators">
           {overlays.map((overlay) => {
-            const value = lastValue(overlay.values)
+            const value = valueAt(overlay.values, index)
             return (
               <li key={overlay.id}>
                 <span className="legend-swatch" style={{ background: overlay.color }} aria-hidden="true" />
                 <span style={{ color: overlay.color }}>{overlay.label}</span>
-                {value !== null && <span className="legend-value">{formatPrice(value)}</span>}
+                {value !== null && (
+                  <span className="legend-value">{formatPrice(value)}</span>
+                )}
               </li>
             )
           })}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ema, lastValue, sma } from './indicators.ts'
+import { ema, lastValue, sma, valueAt } from './indicators.ts'
 
 describe('sma', () => {
   it('averages a rolling window', () => {
@@ -41,6 +41,23 @@ describe('ema', () => {
 
   it('rejects an invalid period', () => {
     expect(ema([1, 2], 0)).toEqual([null, null])
+  })
+})
+
+describe('valueAt', () => {
+  it('reads the hovered bar', () => {
+    const series = [null, 10, 20] as const
+    expect(valueAt(series, 2)).toBe(20)
+    expect(valueAt(series, 1)).toBe(10)
+  })
+
+  it('keeps warm-up values missing', () => {
+    expect(valueAt([null, 10], 0)).toBeNull()
+  })
+
+  it('returns null outside the series', () => {
+    expect(valueAt([1, 2], -1)).toBeNull()
+    expect(valueAt([1, 2], 99)).toBeNull()
   })
 })
 

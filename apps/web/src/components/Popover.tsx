@@ -34,7 +34,14 @@ export function Popover({ open, onClose, children, className = '', label }: Popo
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') closeRef.current()
+      if (event.key !== 'Escape') return
+      // Return focus to whatever opened the menu; the dialog is about to be
+      // removed and focus would otherwise fall back to the document body.
+      const opener = document.querySelector<HTMLElement>(
+        '[data-popover-trigger][aria-expanded="true"]',
+      )
+      closeRef.current()
+      opener?.focus()
     }
 
     document.addEventListener('pointerdown', handlePointerDown)

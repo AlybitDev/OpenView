@@ -46,6 +46,15 @@ export function ema(values: readonly number[], period: number): Series {
   return out
 }
 
+/**
+ * Value at one bar index. Hovering a candle must show that bar's indicator
+ * value, not the newest one; `null` covers warm-up and out-of-range indices.
+ */
+export function valueAt(values: readonly (number | null)[], index: number): number | null {
+  const value = values[index]
+  return value === undefined ? null : value
+}
+
 /** Last defined value of a series, for legends. */
 export function lastValue(values: readonly (number | null)[]): number | null {
   for (let index = values.length - 1; index >= 0; index -= 1) {
