@@ -18,6 +18,7 @@ import { ToolRail } from './components/ToolRail'
 import { TopBar, type IndicatorId } from './components/TopBar'
 import { browserWatchlistStore, normaliseSymbol } from './data/watchlistStore'
 import { useCandles } from './hooks/useCandles'
+import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH } from './data/panelWidth'
 import { usePanelWidth } from './hooks/usePanelWidth'
 import { useWatchlistQuotes } from './hooks/useWatchlistQuotes'
 import { isEditableTarget } from './lib/dom'
@@ -68,7 +69,7 @@ export default function App() {
   const [watchlist, setWatchlist] = useState<string[]>(() => watchlistStore.load())
   const { quotes, loading: quotesLoading } = useWatchlistQuotes(watchlist)
 
-  const { width: panelWidth, startResize } = usePanelWidth()
+  const { width: panelWidth, startResize, resizeBy } = usePanelWidth()
   const seriesKey = `${symbol}|${timeframe}`
   const storedRange = viewportState.key === seriesKey ? viewportState.range : null
   // A preset is a live window, not a frozen one: recomputing it from the newest
@@ -281,7 +282,15 @@ export default function App() {
           <ChartFooter candles={candles} preset={preset} now={now} onRange={handleRange} />
         </div>
 
-        {panel !== null && <PanelResizer onPointerDown={startResize} />}
+        {panel !== null && (
+          <PanelResizer
+            width={panelWidth}
+            min={MIN_PANEL_WIDTH}
+            max={MAX_PANEL_WIDTH}
+            onPointerDown={startResize}
+            onResizeBy={resizeBy}
+          />
+        )}
 
         {panel === 'watchlist' && (
           <WatchlistPanel
