@@ -68,6 +68,9 @@ export function ToolRail({
   function handleMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape') {
       event.preventDefault()
+      // Escape belongs to the open menu; without this the window handler in
+      // DrawingLayer also cancels the active tool.
+      event.stopPropagation()
       closeMenu()
       return
     }
