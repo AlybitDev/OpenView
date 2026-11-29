@@ -1,7 +1,7 @@
 import type { Interval } from '@openview/shared'
 import { useEffect, useMemo, useState } from 'react'
 import { ema, sma } from './chart/indicators'
-import type { RangePreset } from './chart/ranges'
+import { rangeForPreset, type RangePreset } from './chart/ranges'
 import type { OverlaySeries } from './chart/render'
 import { visibleRange } from './chart/scales'
 import type { Viewport } from './chart/types'
@@ -59,7 +59,13 @@ export default function App() {
 
   const seriesKey = `${symbol}|${timeframe}`
   const storedRange = viewportState.key === seriesKey ? viewportState.range : null
-  const range = visibleRange(candles.length, storedRange ?? tailViewport(candles.length, DEFAULT_BARS))
+  // A preset is a live window, not a frozen one: recomputing it from the newest
+  // candle keeps "1D" on the last 24 hours as bars stream in.
+  const presetRange = preset ? rangeForPreset(candles, preset) : null
+  const range = visibleRange(
+    candles.length,
+    presetRange ?? storedRange ?? tailViewport(candles.length, DEFAULT_BARS),
+  )
 
   const overlays = useMemo<OverlaySeries[]>(() => {
     if (candles.length === 0) return []
@@ -118,8 +124,10 @@ export default function App() {
     resetView()
   }
 
-  function handleRange(next: Viewport, nextPreset: RangePreset) {
-    setViewportState({ key: seriesKey, range: next })
+  function handleRange(_next: Viewport, nextPreset: RangePreset) {
+    // The range itself is derived from the preset, so it keeps following new
+    // candles. Drop any manual viewport so leaving the preset is predictable.
+    setViewportState({ key: seriesKey, range: null })
     setPreset(nextPreset)
   }
 
