@@ -22,7 +22,13 @@ import { TopBar, type IndicatorId } from './components/TopBar'
 import { WatchlistPanel } from './components/WatchlistPanel'
 import type { Tool } from './components/DrawingLayer'
 import { browserAlertStore } from './data/alertStore'
-import { checkAlerts, type AlertCondition, type AlertEvent, type PriceAlert } from './data/alerts'
+import {
+  checkAlerts,
+  type AlertCondition,
+  type AlertEvent,
+  type AlertTrigger,
+  type PriceAlert,
+} from './data/alerts'
 import { browserLayoutStorage, loadLayoutSettings, saveLayoutSettings } from './data/layoutSettings'
 import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH } from './data/panelWidth'
 import type { Quote } from './data/quotes'
@@ -124,10 +130,10 @@ export default function App() {
   }, [alerts, alertEvents, alertStore])
 
   // Alerts are checked on fresh observations only: a newly polled quote or a
-  // new live candle from any pane. A pane switch or a cached quote must not
-  // count as a new price.
+  // new live candle from any pane. Each observation is evaluated in order, so
+  // two panes on the same symbol cannot hide each other's crossing.
   useEffect(() => {
-    const fresh: Record<string, number> = {}
+    const observations: { symbol: string; price: number }[] = []
 
     const liveSymbols = new Set<string>()
     for (const snapshot of Object.values(snapshots)) {
@@ -136,12 +142,14 @@ export default function App() {
       }
     }
 
+    const freshQuoteSymbols = new Set<string>()
     for (const quote of Object.values(quotes)) {
       if (quoteRefs.current[quote.symbol] === quote) continue
       quoteRefs.current[quote.symbol] = quote
       // A live pane feed is newer than a daily quote for the same symbol.
       if (liveSymbols.has(quote.symbol)) continue
-      fresh[quote.symbol] = quote.price
+      freshQuoteSymbols.add(quote.symbol)
+      observations.push({ symbol: quote.symbol, price: quote.price })
     }
 
     for (const [paneId, snapshot] of Object.entries(snapshots)) {
@@ -151,26 +159,44 @@ export default function App() {
       if (before === candle) continue
       paneCandles.current[paneId] = candle
       // The first candle after a mount is history, not a new market sample, but
-      // it can seed the comparison baseline when no quote has arrived.
+      // it can seed the comparison baseline when no quote is fresh for it.
       if (before === undefined) {
         if (
           previousPrices.current[snapshot.symbol] === undefined &&
-          fresh[snapshot.symbol] === undefined
+          !freshQuoteSymbols.has(snapshot.symbol)
         ) {
           previousPrices.current[snapshot.symbol] = candle.close
         }
         continue
       }
-      fresh[snapshot.symbol] = candle.close
+      observations.push({ symbol: snapshot.symbol, price: candle.close })
     }
 
-    if (Object.keys(fresh).length === 0) return
+    if (observations.length === 0) return
 
-    const fired = checkAlerts(alerts, fresh, previousPrices.current, Date.now())
-    previousPrices.current = { ...previousPrices.current, ...fresh }
-    if (fired.length === 0) return
+    const now = Date.now()
+    const triggers: AlertTrigger[] = []
+    const fired = new Set<string>()
 
-    const byId = new Map(fired.map((trigger) => [trigger.alertId, trigger]))
+    for (const observation of observations) {
+      const hits = checkAlerts(
+        alerts,
+        { [observation.symbol]: observation.price },
+        previousPrices.current,
+        now,
+      )
+      previousPrices.current[observation.symbol] = observation.price
+      for (const hit of hits) {
+        if (fired.has(hit.alertId)) continue
+        fired.add(hit.alertId)
+        triggers.push(hit)
+      }
+    }
+
+    previousPrices.current = { ...previousPrices.current }
+    if (triggers.length === 0) return
+
+    const byId = new Map(triggers.map((trigger) => [trigger.alertId, trigger]))
     setAlerts((current) =>
       current.map((alert) => {
         const trigger = byId.get(alert.id)
@@ -180,7 +206,7 @@ export default function App() {
     setAlertEvents(
       (current) =>
         [
-          ...fired.flatMap((trigger) => {
+          ...triggers.flatMap((trigger) => {
             const alert = alerts.find((candidate) => candidate.id === trigger.alertId)
             if (!alert) return []
             return [
