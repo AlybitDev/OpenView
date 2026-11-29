@@ -20,6 +20,7 @@ interface TopBarProps {
   onRedo: () => void
   onFullscreen: () => void
   onToggleDrawings: () => void
+  onAlerts: () => void
 }
 
 type OpenMenu = 'symbol' | 'interval' | 'style' | 'indicators' | null
@@ -56,6 +57,7 @@ export function TopBar({
   onRedo,
   onFullscreen,
   onToggleDrawings,
+  onAlerts,
 }: TopBarProps) {
   const [menu, setMenu] = useState<OpenMenu>(null)
   const [draft, setDraft] = useState(symbol)
@@ -244,7 +246,7 @@ export function TopBar({
           </Popover>
         </div>
 
-        <button type="button" className="topbar-action" aria-disabled="true" title="Not built yet">
+        <button type="button" className="topbar-action" title="Alerts" onClick={onAlerts}>
           <Icon name="alert" size={18} />
           Alert
         </button>
