@@ -1,0 +1,244 @@
+.topbar {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 48px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-bar);
+}
+
+.topbar-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.topbar-right {
+  gap: 4px;
+}
+
+.topbar .brand-mark {
+  margin-right: 6px;
+}
+
+.topbar-divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 6px;
+  background: var(--border);
+}
+
+.symbol-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bg-active);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+}
+
+.symbol-button:hover {
+  background: #303747;
+}
+
+.symbol-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.symbol-quote {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.symbol-button svg {
+  color: var(--text-muted);
+}
+
+.topbar-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.topbar-action:hover {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.topbar-action[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.topbar-action[aria-disabled='true']:hover {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.icon-button.is-active {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.topbar-right .icon-button {
+  width: 28px;
+  height: 28px;
+}
+
+.interval-short {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.interval-button {
+  gap: 4px;
+}
+
+.layout-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.layout-button > span {
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+.layout-button small {
+  color: var(--text-muted);
+  font-size: 9px;
+}
+
+.trade-button {
+  margin-left: 4px;
+  padding: 6px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: default;
+}
+
+.symbol-popover {
+  display: grid;
+  gap: 8px;
+  width: 248px;
+  padding: 2px;
+}
+
+.symbol-popover label {
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.symbol-popover-row {
+  display: flex;
+  gap: 6px;
+}
+
+.symbol-popover input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.symbol-popover button {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--focus);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.style-menu {
+  width: 208px;
+  max-height: min(72vh, 540px);
+  overflow-y: auto;
+}
+
+@media (max-width: 1180px) {
+  .layout-button,
+  .trade-button {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .topbar-action {
+    gap: 0;
+    font-size: 0;
+  }
+
+  /* The interval itself must stay readable when the labels collapse. */
+  .interval-button .interval-short {
+    font-size: 13px;
+    margin-right: 2px;
+  }
+
+  .topbar-action svg {
+    margin: 0;
+  }
+}

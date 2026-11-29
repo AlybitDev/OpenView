@@ -1,0 +1,135 @@
+import type { Candle, Interval } from '@openview/shared'
+import { valueAt } from '../chart/indicators'
+import type { OverlaySeries } from '../chart/render'
+import { describeSymbol, symbolAccent } from '../data/symbols'
+import type { StreamStatus } from '../hooks/useCandles'
+import { formatCompact, formatPercent, formatPrice, formatSignedPrice } from '../lib/format'
+import './ChartLegend.css'
+
+interface ChartLegendProps {
+  symbol: string
+  interval: Interval
+  candle?: Candle
+  /** Bar the header describes: the hovered one, or the newest. */
+  index: number
+  status: StreamStatus
+  overlays: readonly OverlaySeries[]
+}
+
+const STATUS_LABEL: Record<StreamStatus, string> = {
+  live: 'Live',
+  connecting: 'Connecting',
+  offline: 'Offline',
+}
+
+/** Short interval used in the symbol title, matching charting convention. */
+function intervalShort(interval: Interval): string {
+  const table: Record<Interval, string> = {
+    '1m': '1',
+    '5m': '5',
+    '15m': '15',
+    '1h': '60',
+    '4h': '240',
+    '1d': '1D',
+  }
+  return table[interval]
+}
+
+/** Symbol header, OHLC readout and indicator values over the top-left plot area. */
+export function ChartLegend({
+  symbol,
+  interval,
+  candle,
+  index,
+  status,
+  overlays,
+}: ChartLegendProps) {
+  const info = describeSymbol(symbol)
+  const change = candle ? candle.close - candle.open : 0
+  const changePercent = candle && candle.open !== 0 ? (change / candle.open) * 100 : 0
+  const tone = change >= 0 ? 'is-up' : 'is-down'
+
+  return (
+    <div className="chart-legend">
+      <div className="legend-main">
+        <div className="legend-identity">
+          <span
+            className="legend-coin"
+            style={{ background: symbolAccent(info.symbol) }}
+            aria-hidden="true"
+          >
+            {(info.base || info.symbol).slice(0, 1)}
+          </span>
+          <span className="legend-title">{info.title}</span>
+          <span className="legend-sep" aria-hidden="true">
+            ·
+          </span>
+          <span className="legend-meta">{intervalShort(interval)}</span>
+          <span className="legend-sep" aria-hidden="true">
+            ·
+          </span>
+          <span className="legend-meta">{info.market}</span>
+        </div>
+
+        <div className="legend-badges">
+          <span
+            className={`status-badge is-${status}`}
+            role="status"
+            title={`Live stream ${STATUS_LABEL[status]}`}
+          >
+            <i aria-hidden="true" />
+            {STATUS_LABEL[status]}
+          </span>
+          <span className="source-badge">Binance</span>
+        </div>
+
+        {candle && (
+          <div className={`legend-ohlc ${tone}`}>
+            <span>
+              <b>O</b>
+              {formatPrice(candle.open)}
+            </span>
+            <span>
+              <b>H</b>
+              {formatPrice(candle.high)}
+            </span>
+            <span>
+              <b>L</b>
+              {formatPrice(candle.low)}
+            </span>
+            <span>
+              <b>C</b>
+              {formatPrice(candle.close)}
+            </span>
+            <span className="legend-change">
+              {formatSignedPrice(change)} ({formatPercent(changePercent)})
+            </span>
+          </div>
+        )}
+      </div>
+
+      {candle && (
+        <div className="legend-volume">
+          Vol · {info.base} {formatCompact(candle.volume)}
+        </div>
+      )}
+
+      {overlays.length > 0 && (
+        <ul className="legend-indicators">
+          {overlays.map((overlay) => {
+            const value = valueAt(overlay.values, index)
+            return (
+              <li key={overlay.id}>
+                <span className="legend-swatch" style={{ background: overlay.color }} aria-hidden="true" />
+                <span style={{ color: overlay.color }}>{overlay.label}</span>
+                {value !== null && (
+                  <span className="legend-value">{formatPrice(value)}</span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}

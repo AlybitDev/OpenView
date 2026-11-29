@@ -13,8 +13,13 @@ export interface CandlesState {
   candles: Candle[]
   loading: boolean
   error: string | null
+  /** State of the live SSE connection, for the chart header badge. */
+  stream: StreamStatus
   reload: () => void
 }
+
+/** `connecting` covers both the first connect and EventSource's own retries. */
+export type StreamStatus = 'connecting' | 'live' | 'offline'
 
 interface Result {
   /** Request this result belongs to; anything else means a request is in flight. */
@@ -36,9 +41,16 @@ const EMPTY: Candle[] = []
 export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions): CandlesState {
   const [requestNonce, setRequestNonce] = useState(0)
   const [result, setResult] = useState<Result>({ key: '', candles: EMPTY, error: null })
+  const [streamState, setStreamState] = useState<{ key: string; status: StreamStatus }>({
+    key: '',
+    status: 'connecting',
+  })
 
   const requestKey = `${symbol}|${interval}|${limit}|${requestNonce}`
   const isCurrent = result.key === requestKey
+  // A new request is connecting until its own stream says otherwise; no effect
+  // has to reset this, which avoids a render on every key change.
+  const stream: StreamStatus = streamState.key === requestKey ? streamState.status : 'connecting'
 
   const reload = useCallback(() => setRequestNonce((value) => value + 1), [])
 
@@ -62,11 +74,14 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
             )
           },
           () => setRequestNonce((value) => value + 1),
+          (status) => setStreamState({ key: requestKey, status }),
         )
+        if (!source) setStreamState({ key: requestKey, status: 'offline' })
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return
         setResult({ key: requestKey, candles: EMPTY, error: describeError(reason) })
+        setStreamState({ key: requestKey, status: 'offline' })
       })
 
     return () => {
@@ -79,6 +94,7 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
     candles: isCurrent ? result.candles : EMPTY,
     loading: !isCurrent,
     error: isCurrent ? result.error : null,
+    stream,
     reload,
   }
 }
@@ -93,6 +109,7 @@ function openLiveStream(
   interval: string,
   onCandle: (candle: Candle) => void,
   onResync: () => void,
+  onStatus: (status: StreamStatus) => void,
 ): EventSource | null {
   if (typeof EventSource === 'undefined') return null
 
@@ -111,9 +128,11 @@ function openLiveStream(
     // the first open is the initial connection, later ones mean a gap.
     let opened = false
     source.onopen = () => {
+      onStatus('live')
       if (opened) onResync()
       opened = true
     }
+    source.onerror = () => onStatus('offline')
     return source
   } catch {
     return null
