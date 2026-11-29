@@ -90,7 +90,9 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
   drawCandles(ctx, plot, candles, from, to, extent, theme)
   if (overlays.length > 0) drawOverlays(ctx, plot, overlays, extent, from, to)
   drawAxisBorder(ctx, plot, theme)
-  drawLastPrice(ctx, width, plot, candles, extent, countdown, theme)
+  if (lastCloseVisible(from, to, candles.length)) {
+    drawLastPrice(ctx, width, plot, candles, extent, countdown, theme)
+  }
   if (hover) drawCrosshair(ctx, width, plot, extent, hover, theme)
 
   ctx.restore()
@@ -147,22 +149,17 @@ function drawTimeAxis(
   ctx.textBaseline = 'top'
 
   // Day boundaries separate sessions more strongly than the regular grid.
-  ctx.strokeStyle = theme.border
-  ctx.beginPath()
-  let previousDay = -1
-  for (let index = from; index < to; index += 1) {
-    const candle = candles[index]
-    if (!candle) continue
-    const date = new Date(candle.time)
-    const day = date.getFullYear() * 10_000 + date.getMonth() * 100 + date.getDate()
-    if (previousDay !== -1 && day !== previousDay) {
-      const x = Math.round(indexToX(index, from, to, plot)) + 0.5
+  const boundaries = dayBoundaries(candles, from, to, plot)
+  if (boundaries.length > 0) {
+    ctx.strokeStyle = theme.border
+    ctx.beginPath()
+    for (const boundary of boundaries) {
+      const x = Math.round(boundary) + 0.5
       ctx.moveTo(x, plot.y)
       ctx.lineTo(x, plot.y + plot.height)
     }
-    previousDay = day
+    ctx.stroke()
   }
-  ctx.stroke()
 
   ctx.fillStyle = theme.text
 
@@ -184,6 +181,84 @@ function drawTimeAxis(
   }
 }
 
+/** One volume bar in screen space, computed independently of the canvas. */
+export interface VolumeBar {
+  x: number
+  y: number
+  width: number
+  height: number
+  up: boolean
+}
+
+/**
+ * Bar geometry for the volume pane. The tallest visible bar fills the pane, so
+ * the pane never needs a second axis; direction comes from the candle body.
+ */
+export function volumeBars(
+  candles: readonly Candle[],
+  from: number,
+  to: number,
+  plot: PlotRect,
+  paneHeight: number,
+): VolumeBar[] {
+  let max = 0
+  for (let index = from; index < to; index += 1) {
+    const volume = candles[index]?.volume ?? 0
+    if (volume > max) max = volume
+  }
+  if (max <= 0) return []
+
+  const baseline = plot.y + plot.height
+  const slot = plot.width / Math.max(1, to - from)
+  const width = Math.max(1, Math.round(Math.min(6, slot * 0.62)))
+  const bars: VolumeBar[] = []
+
+  for (let index = from; index < to; index += 1) {
+    const candle = candles[index]
+    if (!candle) continue
+    const height = Math.max(1, Math.round((candle.volume / max) * (paneHeight - 2)))
+    bars.push({
+      x: Math.round(indexToX(index, from, to, plot) - width / 2),
+      y: baseline - height,
+      width,
+      height,
+      up: candle.close >= candle.open,
+    })
+  }
+
+  return bars
+}
+
+/** True when the newest candle is inside the drawn window. */
+export function lastCloseVisible(from: number, to: number, total: number): boolean {
+  const last = total - 1
+  return total > 0 && last >= from && last < to
+}
+
+/** Local midnights in the window, as x positions, for the stronger day lines. */
+export function dayBoundaries(
+  candles: readonly Candle[],
+  from: number,
+  to: number,
+  plot: PlotRect,
+): number[] {
+  const xs: number[] = []
+  let previousDay = -1
+
+  for (let index = from; index < to; index += 1) {
+    const candle = candles[index]
+    if (!candle) continue
+    const date = new Date(candle.time)
+    const day = date.getFullYear() * 10_000 + date.getMonth() * 100 + date.getDate()
+    if (previousDay !== -1 && day !== previousDay) {
+      xs.push(indexToX(index, from, to, plot))
+    }
+    previousDay = day
+  }
+
+  return xs
+}
+
 function drawVolume(
   ctx: CanvasRenderingContext2D,
   plot: PlotRect,
@@ -195,33 +270,20 @@ function drawVolume(
   const paneHeight = Math.round(plot.height * 0.16)
   if (paneHeight < 8) return
 
-  let max = 0
-  for (let index = from; index < to; index += 1) {
-    const volume = candles[index]?.volume ?? 0
-    if (volume > max) max = volume
-  }
-  if (max <= 0) return
-
-  const baseline = plot.y + plot.height
-  const top = baseline - paneHeight
-  const slot = plot.width / Math.max(1, to - from)
-  const width = Math.max(1, Math.round(Math.min(6, slot * 0.62)))
+  const bars = volumeBars(candles, from, to, plot, paneHeight)
+  if (bars.length === 0) return
 
   ctx.save()
   ctx.globalAlpha = 0.45
-  for (let index = from; index < to; index += 1) {
-    const candle = candles[index]
-    if (!candle) continue
-    const height = Math.max(1, Math.round((candle.volume / max) * (paneHeight - 2)))
-    const x = Math.round(indexToX(index, from, to, plot) - width / 2)
-    ctx.fillStyle = candle.close >= candle.open ? theme.up : theme.down
-    ctx.fillRect(x, baseline - height, width, height)
+  for (const bar of bars) {
+    ctx.fillStyle = bar.up ? theme.up : theme.down
+    ctx.fillRect(bar.x, bar.y, bar.width, bar.height)
   }
   ctx.restore()
 
   ctx.strokeStyle = theme.grid
   ctx.beginPath()
-  const y = Math.round(top) + 0.5
+  const y = Math.round(plot.y + plot.height - paneHeight) + 0.5
   ctx.moveTo(plot.x, y)
   ctx.lineTo(plot.x + plot.width, y)
   ctx.stroke()
