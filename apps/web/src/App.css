@@ -20,6 +20,14 @@
   min-height: 0;
 }
 
+.chart-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  gap: 1px;
+  background: var(--border);
+}
+
 .chart-area {
   position: relative;
   flex: 1;

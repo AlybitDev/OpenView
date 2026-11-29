@@ -198,7 +198,8 @@ Legend: [x] implemented · [ ] planned
 - [x] Object tree and data window
 - [ ] Symbol search and categories
 - [x] Price alerts
-- [ ] Saved multi-chart layouts
+- [x] Multi-chart grid
+- [ ] Saved named layouts
 - [ ] Bar replay
 - [ ] Binance.US / alternative exchange adapter
 
