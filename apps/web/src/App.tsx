@@ -141,6 +141,9 @@ export default function App() {
     for (const quote of Object.values(quotes)) {
       if (quoteRefs.current[quote.symbol] === quote) continue
       quoteRefs.current[quote.symbol] = quote
+      // The chart's live feed is the newest sample for its symbol: a daily
+      // quote that returns later must not rewind it.
+      if (last && quote.symbol === symbol) continue
       fresh[quote.symbol] = quote.price
     }
 
