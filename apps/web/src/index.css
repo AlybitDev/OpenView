@@ -47,6 +47,14 @@ input {
   color: inherit;
 }
 
+.is-up {
+  color: var(--up);
+}
+
+.is-down {
+  color: var(--down);
+}
+
 button:focus-visible,
 a:focus-visible,
 input:focus-visible {

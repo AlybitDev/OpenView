@@ -36,6 +36,7 @@ export type IconName =
   | 'lock'
   | 'magnet'
   | 'measure'
+  | 'more'
   | 'note'
   | 'patterns'
   | 'pencil'
@@ -212,6 +213,13 @@ const ICONS: Record<IconName, ReactNode> = {
       <path d="M3 12h18" />
       <path d="M6 12V9M10 12v-2M14 12v-2M18 12V9" />
       <path d="M3 9l3 3-3 3M21 9l-3 3 3 3" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.6" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.6" fill="currentColor" />
     </>
   ),
   note: (

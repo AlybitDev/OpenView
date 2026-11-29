@@ -24,10 +24,10 @@
 .right-rail .rail-button {
   width: 36px;
   height: 34px;
-  opacity: 0.55;
 }
 
 .right-rail .rail-button[aria-disabled='true'] {
+  opacity: 0.55;
   cursor: default;
 }
 
@@ -38,5 +38,4 @@
 
 .right-rail-help {
   margin-top: auto;
-  opacity: 1;
 }

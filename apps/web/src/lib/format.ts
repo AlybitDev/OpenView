@@ -10,6 +10,23 @@ const compactFormat = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 1,
 })
 
+const largePriceFormat = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+})
+const normalPriceFormat = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+const smallPriceFormat = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 5,
+  maximumFractionDigits: 7,
+})
+const tinyPriceFormat = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 8,
+  maximumFractionDigits: 8,
+})
+
 const dayFormat = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' })
 const clockFormat = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
@@ -34,6 +51,24 @@ export function formatPrice(value: number): string {
 /** Signed absolute move, for the OHLC line: `+65.87`, `-9.75`. */
 export function formatSignedPrice(value: number): string {
   return `${value > 0 ? '+' : ''}${formatPrice(value)}`
+}
+
+/**
+ * Watchlist prices across pairs: BTC reads `60,602`, ETH `1,671.36`, DOGE
+ * `0.0582877`. A fixed two decimals would turn small caps into `0.00`.
+ */
+export function formatAdaptive(value: number): string {
+  const absolute = Math.abs(value)
+  if (absolute >= 1000) return largePriceFormat.format(value)
+  if (absolute >= 1) return normalPriceFormat.format(value)
+  if (absolute >= 0.001) return smallPriceFormat.format(value)
+  if (absolute > 0) return tinyPriceFormat.format(value)
+  return formatPrice(0)
+}
+
+/** Signed adaptive value for a day change: `+1,284`, `-0.0015724`. */
+export function formatSignedAdaptive(value: number): string {
+  return `${value > 0 ? '+' : ''}${formatAdaptive(value)}`
 }
 
 /** Volume labels: 1.2M, 84.5K. */
