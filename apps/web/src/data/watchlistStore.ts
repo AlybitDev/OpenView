@@ -62,8 +62,8 @@ export function createWatchlistStore(storage: StorageLike): WatchlistStore {
         if (!raw) return [...DEFAULT_WATCHLIST]
         const parsed: unknown = JSON.parse(raw)
         if (!Array.isArray(parsed)) return [...DEFAULT_WATCHLIST]
-        const symbols = cleanSymbols(parsed.filter((value): value is string => typeof value === 'string'))
-        return symbols.length > 0 ? symbols : [...DEFAULT_WATCHLIST]
+        // A saved empty array is a choice: do not resurrect the defaults.
+        return cleanSymbols(parsed.filter((value): value is string => typeof value === 'string'))
       } catch {
         return [...DEFAULT_WATCHLIST]
       }

@@ -11,12 +11,14 @@ import { ChartFooter } from './components/ChartFooter'
 import { ChartLegend } from './components/ChartLegend'
 import { CandlestickChart, type HoverInfo } from './components/CandlestickChart'
 import { DrawingLayer, type Tool } from './components/DrawingLayer'
+import { PanelResizer } from './components/PanelResizer'
 import { RightRail } from './components/RightRail'
 import { WatchlistPanel } from './components/WatchlistPanel'
 import { ToolRail } from './components/ToolRail'
 import { TopBar, type IndicatorId } from './components/TopBar'
 import { browserWatchlistStore, normaliseSymbol } from './data/watchlistStore'
 import { useCandles } from './hooks/useCandles'
+import { usePanelWidth } from './hooks/usePanelWidth'
 import { useWatchlistQuotes } from './hooks/useWatchlistQuotes'
 import { isEditableTarget } from './lib/dom'
 import { formatCountdown } from './lib/format'
@@ -66,6 +68,7 @@ export default function App() {
   const [watchlist, setWatchlist] = useState<string[]>(() => watchlistStore.load())
   const { quotes, loading: quotesLoading } = useWatchlistQuotes(watchlist)
 
+  const { width: panelWidth, startResize } = usePanelWidth()
   const seriesKey = `${symbol}|${timeframe}`
   const storedRange = viewportState.key === seriesKey ? viewportState.range : null
   // A preset is a live window, not a frozen one: recomputing it from the newest
@@ -278,8 +281,11 @@ export default function App() {
           <ChartFooter candles={candles} preset={preset} now={now} onRange={handleRange} />
         </div>
 
+        {panel !== null && <PanelResizer onPointerDown={startResize} />}
+
         {panel === 'watchlist' && (
           <WatchlistPanel
+            width={panelWidth}
             symbols={watchlist}
             quotes={quotes}
             loading={quotesLoading}

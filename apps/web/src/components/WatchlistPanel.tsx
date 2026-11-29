@@ -8,6 +8,8 @@ import './SidePanel.css'
 import './WatchlistPanel.css'
 
 interface WatchlistPanelProps {
+  /** Dock width in pixels, driven by the resizer. */
+  width?: number
   symbols: readonly string[]
   quotes: Record<string, Quote>
   loading: boolean
@@ -19,6 +21,7 @@ interface WatchlistPanelProps {
 
 /** Right-hand watchlist: quote table plus the selected pair's detail card. */
 export function WatchlistPanel({
+  width,
   symbols,
   quotes,
   loading,
@@ -49,7 +52,11 @@ export function WatchlistPanel({
   }
 
   return (
-    <aside className="side-panel" aria-label="Watchlist">
+    <aside
+      className="side-panel"
+      aria-label="Watchlist"
+      style={width === undefined ? undefined : { flexBasis: width }}
+    >
       <header className="panel-head">
         <h2 className="panel-title">
           Watchlist
@@ -85,6 +92,8 @@ export function WatchlistPanel({
               onChange={(event) => setDraft(event.target.value)}
               placeholder="ETHUSDT"
               aria-label="Add symbol to watchlist"
+              aria-describedby={error ? 'watchlist-add-error' : undefined}
+              aria-invalid={error ? true : undefined}
               spellCheck={false}
               autoComplete="off"
               maxLength={24}
@@ -92,7 +101,11 @@ export function WatchlistPanel({
             />
             <button type="submit">Add</button>
           </div>
-          {error && <p className="watchlist-error">{error}</p>}
+          {error && (
+            <p className="watchlist-error" id="watchlist-add-error" role="alert">
+              {error}
+            </p>
+          )}
         </form>
       )}
 
@@ -123,7 +136,6 @@ export function WatchlistPanel({
                 type="button"
                 className="row-select"
                 aria-pressed={symbol === selected}
-                aria-label={`Show ${symbol}`}
                 onClick={() => onSelect(symbol)}
               >
                 <span className="symbol-cell">

@@ -46,6 +46,13 @@ describe('watchlist store', () => {
     expect(store.load()).toEqual([...DEFAULT_WATCHLIST])
   })
 
+  it('keeps an explicitly emptied list empty', () => {
+    const storage = memoryStorage()
+    const store = createWatchlistStore(storage)
+    store.save([])
+    expect(store.load()).toEqual([])
+  })
+
   it('round-trips a saved list', () => {
     const storage = memoryStorage()
     const store = createWatchlistStore(storage)
