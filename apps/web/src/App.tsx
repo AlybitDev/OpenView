@@ -1,11 +1,13 @@
 import type { Interval } from '@openview/shared'
 import { useEffect, useMemo, useState } from 'react'
 import { ema, sma } from './chart/indicators'
+import { rangeForPreset, type RangePreset } from './chart/ranges'
 import type { OverlaySeries } from './chart/render'
 import { visibleRange } from './chart/scales'
 import type { Viewport } from './chart/types'
 import { tailViewport, zoomViewport } from './chart/viewport'
 import { sendDrawingCommand } from './commands'
+import { ChartFooter } from './components/ChartFooter'
 import { ChartLegend } from './components/ChartLegend'
 import { CandlestickChart, type HoverInfo } from './components/CandlestickChart'
 import { DrawingLayer, type Tool } from './components/DrawingLayer'
@@ -14,11 +16,21 @@ import { ToolRail } from './components/ToolRail'
 import { TopBar, type IndicatorId } from './components/TopBar'
 import { useCandles } from './hooks/useCandles'
 import { isEditableTarget } from './lib/dom'
+import { formatCountdown } from './lib/format'
 import { toolForShortcut } from './toolbox'
 import './App.css'
 
 const DEFAULT_SYMBOL = 'BTCUSDT'
 const DEFAULT_BARS = 200
+
+const INTERVAL_MS: Record<Interval, number> = {
+  '1m': 60_000,
+  '5m': 5 * 60_000,
+  '15m': 15 * 60_000,
+  '1h': 60 * 60_000,
+  '4h': 4 * 60 * 60_000,
+  '1d': 24 * 60 * 60_000,
+}
 
 export default function App() {
   const [symbol, setSymbol] = useState(DEFAULT_SYMBOL)
@@ -32,6 +44,8 @@ export default function App() {
   const [magnet, setMagnet] = useState(false)
   const [locked, setLocked] = useState(false)
   const [drawingsHidden, setDrawingsHidden] = useState(false)
+  const [preset, setPreset] = useState<RangePreset | null>(null)
+  const [now, setNow] = useState(() => Date.now())
   const [viewportState, setViewportState] = useState<{ key: string; range: Viewport | null }>({
     key: '',
     range: null,
@@ -45,7 +59,13 @@ export default function App() {
 
   const seriesKey = `${symbol}|${timeframe}`
   const storedRange = viewportState.key === seriesKey ? viewportState.range : null
-  const range = visibleRange(candles.length, storedRange ?? tailViewport(candles.length, DEFAULT_BARS))
+  // A preset is a live window, not a frozen one: recomputing it from the newest
+  // candle keeps "1D" on the last 24 hours as bars stream in.
+  const presetRange = preset ? rangeForPreset(candles, preset) : null
+  const range = visibleRange(
+    candles.length,
+    presetRange ?? storedRange ?? tailViewport(candles.length, DEFAULT_BARS),
+  )
 
   const overlays = useMemo<OverlaySeries[]>(() => {
     if (candles.length === 0) return []
@@ -67,6 +87,12 @@ export default function App() {
   const hoveredCandle = hover && candles[hover.index] === hover.candle ? hover.candle : undefined
   const active = hoveredCandle ?? last
   const activeIndex = hoveredCandle && hover ? hover.index : candles.length - 1
+  const countdown = last ? formatCountdown(last.time + INTERVAL_MS[timeframe] - now) : undefined
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -82,6 +108,7 @@ export default function App() {
   }, [])
 
   function resetView() {
+    setPreset(null)
     setViewportState({ key: seriesKey, range: null })
   }
 
@@ -97,12 +124,20 @@ export default function App() {
     resetView()
   }
 
+  function handleRange(_next: Viewport, nextPreset: RangePreset) {
+    // The range itself is derived from the preset, so it keeps following new
+    // candles. Drop any manual viewport so leaving the preset is predictable.
+    setViewportState({ key: seriesKey, range: null })
+    setPreset(nextPreset)
+  }
+
   function zoomBy(factor: number) {
     // A zero-length viewport cannot be zoomed back out; ignore clicks while the
     // first request is still in flight.
     if (candles.length === 0) return
     const anchor = (range.from + range.to) / 2
     setViewportState({ key: seriesKey, range: zoomViewport(range, factor, anchor, candles.length) })
+    setPreset(null)
   }
 
   function toggleIndicator(id: IndicatorId) {
@@ -154,7 +189,11 @@ export default function App() {
               candles={candles}
               range={range}
               overlays={overlays}
-              onRangeChange={(next) => setViewportState({ key: seriesKey, range: next })}
+              countdown={countdown}
+              onRangeChange={(next) => {
+                setViewportState({ key: seriesKey, range: next })
+                setPreset(null)
+              }}
               onHoverChange={setHover}
             />
 
@@ -212,6 +251,8 @@ export default function App() {
               <span>OpenView</span>
             </div>
           </main>
+
+          <ChartFooter candles={candles} preset={preset} now={now} onRange={handleRange} />
         </div>
 
         <RightRail />

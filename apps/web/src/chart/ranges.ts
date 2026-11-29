@@ -1,0 +1,41 @@
+import type { Candle, Viewport } from './types.ts'
+
+/** Range buttons under the chart, broadest last. */
+export const RANGE_PRESETS = ['1D', '5D', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'All'] as const
+
+export type RangePreset = (typeof RANGE_PRESETS)[number]
+
+const DAY = 24 * 60 * 60 * 1000
+
+const PRESET_SPAN: Record<Exclude<RangePreset, 'YTD' | 'All'>, number> = {
+  '1D': DAY,
+  '5D': 5 * DAY,
+  '1M': 30 * DAY,
+  '3M': 90 * DAY,
+  '6M': 180 * DAY,
+  '1Y': 365 * DAY,
+  '5Y': 5 * 365 * DAY,
+}
+
+/**
+ * Viewport covering a calendar span, anchored on the newest candle rather than
+ * the wall clock: on a quiet pair the last bar can be hours old, and "1D" should
+ * still show a day of data. Returns `null` when there is nothing to show.
+ */
+export function rangeForPreset(candles: readonly Candle[], preset: RangePreset): Viewport | null {
+  if (candles.length === 0) return null
+  if (preset === 'All') return { from: 0, to: candles.length }
+
+  const newest = candles[candles.length - 1]
+  if (!newest) return null
+
+  const cutoff =
+    preset === 'YTD'
+      ? Date.UTC(new Date(newest.time).getUTCFullYear(), 0, 1)
+      : newest.time - PRESET_SPAN[preset]
+
+  const first = candles.findIndex((candle) => candle.time >= cutoff)
+  const from = first === -1 ? 0 : first
+  // Always keep at least one bar visible, even if the data is older than the span.
+  return { from: Math.min(from, candles.length - 1), to: candles.length }
+}
