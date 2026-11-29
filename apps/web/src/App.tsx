@@ -153,7 +153,10 @@ export default function App() {
       // The first candle after a mount is history, not a new market sample, but
       // it can seed the comparison baseline when no quote has arrived.
       if (before === undefined) {
-        if (previousPrices.current[snapshot.symbol] === undefined) {
+        if (
+          previousPrices.current[snapshot.symbol] === undefined &&
+          fresh[snapshot.symbol] === undefined
+        ) {
           previousPrices.current[snapshot.symbol] = candle.close
         }
         continue
