@@ -10,7 +10,7 @@ interface RightRailProps {
 /** Right-hand sidebar: docks the watchlist, alerts and object panels. */
 const ITEMS: readonly { icon: IconName; label: string; panel?: SidePanelId }[] = [
   { icon: 'note', label: 'Watchlist', panel: 'watchlist' },
-  { icon: 'clock', label: 'Alerts' },
+  { icon: 'clock', label: 'Alerts', panel: 'alerts' },
   { icon: 'layers', label: 'Object tree' },
   { icon: 'star', label: 'Ideas' },
   { icon: 'target', label: 'Measure' },

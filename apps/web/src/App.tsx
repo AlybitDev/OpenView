@@ -1,5 +1,5 @@
-import type { Interval } from '@openview/shared'
-import { useEffect, useMemo, useState } from 'react'
+import type { Candle, Interval } from '@openview/shared'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ema, sma } from './chart/indicators'
 import { rangeForPreset, type RangePreset } from './chart/ranges'
 import type { OverlaySeries } from './chart/render'
@@ -7,6 +7,7 @@ import { visibleRange } from './chart/scales'
 import type { Viewport } from './chart/types'
 import { tailViewport, zoomViewport } from './chart/viewport'
 import { sendDrawingCommand } from './commands'
+import { AlertsPanel } from './components/AlertsPanel'
 import { ChartFooter } from './components/ChartFooter'
 import { ChartLegend } from './components/ChartLegend'
 import { CandlestickChart, type HoverInfo } from './components/CandlestickChart'
@@ -16,6 +17,9 @@ import { RightRail } from './components/RightRail'
 import { WatchlistPanel } from './components/WatchlistPanel'
 import { ToolRail } from './components/ToolRail'
 import { TopBar, type IndicatorId } from './components/TopBar'
+import { browserAlertStore } from './data/alertStore'
+import { checkAlerts, type AlertCondition, type AlertEvent, type PriceAlert } from './data/alerts'
+import type { Quote } from './data/quotes'
 import { browserWatchlistStore, normaliseSymbol } from './data/watchlistStore'
 import { useCandles } from './hooks/useCandles'
 import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH } from './data/panelWidth'
@@ -67,9 +71,27 @@ export default function App() {
 
   const watchlistStore = useMemo(() => browserWatchlistStore(), [])
   const [watchlist, setWatchlist] = useState<string[]>(() => watchlistStore.load())
-  const { quotes, loading: quotesLoading } = useWatchlistQuotes(watchlist)
 
   const { width: panelWidth, startResize, resizeBy, resizeTo } = usePanelWidth()
+
+  const alertStore = useMemo(() => browserAlertStore(), [])
+  const [alerts, setAlerts] = useState<PriceAlert[]>(() => alertStore.load().alerts)
+  const [alertEvents, setAlertEvents] = useState<AlertEvent[]>(() => alertStore.load().events)
+  const previousPrices = useRef<Record<string, number>>({})
+  const quoteRefs = useRef<Record<string, Quote>>({})
+  const lastPriceRef = useRef<Candle | null>(null)
+
+  // Alert symbols outside the watchlist still need a price feed; fold them into
+  // the same quote poll.
+  const quoteSymbols = useMemo(() => {
+    const next = new Set(watchlist)
+    for (const alert of alerts) {
+      if (alert.status === 'active') next.add(alert.symbol)
+    }
+    return [...next]
+  }, [watchlist, alerts])
+  const { quotes, loading: quotesLoading } = useWatchlistQuotes(quoteSymbols)
+
   const seriesKey = `${symbol}|${timeframe}`
   const storedRange = viewportState.key === seriesKey ? viewportState.range : null
   // A preset is a live window, not a frozen one: recomputing it from the newest
@@ -105,6 +127,64 @@ export default function App() {
   useEffect(() => {
     watchlistStore.save(watchlist)
   }, [watchlist, watchlistStore])
+
+  useEffect(() => {
+    alertStore.save({ alerts, events: alertEvents })
+  }, [alerts, alertEvents, alertStore])
+
+  // Alerts are checked on fresh observations only: a newly polled quote or a
+  // new live candle. A cached quote must not count as a new price when the
+  // chart switches symbol, or an old crossing could fire.
+  useEffect(() => {
+    const fresh: Record<string, number> = {}
+
+    for (const quote of Object.values(quotes)) {
+      if (quoteRefs.current[quote.symbol] === quote) continue
+      quoteRefs.current[quote.symbol] = quote
+      // While the live feed is healthy it is the newest sample for its symbol;
+      // a later daily quote must not rewind it. When the stream is down, fall
+      // back to quotes so alerts on that symbol still work.
+      if (stream === 'live' && last && quote.symbol === symbol) continue
+      fresh[quote.symbol] = quote.price
+    }
+
+    if (last && last !== lastPriceRef.current) {
+      lastPriceRef.current = last
+      fresh[symbol] = last.close
+    }
+
+    if (Object.keys(fresh).length === 0) return
+
+    const fired = checkAlerts(alerts, fresh, previousPrices.current, Date.now())
+    previousPrices.current = { ...previousPrices.current, ...fresh }
+    if (fired.length === 0) return
+
+    const byId = new Map(fired.map((trigger) => [trigger.alertId, trigger]))
+    setAlerts((current) =>
+      current.map((alert) => {
+        const trigger = byId.get(alert.id)
+        return trigger ? { ...alert, status: 'triggered', triggeredAt: trigger.time } : alert
+      }),
+    )
+    setAlertEvents((current) => [
+      ...fired.flatMap((trigger) => {
+        const alert = alerts.find((candidate) => candidate.id === trigger.alertId)
+        if (!alert) return []
+        return [
+          {
+            id: crypto.randomUUID(),
+            alertId: alert.id,
+            symbol: alert.symbol,
+            condition: alert.condition,
+            target: alert.price,
+            price: trigger.price,
+            time: trigger.time,
+          },
+        ]
+      }),
+      ...current,
+    ].slice(0, 100))
+  }, [alerts, quotes, last, symbol, stream])
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
@@ -167,6 +247,22 @@ export default function App() {
     setWatchlist((current) => current.filter((entry) => entry !== toRemove))
   }
 
+  function createAlert(input: { symbol: string; condition: AlertCondition; price: number }) {
+    const alert: PriceAlert = {
+      id: crypto.randomUUID(),
+      symbol: input.symbol,
+      condition: input.condition,
+      price: input.price,
+      createdAt: Date.now(),
+      status: 'active',
+    }
+    setAlerts((current) => [alert, ...current])
+  }
+
+  function removeAlert(id: string) {
+    setAlerts((current) => current.filter((alert) => alert.id !== id))
+  }
+
   function toggleIndicator(id: IndicatorId) {
     setIndicators((current) => ({ ...current, [id]: !current[id] }))
   }
@@ -193,6 +289,7 @@ export default function App() {
         onRedo={() => sendDrawingCommand('redo')}
         onFullscreen={toggleFullscreen}
         onToggleDrawings={() => setDrawingsHidden((current) => !current)}
+        onAlerts={() => setPanel('alerts')}
       />
 
       <div className="workspace">
@@ -303,6 +400,19 @@ export default function App() {
             onSelect={handleSymbol}
             onAdd={addToWatchlist}
             onRemove={removeFromWatchlist}
+          />
+        )}
+
+        {panel === 'alerts' && (
+          <AlertsPanel
+            width={panelWidth}
+            alerts={alerts}
+            events={alertEvents}
+            defaultSymbol={symbol}
+            currentPrice={last?.close ?? null}
+            onCreate={createAlert}
+            onRemove={removeAlert}
+            onSelectSymbol={handleSymbol}
           />
         )}
 

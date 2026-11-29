@@ -196,7 +196,7 @@ Legend: [x] implemented · [ ] planned
 - [ ] Indicator settings and persistence
 - [x] Watchlist panel
 - [ ] Symbol search and categories
-- [ ] Price alerts
+- [x] Price alerts
 - [ ] Saved multi-chart layouts
 - [ ] Bar replay
 - [ ] Binance.US / alternative exchange adapter
