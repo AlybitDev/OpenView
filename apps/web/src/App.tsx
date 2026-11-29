@@ -92,7 +92,7 @@ export default function App() {
   const [alertEvents, setAlertEvents] = useState<AlertEvent[]>(() => alertStore.load().events)
   const previousPrices = useRef<Record<string, number>>({})
   const quoteRefs = useRef<Record<string, Quote>>({})
-  const lastPriceRef = useRef<Candle | null>(null)
+  const paneCandles = useRef<Record<string, Candle>>({})
 
   // Alert symbols outside the watchlist still need a price feed; fold them into
   // the same quote poll.
@@ -106,7 +106,6 @@ export default function App() {
   const { quotes, loading: quotesLoading } = useWatchlistQuotes(quoteSymbols)
 
   const lastPrice = activeSnapshot?.lastCandle
-  const stream = activeSnapshot?.stream ?? 'connecting'
 
   useEffect(() => {
     watchlistStore.save(watchlist)
@@ -125,24 +124,35 @@ export default function App() {
   }, [alerts, alertEvents, alertStore])
 
   // Alerts are checked on fresh observations only: a newly polled quote or a
-  // new live candle. A cached quote must not count as a new price when the
-  // chart switches symbol, or an old crossing could fire.
+  // new live candle from any pane. A pane switch or a cached quote must not
+  // count as a new price.
   useEffect(() => {
     const fresh: Record<string, number> = {}
+
+    const liveSymbols = new Set<string>()
+    for (const snapshot of Object.values(snapshots)) {
+      if (snapshot.stream === 'live' && snapshot.lastCandle) {
+        liveSymbols.add(snapshot.symbol)
+      }
+    }
 
     for (const quote of Object.values(quotes)) {
       if (quoteRefs.current[quote.symbol] === quote) continue
       quoteRefs.current[quote.symbol] = quote
-      // While the live feed is healthy it is the newest sample for its symbol;
-      // a later daily quote must not rewind it. When the stream is down, fall
-      // back to quotes so alerts on that symbol still work.
-      if (stream === 'live' && lastPrice && quote.symbol === symbol) continue
+      // A live pane feed is newer than a daily quote for the same symbol.
+      if (liveSymbols.has(quote.symbol)) continue
       fresh[quote.symbol] = quote.price
     }
 
-    if (lastPrice && lastPrice !== lastPriceRef.current) {
-      lastPriceRef.current = lastPrice
-      fresh[symbol] = lastPrice.close
+    for (const [paneId, snapshot] of Object.entries(snapshots)) {
+      const candle = snapshot.lastCandle
+      if (!candle) continue
+      const before = paneCandles.current[paneId]
+      if (before === candle) continue
+      paneCandles.current[paneId] = candle
+      // The first candle after a mount is history, not a new market sample.
+      if (before === undefined) continue
+      fresh[snapshot.symbol] = candle.close
     }
 
     if (Object.keys(fresh).length === 0) return
@@ -179,7 +189,7 @@ export default function App() {
           ...current,
         ].slice(0, 100),
     )
-  }, [alerts, quotes, lastPrice, symbol, stream])
+  }, [alerts, quotes, snapshots])
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
@@ -230,6 +240,7 @@ export default function App() {
       for (const id of changed) delete kept[id]
       return kept
     })
+    for (const id of changed) delete paneCandles.current[id]
   }
 
   function handleSymbol(next: string) {
@@ -268,6 +279,9 @@ export default function App() {
       }
       return kept
     })
+    for (const id of Object.keys(paneCandles.current)) {
+      if (!next.some((pane) => pane.id === id)) delete paneCandles.current[id]
+    }
   }
 
   function toggleSync(key: LayoutSyncKey) {
@@ -276,7 +290,12 @@ export default function App() {
 
   function handleRange(range: Viewport, preset: RangePreset) {
     rangeNonce.current += 1
-    setRangeCommand({ range, preset, nonce: rangeNonce.current })
+    setRangeCommand({
+      paneId: activePane.id,
+      range,
+      preset,
+      nonce: rangeNonce.current,
+    })
   }
 
   function handleZoom(factor: number) {
@@ -285,11 +304,16 @@ export default function App() {
     const anchor = (snapshot.range.from + snapshot.range.to) / 2
     rangeNonce.current += 1
     setRangeCommand({
+      paneId: activePane.id,
       range: zoomViewport(snapshot.range, factor, anchor, snapshot.candles.length),
       preset: null,
       nonce: rangeNonce.current,
     })
   }
+
+  const handleRangeApplied = useCallback((paneId: string) => {
+    setRangeCommand((current) => (current && current.paneId === paneId ? null : current))
+  }, [])
 
   function toggleIndicator(id: IndicatorId) {
     setIndicators((current) => ({ ...current, [id]: !current[id] }))
@@ -341,8 +365,8 @@ export default function App() {
         onSymbol={handleSymbol}
         onInterval={handleTimeframe}
         onToggleIndicator={toggleIndicator}
-        onUndo={() => sendDrawingCommand({ type: 'undo' })}
-        onRedo={() => sendDrawingCommand({ type: 'redo' })}
+        onUndo={() => sendDrawingCommand({ type: 'undo', paneId: activePane.id })}
+        onRedo={() => sendDrawingCommand({ type: 'redo', paneId: activePane.id })}
         onFullscreen={toggleFullscreen}
         onToggleDrawings={() => setDrawingsHidden((current) => !current)}
         onAlerts={() => setPanel('alerts')}
@@ -363,7 +387,7 @@ export default function App() {
           onToggleLock={() => setLocked((current) => !current)}
           onToggleHidden={() => setDrawingsHidden((current) => !current)}
           onZoom={handleZoom}
-          onClearAll={() => sendDrawingCommand({ type: 'clearAll' })}
+          onClearAll={() => sendDrawingCommand({ type: 'clearAll', paneId: activePane.id })}
         />
 
         <div className="chart-column">
@@ -388,9 +412,10 @@ export default function App() {
                 hidden={drawingsHidden}
                 locked={locked}
                 indicators={indicators}
-                rangeCommand={index === activeIndex ? rangeCommand : null}
+                rangeCommand={rangeCommand?.paneId === pane.id ? rangeCommand : null}
                 onActivate={handleActivate}
                 onSnapshot={handleSnapshot}
+                onRangeApplied={handleRangeApplied}
                 onToolDone={() => setTool('cursor')}
                 span={panes.length === 3 && index === 0 ? 2 : undefined}
               />
@@ -441,8 +466,8 @@ export default function App() {
             candle={activeSnapshot?.candle}
             index={activeSnapshot?.index ?? -1}
             canEditDrawings={(activeSnapshot?.candles.length ?? 0) > 0}
-            onRemoveDrawing={(id) => sendDrawingCommand({ type: 'remove', id })}
-            onClearDrawings={() => sendDrawingCommand({ type: 'clearAll' })}
+            onRemoveDrawing={(id) => sendDrawingCommand({ type: 'remove', id, paneId: activePane.id })}
+            onClearDrawings={() => sendDrawingCommand({ type: 'clearAll', paneId: activePane.id })}
           />
         )}
 

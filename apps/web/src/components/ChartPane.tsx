@@ -28,6 +28,7 @@ const INTERVAL_MS: Record<Interval, number> = {
 
 /** What the active pane reports to the app for the footer, panels and alerts. */
 export interface PaneSnapshot {
+  symbol: string
   candles: Candle[]
   candle?: Candle
   index: number
@@ -40,6 +41,7 @@ export interface PaneSnapshot {
 }
 
 export interface RangeCommand {
+  paneId: string
   range: Viewport
   preset: RangePreset | null
   nonce: number
@@ -61,6 +63,7 @@ interface ChartPaneProps {
   rangeCommand?: RangeCommand | null
   onActivate: (paneId: string) => void
   onSnapshot: (paneId: string, snapshot: PaneSnapshot) => void
+  onRangeApplied: (paneId: string) => void
   onToolDone: () => void
 }
 
@@ -84,6 +87,7 @@ export function ChartPane({
   rangeCommand,
   onActivate,
   onSnapshot,
+  onRangeApplied,
   onToolDone,
 }: ChartPaneProps) {
   const { candles, loading, error, stream, reload } = useCandles({
@@ -121,18 +125,20 @@ export function ChartPane({
   const countdown = last ? formatCountdown(last.time + INTERVAL_MS[interval] - now) : undefined
 
   useEffect(() => {
-    if (!rangeCommand) return
+    if (!rangeCommand || rangeCommand.paneId !== paneId) return
     // oxlint-disable-next-line react/set-state-in-effect
     setStoredRange(rangeCommand.range)
     // oxlint-disable-next-line react/set-state-in-effect
     setPreset(rangeCommand.preset)
-  }, [rangeCommand])
+    onRangeApplied(paneId)
+  }, [rangeCommand, paneId, onRangeApplied])
 
   const rangeFrom = range.from
   const rangeTo = range.to
 
   useEffect(() => {
     onSnapshot(paneId, {
+      symbol,
       candles,
       candle,
       index,
@@ -145,6 +151,7 @@ export function ChartPane({
     })
   }, [
     paneId,
+    symbol,
     candles,
     candle,
     index,
@@ -162,8 +169,10 @@ export function ChartPane({
     <section
       className={`chart-pane${active ? ' is-active' : ''}${compact ? ' is-compact' : ''}`}
       aria-label={`${symbol} ${interval} chart`}
+      tabIndex={0}
       style={span === undefined ? undefined : { gridColumn: `span ${span}` }}
       onPointerDownCapture={() => onActivate(paneId)}
+      onFocus={() => onActivate(paneId)}
     >
       <CandlestickChart
         candles={candles}
@@ -183,6 +192,7 @@ export function ChartPane({
           candles={candles}
           range={range}
           tool={tool}
+          paneId={paneId}
           seriesKey={`${symbol}|${interval}`}
           magnet={magnet}
           hidden={hidden}

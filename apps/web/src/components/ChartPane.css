@@ -39,3 +39,8 @@
   top: 6px;
   left: 8px;
 }
+
+.chart-pane:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}

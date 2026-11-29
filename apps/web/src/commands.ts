@@ -3,11 +3,16 @@
  * drawing layer. The drawing layer owns its history; the buttons only ask for
  * an action.
  */
+interface PaneTarget {
+  /** Commands apply only to the pane that owns them. */
+  paneId: string
+}
+
 export type DrawingCommand =
-  | { type: 'undo' }
-  | { type: 'redo' }
-  | { type: 'clearAll' }
-  | { type: 'remove'; id: string }
+  | (PaneTarget & { type: 'undo' })
+  | (PaneTarget & { type: 'redo' })
+  | (PaneTarget & { type: 'clearAll' })
+  | (PaneTarget & { type: 'remove'; id: string })
 
 type Listener = (command: DrawingCommand) => void
 
