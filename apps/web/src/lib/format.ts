@@ -41,15 +41,15 @@ export function formatCompact(value: number): string {
   return compactFormat.format(value)
 }
 
-/** Spelled-out interval for menus: `15 minutes`. */
-export function intervalName(interval: Interval): string {
-  return INTERVAL_NAMES[interval]
-}
-
 /** Signed percentage, e.g. `+2.41%`. */
 export function formatPercent(value: number): string {
   const sign = value > 0 ? '+' : ''
   return `${sign}${value.toFixed(2)}%`
+}
+
+/** Spelled-out interval for menus: `15 minutes`. */
+export function intervalName(interval: Interval): string {
+  return INTERVAL_NAMES[interval]
 }
 
 /**
@@ -58,4 +58,31 @@ export function formatPercent(value: number): string {
  */
 export function formatAxisTime(time: number, spanMs: number): string {
   return spanMs > 5 * 24 * 60 * 60 * 1000 ? dayFormat.format(time) : clockFormat.format(time)
+}
+
+/** Wall clock with seconds, used by the status bar. */
+export function formatClock(time: number): string {
+  const date = new Date(time)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+/** `UTC`, `UTC+2`, `UTC-5`, `UTC+5:30` from minutes east of UTC. */
+export function formatTimezoneOffset(minutesFromUtc: number): string {
+  if (minutesFromUtc === 0) return 'UTC'
+  const sign = minutesFromUtc > 0 ? '+' : '-'
+  const absolute = Math.abs(minutesFromUtc)
+  const hours = Math.floor(absolute / 60)
+  const minutes = absolute % 60
+  return `UTC${sign}${hours}${minutes === 0 ? '' : `:${String(minutes).padStart(2, '0')}`}`
+}
+
+/** Time left in the current candle: `mm:ss`, or `h:mm:ss` for long bars. */
+export function formatCountdown(milliseconds: number): string {
+  const total = Math.max(0, Math.floor(milliseconds / 1000))
+  const seconds = total % 60
+  const minutes = Math.floor(total / 60) % 60
+  const hours = Math.floor(total / 3600)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`
 }

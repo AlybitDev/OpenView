@@ -1,0 +1,67 @@
+.chart-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 38px;
+  padding: 0 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-bar);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.range-presets {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.range-presets button {
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.range-presets button:hover {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.range-presets button[aria-pressed='true'] {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.footer-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 8px;
+  background: var(--border);
+}
+
+.footer-hint {
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+}
+
+.footer-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.footer-clock {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 700px) {
+  .range-presets button:nth-child(n + 6) {
+    display: none;
+  }
+}
