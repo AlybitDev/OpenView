@@ -1,0 +1,224 @@
+import { useState } from 'react'
+import { TOOL_MENUS, type ToolItem, type ToolMenu } from '../toolbox'
+import type { Tool } from './DrawingLayer'
+import { Icon, type IconName } from './Icon'
+import './ToolRail.css'
+
+interface ToolRailProps {
+  tool: Tool
+  magnet: boolean
+  locked: boolean
+  hidden: boolean
+  onTool: (tool: Tool) => void
+  onToggleMagnet: () => void
+  onToggleLock: () => void
+  onToggleHidden: () => void
+  onZoom: (factor: number) => void
+  onClearAll: () => void
+}
+
+interface RailAction {
+  id: string
+  icon: IconName
+  label: string
+}
+
+const ACTION_ITEMS: readonly RailAction[] = [
+  { id: 'heart', icon: 'heart', label: 'Ideas (planned)' },
+  { id: 'measure', icon: 'measure', label: 'Measure (planned)' },
+]
+
+/** Left tool rail with the grouped drawing menu it opens. */
+export function ToolRail({
+  tool,
+  magnet,
+  locked,
+  hidden,
+  onTool,
+  onToggleMagnet,
+  onToggleLock,
+  onToggleHidden,
+  onZoom,
+  onClearAll,
+}: ToolRailProps) {
+  const [openMenu, setOpenMenu] = useState<string | null>(null)
+  const activeMenu = TOOL_MENUS.find((menu) => menu.id === openMenu) ?? null
+
+  function choose(item: ToolItem) {
+    if (!item.tool) return
+    onTool(item.tool)
+    setOpenMenu(null)
+  }
+
+  return (
+    <nav className="tool-rail" aria-label="Drawing tools">
+      <div className="rail-buttons">
+        <button
+          type="button"
+          className={tool === 'cursor' ? 'rail-button is-active' : 'rail-button'}
+          title="Cursor — pan and crosshair"
+          aria-pressed={tool === 'cursor'}
+          onClick={() => {
+            onTool('cursor')
+            setOpenMenu(null)
+          }}
+        >
+          <Icon name="cursor" size={21} />
+        </button>
+        <button
+          type="button"
+          className={tool === 'select' ? 'rail-button is-active' : 'rail-button'}
+          title="Select — click a drawing to select, drag to move"
+          aria-pressed={tool === 'select'}
+          onClick={() => {
+            onTool('select')
+            setOpenMenu(null)
+          }}
+        >
+          <Icon name="shapes" size={21} />
+        </button>
+
+        <span className="rail-divider" aria-hidden="true" />
+
+        {TOOL_MENUS.filter((menu) => menu.id !== 'shapes').map((menu) => (
+          <button
+            key={menu.id}
+            type="button"
+            className={
+              openMenu === menu.id || menuHasTool(menu, tool) ? 'rail-button is-active' : 'rail-button'
+            }
+            title={menu.label}
+            aria-haspopup="menu"
+            aria-expanded={openMenu === menu.id}
+            onClick={() => setOpenMenu((current) => (current === menu.id ? null : menu.id))}
+          >
+            <Icon name={menu.icon} size={21} />
+          </button>
+        ))}
+
+        {ACTION_ITEMS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className="rail-button"
+            title={item.label}
+            aria-disabled="true"
+          >
+            <Icon name={item.icon} size={21} />
+          </button>
+        ))}
+
+        <span className="rail-divider" aria-hidden="true" />
+
+        <button
+          type="button"
+          className={openMenu === 'shapes' ? 'rail-button is-active' : 'rail-button'}
+          title="Geometric shapes"
+          aria-haspopup="menu"
+          aria-expanded={openMenu === 'shapes'}
+          onClick={() => setOpenMenu((current) => (current === 'shapes' ? null : 'shapes'))}
+        >
+          <Icon name="pencil" size={21} />
+        </button>
+        <button
+          type="button"
+          className="rail-button"
+          title="Zoom in"
+          onClick={() => onZoom(0.7)}
+        >
+          <Icon name="zoom" size={21} />
+        </button>
+        <button
+          type="button"
+          className={magnet ? 'rail-button is-active' : 'rail-button'}
+          title={magnet ? 'Magnet on — snaps to OHLC' : 'Magnet off — free placement'}
+          aria-pressed={magnet}
+          onClick={onToggleMagnet}
+        >
+          <Icon name="magnet" size={21} />
+        </button>
+        <button
+          type="button"
+          className={locked ? 'rail-button is-active' : 'rail-button'}
+          title={locked ? 'Unlock drawings' : 'Lock all drawings'}
+          aria-pressed={locked}
+          onClick={onToggleLock}
+        >
+          <Icon name="lock" size={21} />
+        </button>
+        <button
+          type="button"
+          className={hidden ? 'rail-button is-active' : 'rail-button'}
+          title={hidden ? 'Show drawings' : 'Hide all drawings'}
+          aria-pressed={hidden}
+          onClick={onToggleHidden}
+        >
+          <Icon name={hidden ? 'eyeOff' : 'eye'} size={21} />
+        </button>
+      </div>
+
+      <div className="rail-bottom">
+        <button
+          type="button"
+          className="rail-button is-danger"
+          title="Remove all drawings"
+          onClick={onClearAll}
+        >
+          <Icon name="trash" size={21} />
+        </button>
+      </div>
+
+      {activeMenu && (
+        <div className="tool-menu" role="menu" aria-label={activeMenu.label}>
+          <header className="tool-menu-head">
+            <span>{activeMenu.label}</span>
+            <button
+              type="button"
+              className="tool-menu-close"
+              aria-label="Close drawing menu"
+              onClick={() => setOpenMenu(null)}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </header>
+
+          <div className="tool-menu-body">
+            {activeMenu.sections.map((section) => (
+              <section key={section.title} className="tool-section">
+                <h2 className="tool-section-title">{section.title}</h2>
+                {section.items.map((item) => {
+                  const usable = item.tool !== undefined
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      role="menuitem"
+                      className={[
+                        'tool-row',
+                        item.tool && item.tool === tool ? 'is-current' : '',
+                        usable ? '' : 'is-planned',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      aria-disabled={usable ? undefined : true}
+                      title={usable ? item.label : `${item.label} — planned`}
+                      onClick={() => choose(item)}
+                    >
+                      <Icon name={item.icon} size={18} />
+                      <span className="tool-row-label">{item.label}</span>
+                      {item.shortcut && <kbd>{item.shortcut}</kbd>}
+                    </button>
+                  )
+                })}
+              </section>
+            ))}
+          </div>
+        </div>
+      )}
+    </nav>
+  )
+}
+
+function menuHasTool(menu: ToolMenu, tool: Tool): boolean {
+  return menu.sections.some((section) => section.items.some((item) => item.tool === tool))
+}
