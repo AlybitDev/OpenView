@@ -150,8 +150,14 @@ export default function App() {
       const before = paneCandles.current[paneId]
       if (before === candle) continue
       paneCandles.current[paneId] = candle
-      // The first candle after a mount is history, not a new market sample.
-      if (before === undefined) continue
+      // The first candle after a mount is history, not a new market sample, but
+      // it can seed the comparison baseline when no quote has arrived.
+      if (before === undefined) {
+        if (previousPrices.current[snapshot.symbol] === undefined) {
+          previousPrices.current[snapshot.symbol] = candle.close
+        }
+        continue
+      }
       fresh[snapshot.symbol] = candle.close
     }
 
