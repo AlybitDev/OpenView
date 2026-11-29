@@ -46,6 +46,35 @@ body.is-resizing-panel {
   border-bottom: 1px solid var(--border);
 }
 
+.panel-tabs-head {
+  padding: 6px 10px;
+}
+
+.segmented {
+  display: flex;
+  width: 100%;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 5px;
+  background: var(--bg-panel);
+}
+
+.segmented button {
+  flex: 1;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.segmented button.is-active {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
 .panel-title {
   display: flex;
   align-items: center;

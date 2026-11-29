@@ -52,6 +52,8 @@ export interface DrawingLayerProps {
   seriesKey: string
   /** Snap anchors to the nearest OHLC value of the hovered bar. */
   magnet?: boolean
+  /** Publishes the current drawing list, e.g. to the object tree. */
+  onDrawingsChange?: (drawings: Drawing[]) => void
   /** Drawings are still in the store but not drawn or editable. */
   hidden?: boolean
   /** Drawings are visible but cannot be selected or moved. */
@@ -90,6 +92,7 @@ export function DrawingLayer({
   tool,
   seriesKey,
   magnet = false,
+  onDrawingsChange,
   hidden = false,
   locked = false,
   onToolDone,
@@ -109,6 +112,15 @@ export function DrawingLayer({
   useEffect(() => {
     store.save(seriesKey, drawings)
   }, [store, seriesKey, drawings])
+
+  const onDrawingsChangeRef = useRef(onDrawingsChange)
+  useEffect(() => {
+    onDrawingsChangeRef.current = onDrawingsChange
+  }, [onDrawingsChange])
+
+  useEffect(() => {
+    onDrawingsChangeRef.current?.(drawings)
+  }, [drawings])
 
   useEffect(() => {
     const element = wrapRef.current
@@ -218,14 +230,27 @@ export function DrawingLayer({
     setSelectedId(null)
   }, [clearInteraction])
 
+  const removeById = useCallback(
+    (id: string) => {
+      clearInteraction()
+      setHistory((current) => {
+        const next = removeDrawing(current.present, id)
+        return next.length === current.present.length ? current : pushHistory(current, next)
+      })
+      setSelectedId((current) => (current === id ? null : current))
+    },
+    [clearInteraction],
+  )
+
   useEffect(
     () =>
       subscribeToDrawingCommands((command) => {
-        if (command === 'undo') undo()
-        else if (command === 'redo') redo()
-        else clearAll()
+        if (command.type === 'undo') undo()
+        else if (command.type === 'redo') redo()
+        else if (command.type === 'clearAll') clearAll()
+        else removeById(command.id)
       }),
-    [undo, redo, clearAll],
+    [undo, redo, clearAll, removeById],
   )
 
   // A hidden or locked layer cannot keep a selection: the handles would be
