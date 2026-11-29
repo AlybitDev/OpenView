@@ -1,54 +1,77 @@
 import type { Candle, Interval } from '@openview/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ema, sma } from './chart/indicators'
-import { rangeForPreset, type RangePreset } from './chart/ranges'
-import type { OverlaySeries } from './chart/render'
-import { visibleRange } from './chart/scales'
+import {
+  DEFAULT_LAYOUT_SYNC,
+  layoutForCount,
+  type LayoutCount,
+  type LayoutSync,
+  type LayoutSyncKey,
+} from './chart/layouts'
+import type { RangePreset } from './chart/ranges'
 import type { Viewport } from './chart/types'
-import { tailViewport, zoomViewport } from './chart/viewport'
+import { zoomViewport } from './chart/viewport'
 import { sendDrawingCommand } from './commands'
 import { AlertsPanel } from './components/AlertsPanel'
 import { ChartFooter } from './components/ChartFooter'
-import { ChartLegend } from './components/ChartLegend'
-import { CandlestickChart, type HoverInfo } from './components/CandlestickChart'
-import { DrawingLayer, type Tool } from './components/DrawingLayer'
+import { ChartPane, type PaneSnapshot, type RangeCommand } from './components/ChartPane'
 import { ObjectTreePanel } from './components/ObjectTreePanel'
 import { PanelResizer } from './components/PanelResizer'
 import { RightRail } from './components/RightRail'
-import { WatchlistPanel } from './components/WatchlistPanel'
 import { ToolRail } from './components/ToolRail'
 import { TopBar, type IndicatorId } from './components/TopBar'
-import type { Drawing } from './chart/drawings'
+import { WatchlistPanel } from './components/WatchlistPanel'
+import type { Tool } from './components/DrawingLayer'
 import { browserAlertStore } from './data/alertStore'
-import { checkAlerts, type AlertCondition, type AlertEvent, type PriceAlert } from './data/alerts'
+import {
+  checkAlerts,
+  type AlertCondition,
+  type AlertEvent,
+  type AlertTrigger,
+  type PriceAlert,
+} from './data/alerts'
+import { browserLayoutStorage, loadLayoutSettings, saveLayoutSettings } from './data/layoutSettings'
+import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH } from './data/panelWidth'
 import type { Quote } from './data/quotes'
 import { browserWatchlistStore, normaliseSymbol } from './data/watchlistStore'
-import { useCandles } from './hooks/useCandles'
-import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH } from './data/panelWidth'
 import { usePanelWidth } from './hooks/usePanelWidth'
 import { useWatchlistQuotes } from './hooks/useWatchlistQuotes'
 import { isEditableTarget } from './lib/dom'
-import { formatCountdown } from './lib/format'
 import type { SidePanelId } from './sidePanels'
 import { toolForShortcut } from './toolbox'
 import './App.css'
 
 const DEFAULT_SYMBOL = 'BTCUSDT'
-const DEFAULT_BARS = 200
+const DEFAULT_INTERVAL: Interval = '15m'
 
-const INTERVAL_MS: Record<Interval, number> = {
-  '1m': 60_000,
-  '5m': 5 * 60_000,
-  '15m': 15 * 60_000,
-  '1h': 60 * 60_000,
-  '4h': 4 * 60 * 60_000,
-  '1d': 24 * 60 * 60_000,
+interface PaneConfig {
+  id: string
+  symbol: string
+  interval: Interval
+}
+
+const INITIAL_PANE: PaneConfig = { id: 'pane-1', symbol: DEFAULT_SYMBOL, interval: DEFAULT_INTERVAL }
+
+function makePanes(count: number): PaneConfig[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `pane-${index + 1}`,
+    symbol: DEFAULT_SYMBOL,
+    interval: DEFAULT_INTERVAL,
+  }))
 }
 
 export default function App() {
-  const [symbol, setSymbol] = useState(DEFAULT_SYMBOL)
-  const [timeframe, setTimeframe] = useState<Interval>('15m')
-  const [hover, setHover] = useState<HoverInfo | null>(null)
+  const layoutStorage = useMemo(() => browserLayoutStorage(), [])
+  const initialLayout = useMemo(
+    () => (layoutStorage ? loadLayoutSettings(layoutStorage) : { count: 1 as const, sync: DEFAULT_LAYOUT_SYNC }),
+    [layoutStorage],
+  )
+  const [panes, setPanes] = useState<PaneConfig[]>(() => makePanes(initialLayout.count))
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [layoutSync, setLayoutSync] = useState<LayoutSync>(initialLayout.sync)
+  const [snapshots, setSnapshots] = useState<Record<string, PaneSnapshot>>({})
+  const [rangeCommand, setRangeCommand] = useState<RangeCommand | null>(null)
+  const rangeNonce = useRef(0)
+
   const [tool, setTool] = useState<Tool>('cursor')
   const [indicators, setIndicators] = useState<Record<IndicatorId, boolean>>({
     sma: false,
@@ -58,18 +81,12 @@ export default function App() {
   const [locked, setLocked] = useState(false)
   const [drawingsHidden, setDrawingsHidden] = useState(false)
   const [panel, setPanel] = useState<SidePanelId | null>(null)
-  const [preset, setPreset] = useState<RangePreset | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const [viewportState, setViewportState] = useState<{ key: string; range: Viewport | null }>({
-    key: '',
-    range: null,
-  })
 
-  const { candles, loading, error, stream, reload } = useCandles({
-    symbol,
-    interval: timeframe,
-    limit: 500,
-  })
+  const activePane = panes[activeIndex] ?? INITIAL_PANE
+  const symbol = activePane.symbol
+  const timeframe = activePane.interval
+  const activeSnapshot = snapshots[activePane.id]
 
   const watchlistStore = useMemo(() => browserWatchlistStore(), [])
   const [watchlist, setWatchlist] = useState<string[]>(() => watchlistStore.load())
@@ -81,9 +98,7 @@ export default function App() {
   const [alertEvents, setAlertEvents] = useState<AlertEvent[]>(() => alertStore.load().events)
   const previousPrices = useRef<Record<string, number>>({})
   const quoteRefs = useRef<Record<string, Quote>>({})
-  const lastPriceRef = useRef<Candle | null>(null)
-  const [drawings, setDrawings] = useState<Drawing[]>([])
-  const handleDrawingsChange = useCallback((next: Drawing[]) => setDrawings(next), [])
+  const paneCandles = useRef<Record<string, Candle>>({})
 
   // Alert symbols outside the watchlist still need a price feed; fold them into
   // the same quote poll.
@@ -96,99 +111,122 @@ export default function App() {
   }, [watchlist, alerts])
   const { quotes, loading: quotesLoading } = useWatchlistQuotes(quoteSymbols)
 
-  const seriesKey = `${symbol}|${timeframe}`
-  const storedRange = viewportState.key === seriesKey ? viewportState.range : null
-  // A preset is a live window, not a frozen one: recomputing it from the newest
-  // candle keeps "1D" on the last 24 hours as bars stream in.
-  const presetRange = preset ? rangeForPreset(candles, preset) : null
-  const range = visibleRange(
-    candles.length,
-    presetRange ?? storedRange ?? tailViewport(candles.length, DEFAULT_BARS),
-  )
-
-  const overlays = useMemo<OverlaySeries[]>(() => {
-    if (candles.length === 0) return []
-
-    const closes = candles.map((candle) => candle.close)
-    const list: OverlaySeries[] = []
-    if (indicators.sma) {
-      list.push({ id: 'sma20', label: 'SMA 20', color: '#58a6ff', values: sma(closes, 20) })
-    }
-    if (indicators.ema) {
-      list.push({ id: 'ema50', label: 'EMA 50', color: '#f0b90b', values: ema(closes, 50) })
-    }
-    return list
-  }, [candles, indicators])
-
-  const last = candles.at(-1)
-  // A hovered candle belongs to the series that produced it: a new response
-  // hands us new objects, so the stale one no longer matches its index.
-  const hoveredCandle = hover && candles[hover.index] === hover.candle ? hover.candle : undefined
-  const active = hoveredCandle ?? last
-  const activeIndex = hoveredCandle && hover ? hover.index : candles.length - 1
-  const countdown = last ? formatCountdown(last.time + INTERVAL_MS[timeframe] - now) : undefined
+  const lastPrice = activeSnapshot?.lastCandle
 
   useEffect(() => {
     watchlistStore.save(watchlist)
   }, [watchlist, watchlistStore])
 
   useEffect(() => {
+    if (!layoutStorage) return
+    saveLayoutSettings(layoutStorage, {
+      count: panes.length as LayoutCount,
+      sync: layoutSync,
+    })
+  }, [panes.length, layoutSync, layoutStorage])
+
+  useEffect(() => {
     alertStore.save({ alerts, events: alertEvents })
   }, [alerts, alertEvents, alertStore])
 
   // Alerts are checked on fresh observations only: a newly polled quote or a
-  // new live candle. A cached quote must not count as a new price when the
-  // chart switches symbol, or an old crossing could fire.
+  // new live candle from any pane. Each observation is evaluated in order, so
+  // two panes on the same symbol cannot hide each other's crossing.
   useEffect(() => {
-    const fresh: Record<string, number> = {}
+    const observations: { symbol: string; price: number }[] = []
 
+    const liveSymbols = new Set<string>()
+    for (const snapshot of Object.values(snapshots)) {
+      if (snapshot.stream === 'live' && snapshot.lastCandle) {
+        liveSymbols.add(snapshot.symbol)
+      }
+    }
+
+    const freshQuoteSymbols = new Set<string>()
     for (const quote of Object.values(quotes)) {
       if (quoteRefs.current[quote.symbol] === quote) continue
       quoteRefs.current[quote.symbol] = quote
-      // While the live feed is healthy it is the newest sample for its symbol;
-      // a later daily quote must not rewind it. When the stream is down, fall
-      // back to quotes so alerts on that symbol still work.
-      if (stream === 'live' && last && quote.symbol === symbol) continue
-      fresh[quote.symbol] = quote.price
+      // A live pane feed is newer than a daily quote for the same symbol.
+      if (liveSymbols.has(quote.symbol)) continue
+      freshQuoteSymbols.add(quote.symbol)
+      observations.push({ symbol: quote.symbol, price: quote.price })
     }
 
-    if (last && last !== lastPriceRef.current) {
-      lastPriceRef.current = last
-      fresh[symbol] = last.close
+    for (const [paneId, snapshot] of Object.entries(snapshots)) {
+      const candle = snapshot.lastCandle
+      if (!candle) continue
+      const before = paneCandles.current[paneId]
+      if (before === candle) continue
+      paneCandles.current[paneId] = candle
+      // The first candle after a mount is history, not a new market sample, but
+      // it can seed the comparison baseline when no quote is fresh for it.
+      if (before === undefined) {
+        if (
+          previousPrices.current[snapshot.symbol] === undefined &&
+          !freshQuoteSymbols.has(snapshot.symbol)
+        ) {
+          previousPrices.current[snapshot.symbol] = candle.close
+        }
+        continue
+      }
+      observations.push({ symbol: snapshot.symbol, price: candle.close })
     }
 
-    if (Object.keys(fresh).length === 0) return
+    if (observations.length === 0) return
 
-    const fired = checkAlerts(alerts, fresh, previousPrices.current, Date.now())
-    previousPrices.current = { ...previousPrices.current, ...fresh }
-    if (fired.length === 0) return
+    const now = Date.now()
+    const triggers: AlertTrigger[] = []
+    const fired = new Set<string>()
 
-    const byId = new Map(fired.map((trigger) => [trigger.alertId, trigger]))
+    for (const observation of observations) {
+      const hits = checkAlerts(
+        alerts,
+        { [observation.symbol]: observation.price },
+        previousPrices.current,
+        now,
+      )
+      previousPrices.current[observation.symbol] = observation.price
+      for (const hit of hits) {
+        if (fired.has(hit.alertId)) continue
+        fired.add(hit.alertId)
+        triggers.push(hit)
+      }
+    }
+
+    if (triggers.length === 0) return
+
+    const byId = new Map(triggers.map((trigger) => [trigger.alertId, trigger]))
+    // Market prices are the external event driving this effect.
+    // oxlint-disable-next-line react/set-state-in-effect
     setAlerts((current) =>
       current.map((alert) => {
         const trigger = byId.get(alert.id)
         return trigger ? { ...alert, status: 'triggered', triggeredAt: trigger.time } : alert
       }),
     )
-    setAlertEvents((current) => [
-      ...fired.flatMap((trigger) => {
-        const alert = alerts.find((candidate) => candidate.id === trigger.alertId)
-        if (!alert) return []
-        return [
-          {
-            id: crypto.randomUUID(),
-            alertId: alert.id,
-            symbol: alert.symbol,
-            condition: alert.condition,
-            target: alert.price,
-            price: trigger.price,
-            time: trigger.time,
-          },
-        ]
-      }),
-      ...current,
-    ].slice(0, 100))
-  }, [alerts, quotes, last, symbol, stream])
+    // oxlint-disable-next-line react/set-state-in-effect
+    setAlertEvents(
+      (current) =>
+        [
+          ...triggers.flatMap((trigger) => {
+            const alert = alerts.find((candidate) => candidate.id === trigger.alertId)
+            if (!alert) return []
+            return [
+              {
+                id: crypto.randomUUID(),
+                alertId: alert.id,
+                symbol: alert.symbol,
+                condition: alert.condition,
+                target: alert.price,
+                price: trigger.price,
+                time: trigger.time,
+              },
+            ]
+          }),
+          ...current,
+        ].slice(0, 100),
+    )
+  }, [alerts, quotes, snapshots])
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
@@ -208,39 +246,122 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  function resetView() {
-    setPreset(null)
-    setViewportState({ key: seriesKey, range: null })
+  const handleSnapshot = useCallback((paneId: string, next: PaneSnapshot) => {
+    setSnapshots((current) => {
+      const previous = current[paneId]
+      if (previous && sameSnapshot(previous, next)) return current
+      return { ...current, [paneId]: next }
+    })
+  }, [])
+
+  const handleActivate = useCallback(
+    (paneId: string) => {
+      const index = panes.findIndex((pane) => pane.id === paneId)
+      if (index >= 0) setActiveIndex(index)
+    },
+    [panes],
+  )
+
+  function updateActivePane(patch: Partial<Pick<PaneConfig, 'symbol' | 'interval'>>, sync: boolean) {
+    const changed = new Set<string>()
+    const next = panes.map((pane, index) => {
+      if (index !== activeIndex && !sync) return pane
+      changed.add(pane.id)
+      return { ...pane, ...patch }
+    })
+    if (changed.size === 0) return
+
+    setPanes(next)
+    setSnapshots((current) => {
+      const kept = { ...current }
+      for (const id of changed) delete kept[id]
+      return kept
+    })
+    for (const id of changed) delete paneCandles.current[id]
   }
 
   function handleSymbol(next: string) {
-    if (next !== symbol) setDrawings([])
-    setSymbol(next)
+    if (next === symbol) return
     setTool('cursor')
-    resetView()
+    setRangeCommand(null)
+    updateActivePane({ symbol: next }, layoutSync.symbol)
   }
 
   function handleTimeframe(next: Interval) {
-    if (next !== timeframe) setDrawings([])
-    setTimeframe(next)
+    if (next === timeframe) return
     setTool('cursor')
-    resetView()
+    setRangeCommand(null)
+    updateActivePane({ interval: next }, layoutSync.interval)
   }
 
-  function handleRange(_next: Viewport, nextPreset: RangePreset) {
-    // The range itself is derived from the preset, so it keeps following new
-    // candles. Drop any manual viewport so leaving the preset is predictable.
-    setViewportState({ key: seriesKey, range: null })
-    setPreset(nextPreset)
+  function handleLayout(count: LayoutCount) {
+    const next = panes.slice(0, count)
+    const base = panes[activeIndex] ?? panes[0] ?? INITIAL_PANE
+    while (next.length < count) {
+      next.push({
+        id: `pane-${next.length + 1}`,
+        symbol: base.symbol,
+        interval: base.interval,
+      })
+    }
+
+    setPanes(next)
+    setActiveIndex((current) => Math.min(current, count - 1))
+    setRangeCommand(null)
+    setSnapshots((current) => {
+      const ids = new Set(next.map((pane) => pane.id))
+      const kept: Record<string, PaneSnapshot> = {}
+      for (const [id, snapshot] of Object.entries(current)) {
+        if (ids.has(id)) kept[id] = snapshot
+      }
+      return kept
+    })
+    for (const id of Object.keys(paneCandles.current)) {
+      if (!next.some((pane) => pane.id === id)) delete paneCandles.current[id]
+    }
   }
 
-  function zoomBy(factor: number) {
-    // A zero-length viewport cannot be zoomed back out; ignore clicks while the
-    // first request is still in flight.
-    if (candles.length === 0) return
-    const anchor = (range.from + range.to) / 2
-    setViewportState({ key: seriesKey, range: zoomViewport(range, factor, anchor, candles.length) })
-    setPreset(null)
+  function toggleSync(key: LayoutSyncKey) {
+    setLayoutSync((current) => ({ ...current, [key]: !current[key] }))
+  }
+
+  function handleRange(range: Viewport, preset: RangePreset) {
+    rangeNonce.current += 1
+    setRangeCommand({
+      paneId: activePane.id,
+      range,
+      preset,
+      nonce: rangeNonce.current,
+    })
+  }
+
+  function handleZoom(factor: number) {
+    const snapshot = activeSnapshot
+    if (!snapshot || snapshot.candles.length === 0) return
+    const anchor = (snapshot.range.from + snapshot.range.to) / 2
+    rangeNonce.current += 1
+    setRangeCommand({
+      paneId: activePane.id,
+      range: zoomViewport(snapshot.range, factor, anchor, snapshot.candles.length),
+      preset: null,
+      nonce: rangeNonce.current,
+    })
+  }
+
+  const handleRangeApplied = useCallback((paneId: string) => {
+    setRangeCommand((current) => (current && current.paneId === paneId ? null : current))
+  }, [])
+
+  function toggleIndicator(id: IndicatorId) {
+    setIndicators((current) => ({ ...current, [id]: !current[id] }))
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen()
+      return
+    }
+    void document.documentElement.requestFullscreen().catch(() => undefined)
   }
 
   function addToWatchlist(raw: string) {
@@ -269,17 +390,7 @@ export default function App() {
     setAlerts((current) => current.filter((alert) => alert.id !== id))
   }
 
-  function toggleIndicator(id: IndicatorId) {
-    setIndicators((current) => ({ ...current, [id]: !current[id] }))
-  }
-
-  function toggleFullscreen() {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen()
-      return
-    }
-    void document.documentElement.requestFullscreen().catch(() => undefined)
-  }
+  const layout = layoutForCount(panes.length as LayoutCount)
 
   return (
     <div className="app">
@@ -291,11 +402,15 @@ export default function App() {
         onSymbol={handleSymbol}
         onInterval={handleTimeframe}
         onToggleIndicator={toggleIndicator}
-        onUndo={() => sendDrawingCommand({ type: 'undo' })}
-        onRedo={() => sendDrawingCommand({ type: 'redo' })}
+        onUndo={() => sendDrawingCommand({ type: 'undo', paneId: activePane.id })}
+        onRedo={() => sendDrawingCommand({ type: 'redo', paneId: activePane.id })}
         onFullscreen={toggleFullscreen}
         onToggleDrawings={() => setDrawingsHidden((current) => !current)}
         onAlerts={() => setPanel('alerts')}
+        layout={panes.length as LayoutCount}
+        sync={layoutSync}
+        onLayout={handleLayout}
+        onSync={toggleSync}
       />
 
       <div className="workspace">
@@ -308,82 +423,50 @@ export default function App() {
           onToggleMagnet={() => setMagnet((current) => !current)}
           onToggleLock={() => setLocked((current) => !current)}
           onToggleHidden={() => setDrawingsHidden((current) => !current)}
-          onZoom={zoomBy}
-          onClearAll={() => sendDrawingCommand({ type: 'clearAll' })}
+          onZoom={handleZoom}
+          onClearAll={() => sendDrawingCommand({ type: 'clearAll', paneId: activePane.id })}
         />
 
         <div className="chart-column">
-          <main className="chart-area">
-            <CandlestickChart
-              key={seriesKey}
-              candles={candles}
-              range={range}
-              overlays={overlays}
-              countdown={countdown}
-              onRangeChange={(next) => {
-                setViewportState({ key: seriesKey, range: next })
-                setPreset(null)
-              }}
-              onHoverChange={setHover}
-            />
-
-            {candles.length > 0 && (
-              <DrawingLayer
-                key={seriesKey}
-                candles={candles}
-                range={range}
+          <div
+            className="chart-grid"
+            style={{
+              gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
+              gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`,
+            }}
+          >
+            {panes.map((pane, index) => (
+              <ChartPane
+                key={`${pane.id}|${pane.symbol}|${pane.interval}`}
+                paneId={pane.id}
+                symbol={pane.symbol}
+                interval={pane.interval}
+                active={index === activeIndex}
+                compact={panes.length > 1}
+                now={now}
                 tool={tool}
-                seriesKey={seriesKey}
                 magnet={magnet}
                 hidden={drawingsHidden}
                 locked={locked}
-                onDrawingsChange={handleDrawingsChange}
+                indicators={indicators}
+                rangeCommand={rangeCommand?.paneId === pane.id ? rangeCommand : null}
+                onActivate={handleActivate}
+                onSnapshot={handleSnapshot}
+                onRangeApplied={handleRangeApplied}
                 onToolDone={() => setTool('cursor')}
+                span={panes.length === 3 && index === 0 ? 2 : undefined}
               />
-            )}
+            ))}
+          </div>
 
-            {candles.length > 0 && (
-              <ChartLegend
-                symbol={symbol}
-                interval={timeframe}
-                candle={active}
-                index={activeIndex}
-                status={stream}
-                overlays={overlays}
-              />
-            )}
-
-            {!loading && error && (
-              <div className="chart-message" role="alert">
-                <p className="chart-message-title">
-                  {symbol} · {timeframe}
-                </p>
-                <p>{error}</p>
-                <button type="button" onClick={reload}>
-                  Retry
-                </button>
-              </div>
-            )}
-
-            {loading && candles.length === 0 && (
-              <p className="chart-message chart-message-title">
-                Loading {symbol} · {timeframe}…
-              </p>
-            )}
-
-            {!loading && !error && candles.length === 0 && (
-              <p className="chart-message chart-message-title">
-                No candles for {symbol} · {timeframe}
-              </p>
-            )}
-
-            <div className="chart-watermark" aria-hidden="true">
-              <span className="brand-mark" />
-              <span>OpenView</span>
-            </div>
-          </main>
-
-          <ChartFooter candles={candles} preset={preset} now={now} onRange={handleRange} />
+          {panes.length === 1 && activeSnapshot && (
+            <ChartFooter
+              candles={activeSnapshot.candles}
+              preset={activeSnapshot.preset}
+              now={now}
+              onRange={handleRange}
+            />
+          )}
         </div>
 
         {panel !== null && (
@@ -415,13 +498,13 @@ export default function App() {
             width={panelWidth}
             symbol={symbol}
             interval={timeframe}
-            overlays={overlays}
-            drawings={drawings}
-            candle={active}
-            index={activeIndex}
-            canEditDrawings={candles.length > 0}
-            onRemoveDrawing={(id) => sendDrawingCommand({ type: 'remove', id })}
-            onClearDrawings={() => sendDrawingCommand({ type: 'clearAll' })}
+            overlays={activeSnapshot?.overlays ?? []}
+            drawings={activeSnapshot?.drawings ?? []}
+            candle={activeSnapshot?.candle}
+            index={activeSnapshot?.index ?? -1}
+            canEditDrawings={(activeSnapshot?.candles.length ?? 0) > 0}
+            onRemoveDrawing={(id) => sendDrawingCommand({ type: 'remove', id, paneId: activePane.id })}
+            onClearDrawings={() => sendDrawingCommand({ type: 'clearAll', paneId: activePane.id })}
           />
         )}
 
@@ -431,7 +514,7 @@ export default function App() {
             alerts={alerts}
             events={alertEvents}
             defaultSymbol={symbol}
-            currentPrice={last?.close ?? null}
+            currentPrice={lastPrice?.close ?? null}
             onCreate={createAlert}
             onRemove={removeAlert}
             onSelectSymbol={handleSymbol}
@@ -441,5 +524,20 @@ export default function App() {
         <RightRail panel={panel} onPanel={setPanel} />
       </div>
     </div>
+  )
+}
+
+function sameSnapshot(a: PaneSnapshot, b: PaneSnapshot): boolean {
+  return (
+    a.candles === b.candles &&
+    a.candle === b.candle &&
+    a.index === b.index &&
+    a.range.from === b.range.from &&
+    a.range.to === b.range.to &&
+    a.preset === b.preset &&
+    a.drawings === b.drawings &&
+    a.overlays === b.overlays &&
+    a.lastCandle === b.lastCandle &&
+    a.stream === b.stream
   )
 }

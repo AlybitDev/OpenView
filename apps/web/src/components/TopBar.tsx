@@ -1,8 +1,10 @@
 import { INTERVALS, type Interval } from '@openview/shared'
+import type { LayoutCount, LayoutSync, LayoutSyncKey } from '../chart/layouts'
 import { useState, type FormEvent } from 'react'
 import { describeSymbol } from '../data/symbols'
 import { intervalName } from '../lib/format'
 import { Icon } from './Icon'
+import { LayoutMenu } from './LayoutMenu'
 import { Popover } from './Popover'
 import './TopBar.css'
 
@@ -21,9 +23,13 @@ interface TopBarProps {
   onFullscreen: () => void
   onToggleDrawings: () => void
   onAlerts: () => void
+  layout: LayoutCount
+  sync: LayoutSync
+  onLayout: (count: LayoutCount) => void
+  onSync: (key: LayoutSyncKey) => void
 }
 
-type OpenMenu = 'symbol' | 'interval' | 'style' | 'indicators' | null
+type OpenMenu = 'symbol' | 'interval' | 'style' | 'indicators' | 'layout' | null
 
 const CHART_STYLES = [
   'Candles',
@@ -58,6 +64,10 @@ export function TopBar({
   onFullscreen,
   onToggleDrawings,
   onAlerts,
+  layout,
+  sync,
+  onLayout,
+  onSync,
 }: TopBarProps) {
   const [menu, setMenu] = useState<OpenMenu>(null)
   const [draft, setDraft] = useState(symbol)
@@ -266,19 +276,32 @@ export function TopBar({
       </div>
 
       <div className="topbar-group topbar-right">
-        <button
-          type="button"
-          className="layout-button"
-          title="Layouts are stored in this browser"
-          aria-disabled="true"
-        >
-          <Icon name="layout" size={17} />
-          <span>
-            Main Layout
-            <small>Save</small>
-          </span>
-          <Icon name="chevronDown" size={14} />
-        </button>
+        <div className="menu-anchor">
+          <button
+            type="button"
+            className="layout-button"
+            data-popover-trigger
+            aria-haspopup="dialog"
+            aria-expanded={menu === 'layout'}
+            title="Chart layout and sync"
+            onClick={() => toggle('layout')}
+          >
+            <Icon name="layout" size={17} />
+            <span>
+              Main Layout
+              <small>Save</small>
+            </span>
+            <Icon name="chevronDown" size={14} />
+          </button>
+          <Popover
+            open={menu === 'layout'}
+            onClose={() => setMenu(null)}
+            className="layout-popover"
+            label="Chart layout"
+          >
+            <LayoutMenu layout={layout} sync={sync} onLayout={onLayout} onSync={onSync} />
+          </Popover>
+        </div>
 
         <button
           type="button"

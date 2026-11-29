@@ -49,6 +49,7 @@ export interface DrawingLayerProps {
   candles: readonly Candle[]
   range: Viewport
   tool: Tool
+  paneId: string
   seriesKey: string
   /** Snap anchors to the nearest OHLC value of the hovered bar. */
   magnet?: boolean
@@ -90,6 +91,7 @@ export function DrawingLayer({
   candles,
   range,
   tool,
+  paneId,
   seriesKey,
   magnet = false,
   onDrawingsChange,
@@ -245,12 +247,13 @@ export function DrawingLayer({
   useEffect(
     () =>
       subscribeToDrawingCommands((command) => {
+        if (command.paneId !== paneId) return
         if (command.type === 'undo') undo()
         else if (command.type === 'redo') redo()
         else if (command.type === 'clearAll') clearAll()
         else removeById(command.id)
       }),
-    [undo, redo, clearAll, removeById],
+    [undo, redo, clearAll, removeById, paneId],
   )
 
   // A hidden or locked layer cannot keep a selection: the handles would be

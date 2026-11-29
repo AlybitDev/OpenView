@@ -14,6 +14,8 @@ interface ChartLegendProps {
   index: number
   status: StreamStatus
   overlays: readonly OverlaySeries[]
+  /** Small panes hide the verbose readouts. */
+  compact?: boolean
 }
 
 const STATUS_LABEL: Record<StreamStatus, string> = {
@@ -43,6 +45,7 @@ export function ChartLegend({
   index,
   status,
   overlays,
+  compact = false,
 }: ChartLegendProps) {
   const info = describeSymbol(symbol)
   const change = candle ? candle.close - candle.open : 0
@@ -50,7 +53,7 @@ export function ChartLegend({
   const tone = change >= 0 ? 'is-up' : 'is-down'
 
   return (
-    <div className="chart-legend">
+    <div className={compact ? 'chart-legend is-compact' : 'chart-legend'}>
       <div className="legend-main">
         <div className="legend-identity">
           <span
