@@ -53,6 +53,25 @@ export function ToolRail({
       ?.focus()
   }, [openMenu])
 
+  // Escape must close the menu wherever focus is, and must not also reach the
+  // window-level drawing handler that cancels the active tool. A capture-phase
+  // listener on the document runs first.
+  useEffect(() => {
+    if (!openMenu) return
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      const closing = openMenu
+      setOpenMenu(null)
+      if (closing) triggerRefs.current[closing]?.focus()
+    }
+
+    document.addEventListener('keydown', handleEscape, true)
+    return () => document.removeEventListener('keydown', handleEscape, true)
+  }, [openMenu])
+
   function closeMenu() {
     const closing = openMenu
     setOpenMenu(null)
@@ -66,14 +85,6 @@ export function ToolRail({
   }
 
   function handleMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      // Escape belongs to the open menu; without this the window handler in
-      // DrawingLayer also cancels the active tool.
-      event.stopPropagation()
-      closeMenu()
-      return
-    }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
 
     const items = Array.from(
