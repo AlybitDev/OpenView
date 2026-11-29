@@ -141,9 +141,10 @@ export default function App() {
     for (const quote of Object.values(quotes)) {
       if (quoteRefs.current[quote.symbol] === quote) continue
       quoteRefs.current[quote.symbol] = quote
-      // The chart's live feed is the newest sample for its symbol: a daily
-      // quote that returns later must not rewind it.
-      if (last && quote.symbol === symbol) continue
+      // While the live feed is healthy it is the newest sample for its symbol;
+      // a later daily quote must not rewind it. When the stream is down, fall
+      // back to quotes so alerts on that symbol still work.
+      if (stream === 'live' && last && quote.symbol === symbol) continue
       fresh[quote.symbol] = quote.price
     }
 
@@ -183,7 +184,7 @@ export default function App() {
       }),
       ...current,
     ].slice(0, 100))
-  }, [alerts, quotes, last, symbol])
+  }, [alerts, quotes, last, symbol, stream])
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
