@@ -1,5 +1,5 @@
 import { INTERVALS, type Interval } from '@openview/shared'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ema, lastValue, sma } from './chart/indicators'
 import type { OverlaySeries } from './chart/render'
 import { visibleRange } from './chart/scales'
@@ -11,7 +11,9 @@ import { DrawingLayer, type Tool } from './components/DrawingLayer'
 import { RightRail } from './components/RightRail'
 import { ToolRail } from './components/ToolRail'
 import { useCandles } from './hooks/useCandles'
+import { isEditableTarget } from './lib/dom'
 import { formatCompact, formatPercent, formatPrice } from './lib/format'
+import { toolForShortcut } from './toolbox'
 import './App.css'
 
 const DEFAULT_SYMBOL = 'BTCUSDT'
@@ -66,6 +68,19 @@ export default function App() {
   const barChange = active ? ((active.close - active.open) / active.open) * 100 : 0
   const seriesChange = first && last ? ((last.close - first.close) / first.close) * 100 : 0
 
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (isEditableTarget(event.target)) return
+      const next = toolForShortcut(event)
+      if (!next) return
+      event.preventDefault()
+      setTool(next)
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
   function handleSymbolSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const next = draft.trim().toUpperCase()
@@ -83,6 +98,9 @@ export default function App() {
   }
 
   function zoomBy(factor: number) {
+    // A zero-length viewport cannot be zoomed back out; ignore clicks while the
+    // first request is still in flight.
+    if (candles.length === 0) return
     const anchor = (range.from + range.to) / 2
     setViewportState({ key: seriesKey, range: zoomViewport(range, factor, anchor, candles.length) })
   }

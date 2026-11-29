@@ -74,7 +74,8 @@ type DragMode = { kind: 'anchor'; anchor: number } | { kind: 'move' }
 
 interface Drag {
   mode: DragMode
-  start: DrawingPoint
+  /** Unsapped pointer-down position: drag deltas must not use the magnet. */
+  startRaw: DrawingPoint
   original: Drawing
 }
 
@@ -208,7 +209,12 @@ export function DrawingLayer({
 
   const clearAll = useCallback(() => {
     clearInteraction()
-    setHistory((current) => pushHistory(current, []))
+    setHistory((current) => {
+      // Clearing an empty list would also discard a redo branch created by
+      // undoing the last drawing away.
+      if (current.present.length === 0) return current
+      return pushHistory(current, [])
+    })
     setSelectedId(null)
   }, [clearInteraction])
 
@@ -287,13 +293,13 @@ export function DrawingLayer({
     const raw = screenToDrawing(x, y, context)
     const candle = candles[Math.round(raw.index)]
     const point = magnet && candle ? { ...raw, price: snapPrice(raw.price, candle) } : raw
-    return { point, x, y }
+    return { point, raw, x, y }
   }
 
   function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
     if (tool === 'cursor' || candles.length === 0 || hidden || locked) return
 
-    const { point, x, y } = toPoint(event)
+    const { point, raw, x, y } = toPoint(event)
     event.currentTarget.setPointerCapture(event.pointerId)
 
     if (tool === 'select') {
@@ -305,12 +311,12 @@ export function DrawingLayer({
         const anchor = hitTestAnchor(drawing, screen, context)
         if (anchor >= 0) {
           setSelectedId(drawing.id)
-          dragRef.current = { mode: { kind: 'anchor', anchor }, start: point, original: drawing }
+          dragRef.current = { mode: { kind: 'anchor', anchor }, startRaw: raw, original: drawing }
           return
         }
         if (hitTest(drawing, screen, context)) {
           setSelectedId(drawing.id)
-          dragRef.current = { mode: { kind: 'move' }, start: point, original: drawing }
+          dragRef.current = { mode: { kind: 'move' }, startRaw: raw, original: drawing }
           return
         }
       }
@@ -331,8 +337,8 @@ export function DrawingLayer({
     if (hidden || locked) return
     const drag = dragRef.current
     if (drag) {
-      const { point } = toPoint(event)
-      setDragPreview(resolveDrag(drag, point))
+      const { raw } = toPoint(event)
+      setDragPreview(resolveDrag(drag, raw))
       return
     }
     if (!preview) return
@@ -344,8 +350,8 @@ export function DrawingLayer({
   function handlePointerUp(event: React.PointerEvent<HTMLCanvasElement>) {
     const drag = dragRef.current
     if (drag) {
-      const { point } = toPoint(event)
-      const next = resolveDrag(drag, point)
+      const { raw } = toPoint(event)
+      const next = resolveDrag(drag, raw)
       dragRef.current = null
       setDragPreview(null)
 
@@ -370,22 +376,28 @@ export function DrawingLayer({
     return createDrawing(kind, points, { id: crypto.randomUUID(), color: DRAWING_COLOR })
   }
 
-  function resolveDrag(drag: Drag, point: DrawingPoint): Drawing {
+  function resolveDrag(drag: Drag, raw: DrawingPoint): Drawing {
+    const deltaIndex = raw.index - drag.startRaw.index
+    const deltaPrice = raw.price - drag.startRaw.price
+
     if (drag.mode.kind === 'anchor') {
       const anchor = drag.original.points[drag.mode.anchor]
       if (!anchor) return drag.original
-      // Move by delta, so grabbing an anchor slightly off-centre does not jump
-      // it onto the pointer, and a click without movement changes nothing.
-      return moveAnchor(drag.original, drag.mode.anchor, {
-        index: anchor.index + (point.index - drag.start.index),
-        price: anchor.price + (point.price - drag.start.price),
-      })
+      // A click without movement must not re-snap an off-magnet anchor.
+      if (deltaIndex === 0 && deltaPrice === 0) return drag.original
+
+      // Deltas come from the unsnapped pointer, so the anchor cannot jump just
+      // because its own start snapped to a different OHLC level than the target.
+      const index = anchor.index + deltaIndex
+      const movedPrice = anchor.price + deltaPrice
+      const candle = candles[Math.round(index)]
+      const price = magnet && candle ? snapPrice(movedPrice, candle) : movedPrice
+      return moveAnchor(drag.original, drag.mode.anchor, { index, price })
     }
-    return translateDrawing(
-      drag.original,
-      point.index - drag.start.index,
-      point.price - drag.start.price,
-    )
+
+    // Translating a whole shape keeps its geometry: snapping one anchor would
+    // distort it.
+    return translateDrawing(drag.original, deltaIndex, deltaPrice)
   }
 
   return (

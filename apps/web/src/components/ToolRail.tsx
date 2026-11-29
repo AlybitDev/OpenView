@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TOOL_MENUS, type ToolItem, type ToolMenu } from '../toolbox'
 import type { Tool } from './DrawingLayer'
 import { Icon, type IconName } from './Icon'
@@ -43,11 +43,47 @@ export function ToolRail({
 }: ToolRailProps) {
   const [openMenu, setOpenMenu] = useState<string | null>(null)
   const activeMenu = TOOL_MENUS.find((menu) => menu.id === openMenu) ?? null
+  const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+
+  useEffect(() => {
+    if (!openMenu) return
+    menuRef.current
+      ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([aria-disabled="true"])')
+      ?.focus()
+  }, [openMenu])
+
+  function closeMenu() {
+    const closing = openMenu
+    setOpenMenu(null)
+    if (closing) triggerRefs.current[closing]?.focus()
+  }
 
   function choose(item: ToolItem) {
     if (!item.tool) return
     onTool(item.tool)
-    setOpenMenu(null)
+    closeMenu()
+  }
+
+  function handleMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeMenu()
+      return
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"]:not([aria-disabled="true"])',
+      ) ?? [],
+    )
+    if (items.length === 0) return
+
+    event.preventDefault()
+    const current = items.findIndex((item) => item === document.activeElement)
+    const step = event.key === 'ArrowDown' ? 1 : -1
+    items[(current + step + items.length) % items.length]?.focus()
   }
 
   return (
@@ -84,6 +120,9 @@ export function ToolRail({
           <button
             key={menu.id}
             type="button"
+            ref={(element) => {
+              triggerRefs.current[menu.id] = element
+            }}
             className={
               openMenu === menu.id || menuHasTool(menu, tool) ? 'rail-button is-active' : 'rail-button'
             }
@@ -112,6 +151,9 @@ export function ToolRail({
 
         <button
           type="button"
+          ref={(element) => {
+            triggerRefs.current.shapes = element
+          }}
           className={openMenu === 'shapes' ? 'rail-button is-active' : 'rail-button'}
           title="Geometric shapes"
           aria-haspopup="menu"
@@ -169,14 +211,20 @@ export function ToolRail({
       </div>
 
       {activeMenu && (
-        <div className="tool-menu" role="menu" aria-label={activeMenu.label}>
+        <div
+          className="tool-menu"
+          role="menu"
+          aria-label={activeMenu.label}
+          ref={menuRef}
+          onKeyDown={handleMenuKeyDown}
+        >
           <header className="tool-menu-head">
             <span>{activeMenu.label}</span>
             <button
               type="button"
               className="tool-menu-close"
               aria-label="Close drawing menu"
-              onClick={() => setOpenMenu(null)}
+              onClick={closeMenu}
             >
               <Icon name="close" size={16} />
             </button>
