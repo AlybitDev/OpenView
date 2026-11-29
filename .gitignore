@@ -31,3 +31,7 @@ coverage
 *.njsproj
 *.sln
 *.sw?
+
+# Local design references — not part of the project, never commit
+reference-images/
+reference-screenshots/
