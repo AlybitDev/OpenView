@@ -6,10 +6,18 @@ interface PanelResizerProps {
   max: number
   onPointerDown: (event: PointerEvent<HTMLDivElement>) => void
   onResizeBy: (delta: number) => void
+  onResizeTo: (width: number) => void
 }
 
 /** Thin grab bar on the dock's left edge, draggable and keyboard operable. */
-export function PanelResizer({ width, min, max, onPointerDown, onResizeBy }: PanelResizerProps) {
+export function PanelResizer({
+  width,
+  min,
+  max,
+  onPointerDown,
+  onResizeBy,
+  onResizeTo,
+}: PanelResizerProps) {
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const step = 16
     if (event.key === 'ArrowLeft') {
@@ -24,12 +32,12 @@ export function PanelResizer({ width, min, max, onPointerDown, onResizeBy }: Pan
     }
     if (event.key === 'Home') {
       event.preventDefault()
-      onResizeBy(min - width)
+      onResizeTo(min)
       return
     }
     if (event.key === 'End') {
       event.preventDefault()
-      onResizeBy(max - width)
+      onResizeTo(max)
     }
   }
 

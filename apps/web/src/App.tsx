@@ -69,7 +69,7 @@ export default function App() {
   const [watchlist, setWatchlist] = useState<string[]>(() => watchlistStore.load())
   const { quotes, loading: quotesLoading } = useWatchlistQuotes(watchlist)
 
-  const { width: panelWidth, startResize, resizeBy } = usePanelWidth()
+  const { width: panelWidth, startResize, resizeBy, resizeTo } = usePanelWidth()
   const seriesKey = `${symbol}|${timeframe}`
   const storedRange = viewportState.key === seriesKey ? viewportState.range : null
   // A preset is a live window, not a frozen one: recomputing it from the newest
@@ -289,6 +289,7 @@ export default function App() {
             max={MAX_PANEL_WIDTH}
             onPointerDown={startResize}
             onResizeBy={resizeBy}
+            onResizeTo={resizeTo}
           />
         )}
 

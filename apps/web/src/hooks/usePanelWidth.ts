@@ -18,6 +18,7 @@ export interface PanelWidthState {
   width: number
   startResize: (event: ReactPointerEvent) => void
   resizeBy: (delta: number) => void
+  resizeTo: (width: number) => void
 }
 
 /**
@@ -107,5 +108,15 @@ export function usePanelWidth(): PanelWidthState {
     [storage],
   )
 
-  return { width, startResize, resizeBy }
+  const resizeTo = useCallback(
+    (next: number) => {
+      const clamped = clampPanelWidth(next)
+      widthRef.current = clamped
+      setWidth(clamped)
+      if (storage) savePanelWidth(storage, clamped)
+    },
+    [storage],
+  )
+
+  return { width, startResize, resizeBy, resizeTo }
 }
