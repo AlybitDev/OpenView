@@ -14,6 +14,12 @@ describe('describeSymbol', () => {
   it('prefers the longest matching quote', () => {
     expect(describeSymbol('ETHBTC')).toMatchObject({ base: 'ETH', quote: 'BTC' })
     expect(describeSymbol('BTCFDUSD')).toMatchObject({ base: 'BTC', quote: 'FDUSD' })
+    expect(describeSymbol('BTCUSDT')).toMatchObject({ base: 'BTC', quote: 'USDT' })
+    expect(describeSymbol('BTCUSD')).toMatchObject({
+      base: 'BTC',
+      quote: 'USD',
+      title: 'Bitcoin / US Dollar',
+    })
   })
 
   it('is case insensitive and trims', () => {

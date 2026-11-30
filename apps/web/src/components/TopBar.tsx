@@ -17,6 +17,7 @@ import {
   type SymbolEntry,
   type SymbolFilter,
 } from '../data/symbolSearch'
+import type { SavedLayout } from '../data/savedLayouts'
 import { describeSymbol, symbolAccent } from '../data/symbols'
 import { intervalName } from '../lib/format'
 import type { SidePanelId } from '../sidePanels'
@@ -44,8 +45,12 @@ interface TopBarProps {
   onTools: () => void
   layout: LayoutCount
   sync: LayoutSync
+  savedLayouts: readonly SavedLayout[]
   onLayout: (count: LayoutCount) => void
   onSync: (key: LayoutSyncKey) => void
+  onSaveLayout: (name: string) => void
+  onApplySavedLayout: (id: string) => void
+  onDeleteSavedLayout: (id: string) => void
 }
 
 type OpenMenu = 'symbol' | 'interval' | 'style' | 'indicators' | 'layout' | 'more' | null
@@ -100,11 +105,16 @@ export function TopBar({
   onTools,
   layout,
   sync,
+  savedLayouts,
   onLayout,
   onSync,
+  onSaveLayout,
+  onApplySavedLayout,
+  onDeleteSavedLayout,
 }: TopBarProps) {
   const [menu, setMenu] = useState<OpenMenu>(null)
   const symbolTriggerRef = useRef<HTMLButtonElement>(null)
+  const layoutTriggerRef = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
   const [symbolFilter, setSymbolFilter] = useState<SymbolFilter>('all')
   const symbolStorage = useMemo(() => browserSymbolStorage(), [])
@@ -121,6 +131,13 @@ export function TopBar({
       setSymbolFilter('all')
     }
     setMenu((current) => (current === next ? null : next))
+  }
+
+  function applySavedLayout(id: string) {
+    onApplySavedLayout(id)
+    setMenu(null)
+    // The applied row unmounts with the menu; return focus to its trigger.
+    requestAnimationFrame(() => layoutTriggerRef.current?.focus())
   }
 
   function chooseSymbol(next: string) {
@@ -439,6 +456,7 @@ export function TopBar({
           <button
             type="button"
             className="layout-button"
+            ref={layoutTriggerRef}
             data-popover-trigger
             aria-haspopup="dialog"
             aria-expanded={menu === 'layout'}
@@ -458,7 +476,16 @@ export function TopBar({
             className="layout-popover"
             label="Chart layout"
           >
-            <LayoutMenu layout={layout} sync={sync} onLayout={onLayout} onSync={onSync} />
+            <LayoutMenu
+              layout={layout}
+              sync={sync}
+              savedLayouts={savedLayouts}
+              onLayout={onLayout}
+              onSync={onSync}
+              onSave={onSaveLayout}
+              onApplySaved={applySavedLayout}
+              onDeleteSaved={onDeleteSavedLayout}
+            />
           </Popover>
         </div>
 

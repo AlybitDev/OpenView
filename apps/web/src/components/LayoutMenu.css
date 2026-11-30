@@ -131,6 +131,121 @@
   cursor: default;
 }
 
+.layout-saved {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.layout-save-form {
+  display: flex;
+  gap: 6px;
+  padding: 2px 8px 6px;
+}
+
+.layout-save-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.layout-save-form input:focus-visible {
+  border-color: var(--focus);
+  outline: none;
+}
+
+.layout-save-form button {
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.layout-save-form button:hover:not(:disabled) {
+  background: var(--bg-active);
+}
+
+.layout-save-form button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.layout-empty {
+  margin: 0;
+  padding: 2px 8px 8px;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.layout-saved-list {
+  margin: 0;
+  padding: 0 4px 4px;
+  list-style: none;
+}
+
+.layout-saved-row {
+  display: flex;
+  align-items: stretch;
+  border-radius: 4px;
+}
+
+.layout-saved-row:hover {
+  background: var(--bg-elevated);
+}
+
+.layout-saved-apply {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.layout-saved-name {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layout-saved-meta {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layout-saved-delete {
+  flex: none;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.layout-saved-delete:hover {
+  color: var(--down);
+}
+
 @media (min-width: 761px) {
   .popover.layout-popover {
     right: 0;
