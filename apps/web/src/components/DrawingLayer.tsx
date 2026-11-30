@@ -428,6 +428,13 @@ export function DrawingLayer({
     event.currentTarget.setPointerCapture(event.pointerId)
 
     if (tool === 'select') {
+      // A study pane is outside the drawings, so a click there just clears the
+      // selection instead of hit-testing shapes whose bodies are clipped above.
+      if (!inPlot) {
+        setSelectedId(null)
+        return
+      }
+
       const screen = { x, y }
       const touch = event.pointerType === 'touch'
       const anchorSlop = touch ? TOUCH_ANCHOR_SLOP : ANCHOR_SLOP
