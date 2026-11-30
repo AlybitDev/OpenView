@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ema, lastValue, sma, valueAt } from './indicators.ts'
+import { ema, lastValue, macd, rsi, sma, valueAt } from './indicators.ts'
 
 describe('sma', () => {
   it('averages a rolling window', () => {
@@ -69,5 +69,51 @@ describe('lastValue', () => {
   it('returns null when nothing is defined', () => {
     expect(lastValue([null, null])).toBeNull()
     expect(lastValue([])).toBeNull()
+  })
+})
+
+describe('rsi', () => {
+  it('leaves the warm-up empty and then reads the last bar', () => {
+    const result = rsi([1, 2, 3, 4, 5], 3)
+    expect(result.slice(0, 3)).toEqual([null, null, null])
+    expect(result[3]).toBe(100)
+    expect(result[4]).toBe(100)
+  })
+
+  it('reads zero when every change is a loss', () => {
+    expect(rsi([5, 4, 3, 2, 1], 3)[3]).toBe(0)
+  })
+
+  it('reads 50 for a flat series', () => {
+    expect(rsi([7, 7, 7, 7, 7], 3)[4]).toBe(50)
+  })
+
+  it('rejects an invalid period and short input', () => {
+    expect(rsi([1, 2, 3], 0)).toEqual([null, null, null])
+    expect(rsi([1, 2], 14)).toEqual([null, null])
+  })
+})
+
+describe('macd', () => {
+  it('is zero for a flat series once both EMAs are seeded', () => {
+    const result = macd([5, 5, 5, 5, 5, 5], 2, 4, 2)
+    expect(result.macd[3]).toBeCloseTo(0, 10)
+    expect(result.histogram[4]).toBeCloseTo(0, 10)
+  })
+
+  it('aligns the signal with the MACD warm-up', () => {
+    const values = [1, 2, 3, 4, 5, 6, 7, 8]
+    const result = macd(values, 2, 3, 2)
+    expect(result.macd.slice(0, 2)).toEqual([null, null])
+    expect(result.signal.slice(0, 3)).toEqual([null, null, null])
+    expect(result.signal[3]).not.toBeNull()
+  })
+
+  it('keeps every series the same length as the input', () => {
+    const values = Array.from({ length: 12 }, (_, index) => index + 1)
+    const result = macd(values, 3, 5, 3)
+    expect(result.macd).toHaveLength(12)
+    expect(result.signal).toHaveLength(12)
+    expect(result.histogram).toHaveLength(12)
   })
 })

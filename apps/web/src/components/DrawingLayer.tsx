@@ -27,7 +27,7 @@ import {
   redoHistory,
   undoHistory,
 } from '../chart/history'
-import { plotRect } from '../chart/layout'
+import { plotRect, studyLayout } from '../chart/layout'
 import { priceExtent, scalePriceExtent } from '../chart/scales'
 import type { Viewport } from '../chart/types'
 import { subscribeToDrawingCommands } from '../commands'
@@ -81,6 +81,8 @@ export interface DrawingLayerProps {
   magnet?: MagnetMode
   /** Vertical scale multiplier; must match the chart's price axis. */
   priceZoom?: number
+  /** Lower study panes that shrink the price area the drawings live in. */
+  studyCount?: number
   /** Publishes the current drawing list, e.g. to the object tree. */
   onDrawingsChange?: (drawings: Drawing[]) => void
   /** Drawings are still in the store but not drawn or editable. */
@@ -132,6 +134,7 @@ export function DrawingLayer({
   seriesKey,
   magnet = 'off',
   priceZoom = 1,
+  studyCount = 0,
   onDrawingsChange,
   hidden = false,
   locked = false,
@@ -186,12 +189,12 @@ export function DrawingLayer({
   const context = useMemo<DrawingContext>(() => {
     const visible = candles.slice(range.from, range.to)
     return {
-      plot: plotRect(size.width, size.height),
+      plot: studyLayout(plotRect(size.width, size.height), studyCount).main,
       extent: scalePriceExtent(priceExtent(visible), priceZoom),
       from: range.from,
       to: range.to,
     }
-  }, [candles, range.from, range.to, size.width, size.height, priceZoom])
+  }, [candles, range.from, range.to, size.width, size.height, priceZoom, studyCount])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -414,9 +417,24 @@ export function DrawingLayer({
     if (tool === 'cursor' || candles.length === 0 || hidden || locked) return
 
     const { point, raw, x, y } = toPoint(event)
+    // The canvas covers the study panes too. Tools that create or erase
+    // drawings only apply to the price area; a click below it is not a chart
+    // gesture. Selection still handles the click so it can clear a selection.
+    const { plot } = context
+    const inPlot =
+      x >= plot.x && x <= plot.x + plot.width && y >= plot.y && y <= plot.y + plot.height
+    if (tool !== 'select' && !inPlot) return
+
     event.currentTarget.setPointerCapture(event.pointerId)
 
     if (tool === 'select') {
+      // A study pane is outside the drawings, so a click there just clears the
+      // selection instead of hit-testing shapes whose bodies are clipped above.
+      if (!inPlot) {
+        setSelectedId(null)
+        return
+      }
+
       const screen = { x, y }
       const touch = event.pointerType === 'touch'
       const anchorSlop = touch ? TOUCH_ANCHOR_SLOP : ANCHOR_SLOP

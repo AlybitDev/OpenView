@@ -199,7 +199,7 @@ Legend: [x] implemented · [ ] planned
 
 ### After drawings
 
-- [ ] Indicator panes (RSI, MACD, volume as a sub-chart)
+- [x] Indicator panes (RSI, MACD, volume as a sub-chart)
 - [ ] Indicator settings and persistence
 - [x] Watchlist panel
 - [x] Object tree and data window
