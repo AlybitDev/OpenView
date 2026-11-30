@@ -199,6 +199,12 @@ describe('hitTestAnchor', () => {
   it('returns -1 when no anchor is close', () => {
     expect(hitTestAnchor(trendline, { x: 50, y: 50 }, context)).toBe(-1)
   })
+
+  it('accepts a wider tolerance for a fingertip', () => {
+    const near = { x: 5, y: 81 }
+    expect(hitTestAnchor(trendline, near, context)).toBe(-1)
+    expect(hitTestAnchor(trendline, near, context, 20)).toBe(0)
+  })
 })
 
 describe('snapPrice', () => {

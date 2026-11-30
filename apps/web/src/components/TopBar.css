@@ -274,12 +274,4 @@
   .symbol-button {
     padding: 5px 6px;
   }
-
-  .popover.mobile-more {
-    right: 0;
-    left: auto;
-    min-width: 216px;
-    max-height: min(72vh, 520px);
-    overflow-y: auto;
-  }
 }

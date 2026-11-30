@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 
 interface PopoverProps {
   open: boolean
@@ -17,6 +18,7 @@ interface PopoverProps {
 export function Popover({ open, onClose, children, className = '', label }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
+  const sheet = useMediaQuery('(max-width: 760px)')
 
   useEffect(() => {
     closeRef.current = onClose
@@ -55,8 +57,20 @@ export function Popover({ open, onClose, children, className = '', label }: Popo
   if (!open) return null
 
   return (
-    <div className={`popover ${className}`.trim()} ref={ref} role="dialog" aria-label={label}>
-      {children}
-    </div>
+    <>
+      {sheet && (
+        <button
+          type="button"
+          className="popover-backdrop"
+          aria-label="Close menu"
+          aria-hidden="true"
+          tabIndex={-1}
+          onClick={onClose}
+        />
+      )}
+      <div className={`popover ${className}`.trim()} ref={ref} role="dialog" aria-label={label}>
+        {children}
+      </div>
+    </>
   )
 }
