@@ -19,13 +19,19 @@ export type DrawingKind =
   | 'horizontal-ray'
   | 'vertical'
   | 'ray'
+  | 'extended'
+  | 'angle'
+  | 'crossline'
   | 'rectangle'
   | 'fibonacci'
 
 export interface Drawing {
   id: string
   kind: DrawingKind
-  /** trendline: [start, end]; horizontal, horizontal-ray, vertical: [anchor] */
+  /**
+   * trendline, ray, extended and angle: [start, end]; horizontal,
+   * horizontal-ray, vertical and crossline: [anchor]
+   */
   points: DrawingPoint[]
   color: string
 }
@@ -79,6 +85,13 @@ export function hitTest(
     return Math.abs(point.x - drawingToScreen(anchor, context).x) <= tolerance
   }
 
+  if (drawing.kind === 'crossline') {
+    const anchor = drawing.points[0]
+    if (!anchor) return false
+    const a = drawingToScreen(anchor, context)
+    return Math.abs(point.x - a.x) <= tolerance || Math.abs(point.y - a.y) <= tolerance
+  }
+
   const [start, end] = drawing.points
   if (!start || !end) return false
 
@@ -87,6 +100,10 @@ export function hitTest(
 
   if (drawing.kind === 'ray') {
     return distanceToRay(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance
+  }
+
+  if (drawing.kind === 'extended') {
+    return distanceToLine(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance
   }
 
   if (drawing.kind === 'rectangle') {
@@ -222,6 +239,56 @@ export function rayEnd(a: ScreenPoint, b: ScreenPoint, plot: PlotRect): ScreenPo
   return { x: a.x + dx * t, y: a.y + dy * t }
 }
 
+/**
+ * The two points where the infinite line through `a` and `b` leaves the plot.
+ * An extended line is a trendline that continues in both directions, so the
+ * drawn span is longer than the anchors.
+ */
+export function lineSpan(a: ScreenPoint, b: ScreenPoint, plot: PlotRect): [ScreenPoint, ScreenPoint] {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  if (dx === 0 && dy === 0) return [a, b]
+
+  const candidates: number[] = []
+  if (dx !== 0) {
+    candidates.push((plot.x - a.x) / dx, (plot.x + plot.width - a.x) / dx)
+  }
+  if (dy !== 0) {
+    candidates.push((plot.y - a.y) / dy, (plot.y + plot.height - a.y) / dy)
+  }
+
+  // Each edge gives a t; keep the ones whose point actually falls inside the
+  // rectangle. A line crosses a convex rectangle at exactly two edges.
+  const epsilon = 1e-6
+  const hits = candidates
+    .map((t) => ({ t, x: a.x + dx * t, y: a.y + dy * t }))
+    .filter(
+      ({ x, y }) =>
+        x >= plot.x - epsilon &&
+        x <= plot.x + plot.width + epsilon &&
+        y >= plot.y - epsilon &&
+        y <= plot.y + plot.height + epsilon,
+    )
+    .sort((first, second) => first.t - second.t)
+
+  const first = hits[0]
+  const last = hits[hits.length - 1]
+  if (!first || !last || first === last) return [a, b]
+  return [
+    { x: first.x, y: first.y },
+    { x: last.x, y: last.y },
+  ]
+}
+
+/**
+ * Screen-space angle of `a -> b` in degrees, counter-clockwise from the +x
+ * axis. Pixels grow downwards, so the sign is flipped to make a rising line
+ * positive. The trend-angle tool labels its segment with this value.
+ */
+export function angleBetween(a: ScreenPoint, b: ScreenPoint): number {
+  return (Math.atan2(a.y - b.y, b.x - a.x) * 180) / Math.PI
+}
+
 export function createDrawing(
   kind: DrawingKind,
   points: DrawingPoint[],
@@ -264,4 +331,21 @@ function distanceToSegment(
 
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared))
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+}
+
+/** Distance from a point to the infinite line through `a` and `b`. */
+function distanceToLine(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const dx = bx - ax
+  const dy = by - ay
+  const length = Math.hypot(dx, dy)
+  if (length === 0) return Math.hypot(px - ax, py - ay)
+
+  return Math.abs((px - ax) * dy - (py - ay) * dx) / length
 }

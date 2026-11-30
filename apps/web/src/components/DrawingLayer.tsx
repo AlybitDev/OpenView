@@ -1,10 +1,12 @@
 import type { Candle } from '@openview/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  angleBetween,
   createDrawing,
   drawingToScreen,
   hitTest,
   hitTestAnchor,
+  lineSpan,
   measureBetween,
   moveAnchor,
   removeDrawing,
@@ -45,6 +47,9 @@ export type Tool =
   | 'horizontal-ray'
   | 'vertical'
   | 'ray'
+  | 'extended'
+  | 'angle'
+  | 'crossline'
   | 'rectangle'
   | 'fibonacci'
 
@@ -436,7 +441,12 @@ export function DrawingLayer({
       return
     }
 
-    if (tool === 'horizontal' || tool === 'horizontal-ray' || tool === 'vertical') {
+    if (
+      tool === 'horizontal' ||
+      tool === 'horizontal-ray' ||
+      tool === 'vertical' ||
+      tool === 'crossline'
+    ) {
       commit([...drawings, newDrawing(tool, [point])])
       onToolDone()
       return
@@ -616,6 +626,13 @@ function drawDrawing(
     ctx.moveTo(a.x, context.plot.y)
     ctx.lineTo(a.x, context.plot.y + context.plot.height)
     ctx.stroke()
+  } else if (drawing.kind === 'crossline') {
+    ctx.beginPath()
+    ctx.moveTo(context.plot.x, a.y)
+    ctx.lineTo(context.plot.x + context.plot.width, a.y)
+    ctx.moveTo(a.x, context.plot.y)
+    ctx.lineTo(a.x, context.plot.y + context.plot.height)
+    ctx.stroke()
   } else if (!end) {
     return
   } else {
@@ -628,6 +645,43 @@ function drawDrawing(
         ctx.moveTo(a.x, a.y)
         ctx.lineTo(tip.x, tip.y)
         ctx.stroke()
+        break
+      }
+      case 'extended': {
+        const [from, to] = lineSpan(a, b, context.plot)
+        ctx.beginPath()
+        ctx.moveTo(from.x, from.y)
+        ctx.lineTo(to.x, to.y)
+        ctx.stroke()
+        break
+      }
+      case 'angle': {
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+        ctx.stroke()
+
+        ctx.save()
+        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace'
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'bottom'
+        const label = `${angleBetween(a, b).toFixed(1)}°`
+        const labelWidth = ctx.measureText(label).width
+        // Skip the readout when the pane is too narrow to show it whole; a
+        // clipped angle is noise, the segment still tells the story.
+        if (labelWidth + 6 <= context.plot.width - 4) {
+          const right = Math.max(
+            context.plot.x + 2,
+            context.plot.x + context.plot.width - labelWidth - 6,
+          )
+          const x = Math.min(Math.max(b.x + 8, context.plot.x + 2), right)
+          const y = Math.min(
+            Math.max(b.y - 4, context.plot.y + 12),
+            context.plot.y + context.plot.height - 2,
+          )
+          ctx.fillText(label, x, y)
+        }
+        ctx.restore()
         break
       }
       case 'rectangle': {

@@ -19,6 +19,9 @@ const KINDS: readonly DrawingKind[] = [
   'horizontal-ray',
   'vertical',
   'ray',
+  'extended',
+  'angle',
+  'crossline',
   'rectangle',
   'fibonacci',
 ]

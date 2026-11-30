@@ -20,6 +20,9 @@ const DRAWING_LABELS: Record<DrawingKind, string> = {
   'horizontal-ray': 'Horizontal ray',
   vertical: 'Vertical line',
   ray: 'Ray',
+  extended: 'Extended line',
+  angle: 'Trend angle',
+  crossline: 'Crossline',
   rectangle: 'Rectangle',
   fibonacci: 'Fib retracement',
 }
