@@ -50,6 +50,10 @@ body.is-resizing-panel {
   padding: 6px 10px;
 }
 
+.panel-close {
+  display: none;
+}
+
 .segmented {
   display: flex;
   width: 100%;
@@ -119,4 +123,35 @@ body.is-resizing-panel {
 .panel-icon[aria-disabled='true']:hover {
   background: transparent;
   color: var(--text-muted);
+}
+
+/* Phones: the dock becomes a full-screen sheet with its own close button. */
+@media (max-width: 760px) {
+  .side-panel {
+    position: fixed;
+    inset: 48px 0 0;
+    z-index: 40;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    flex-basis: auto;
+    border-left: 0;
+  }
+
+  .panel-resizer {
+    display: none;
+  }
+
+  .panel-close {
+    display: grid;
+  }
+
+  .panel-head {
+    padding: 0 8px 0 12px;
+  }
+
+  .panel-head .segmented {
+    flex: 1 1 auto;
+    width: auto;
+  }
 }

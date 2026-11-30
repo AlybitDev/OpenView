@@ -81,6 +81,7 @@ export default function App() {
   const [locked, setLocked] = useState(false)
   const [drawingsHidden, setDrawingsHidden] = useState(false)
   const [panel, setPanel] = useState<SidePanelId | null>(null)
+  const [toolRailOpen, setToolRailOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
 
   const activePane = panes[activeIndex] ?? INITIAL_PANE
@@ -407,6 +408,8 @@ export default function App() {
         onFullscreen={toggleFullscreen}
         onToggleDrawings={() => setDrawingsHidden((current) => !current)}
         onAlerts={() => setPanel('alerts')}
+        onPanel={setPanel}
+        onTools={() => setToolRailOpen(true)}
         layout={panes.length as LayoutCount}
         sync={layoutSync}
         onLayout={handleLayout}
@@ -419,7 +422,12 @@ export default function App() {
           magnet={magnet}
           locked={locked}
           hidden={drawingsHidden}
-          onTool={setTool}
+          open={toolRailOpen}
+          onClose={() => setToolRailOpen(false)}
+          onTool={(next) => {
+            setTool(next)
+            setToolRailOpen(false)
+          }}
           onToggleMagnet={() => setMagnet((current) => !current)}
           onToggleLock={() => setLocked((current) => !current)}
           onToggleHidden={() => setDrawingsHidden((current) => !current)}
@@ -490,6 +498,7 @@ export default function App() {
             onSelect={handleSymbol}
             onAdd={addToWatchlist}
             onRemove={removeFromWatchlist}
+            onClose={() => setPanel(null)}
           />
         )}
 
@@ -505,6 +514,7 @@ export default function App() {
             canEditDrawings={(activeSnapshot?.candles.length ?? 0) > 0}
             onRemoveDrawing={(id) => sendDrawingCommand({ type: 'remove', id, paneId: activePane.id })}
             onClearDrawings={() => sendDrawingCommand({ type: 'clearAll', paneId: activePane.id })}
+            onClose={() => setPanel(null)}
           />
         )}
 
@@ -518,6 +528,7 @@ export default function App() {
             onCreate={createAlert}
             onRemove={removeAlert}
             onSelectSymbol={handleSymbol}
+            onClose={() => setPanel(null)}
           />
         )}
 

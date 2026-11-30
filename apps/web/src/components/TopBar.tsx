@@ -3,6 +3,7 @@ import type { LayoutCount, LayoutSync, LayoutSyncKey } from '../chart/layouts'
 import { useState, type FormEvent } from 'react'
 import { describeSymbol } from '../data/symbols'
 import { intervalName } from '../lib/format'
+import type { SidePanelId } from '../sidePanels'
 import { Icon } from './Icon'
 import { LayoutMenu } from './LayoutMenu'
 import { Popover } from './Popover'
@@ -23,13 +24,15 @@ interface TopBarProps {
   onFullscreen: () => void
   onToggleDrawings: () => void
   onAlerts: () => void
+  onPanel: (panel: SidePanelId | null) => void
+  onTools: () => void
   layout: LayoutCount
   sync: LayoutSync
   onLayout: (count: LayoutCount) => void
   onSync: (key: LayoutSyncKey) => void
 }
 
-type OpenMenu = 'symbol' | 'interval' | 'style' | 'indicators' | 'layout' | null
+type OpenMenu = 'symbol' | 'interval' | 'style' | 'indicators' | 'layout' | 'more' | null
 
 const CHART_STYLES = [
   'Candles',
@@ -64,6 +67,8 @@ export function TopBar({
   onFullscreen,
   onToggleDrawings,
   onAlerts,
+  onPanel,
+  onTools,
   layout,
   sync,
   onLayout,
@@ -129,14 +134,14 @@ export function TopBar({
 
         <button
           type="button"
-          className="icon-button"
+          className="icon-button topbar-wide"
           title="Compare symbols — not built yet"
           aria-disabled="true"
         >
           <Icon name="plus" size={18} />
         </button>
 
-        <span className="topbar-divider" aria-hidden="true" />
+        <span className="topbar-divider topbar-wide" aria-hidden="true" />
 
         <div className="menu-anchor">
           <button
@@ -176,7 +181,7 @@ export function TopBar({
           </Popover>
         </div>
 
-        <div className="menu-anchor">
+        <div className="menu-anchor topbar-wide">
           <button
             type="button"
             className="icon-button"
@@ -210,9 +215,9 @@ export function TopBar({
           </Popover>
         </div>
 
-        <span className="topbar-divider" aria-hidden="true" />
+        <span className="topbar-divider topbar-wide" aria-hidden="true" />
 
-        <div className="menu-anchor">
+        <div className="menu-anchor topbar-wide">
           <button
             type="button"
             className="topbar-action"
@@ -256,16 +261,21 @@ export function TopBar({
           </Popover>
         </div>
 
-        <button type="button" className="topbar-action" title="Alerts" onClick={onAlerts}>
+        <button type="button" className="topbar-action topbar-wide" title="Alerts" onClick={onAlerts}>
           <Icon name="alert" size={18} />
           Alert
         </button>
-        <button type="button" className="topbar-action" aria-disabled="true" title="Not built yet">
+        <button
+          type="button"
+          className="topbar-action topbar-wide"
+          aria-disabled="true"
+          title="Not built yet"
+        >
           <Icon name="replay" size={18} />
           Replay
         </button>
 
-        <span className="topbar-divider" aria-hidden="true" />
+        <span className="topbar-divider topbar-wide" aria-hidden="true" />
 
         <button type="button" className="icon-button" title="Undo (Ctrl+Z)" onClick={onUndo}>
           <Icon name="undo" size={18} />
@@ -276,7 +286,17 @@ export function TopBar({
       </div>
 
       <div className="topbar-group topbar-right">
-        <div className="menu-anchor">
+        <button
+          type="button"
+          className="icon-button topbar-mobile"
+          title="Drawing tools"
+          aria-label="Drawing tools"
+          onClick={onTools}
+        >
+          <Icon name="trendline" size={19} />
+        </button>
+
+        <div className="menu-anchor topbar-wide">
           <button
             type="button"
             className="layout-button"
@@ -305,7 +325,7 @@ export function TopBar({
 
         <button
           type="button"
-          className={drawingsHidden ? 'icon-button is-active' : 'icon-button'}
+          className={drawingsHidden ? 'icon-button topbar-wide is-active' : 'icon-button topbar-wide'}
           title={drawingsHidden ? 'Show drawings' : 'Hide drawings'}
           aria-pressed={drawingsHidden}
           onClick={onToggleDrawings}
@@ -313,22 +333,32 @@ export function TopBar({
           <Icon name={drawingsHidden ? 'eyeOff' : 'eye'} size={18} />
         </button>
 
-        <button type="button" className="icon-button" aria-disabled="true" title="Not built yet">
+        <button
+          type="button"
+          className="icon-button topbar-wide"
+          aria-disabled="true"
+          title="Not built yet"
+        >
           <Icon name="settings" size={18} />
         </button>
-        <button type="button" className="icon-button" title="Fullscreen" onClick={onFullscreen}>
+        <button
+          type="button"
+          className="icon-button topbar-wide"
+          title="Fullscreen"
+          onClick={onFullscreen}
+        >
           <Icon name="fullscreen" size={18} />
         </button>
         <button
           type="button"
-          className="icon-button"
+          className="icon-button topbar-wide"
           aria-disabled="true"
           title="Screenshot export — not built yet"
         >
           <Icon name="camera" size={18} />
         </button>
         <a
-          className="icon-button"
+          className="icon-button topbar-wide"
           href="https://github.com/AlybitDev/OpenView#readme"
           target="_blank"
           rel="noreferrer"
@@ -336,6 +366,96 @@ export function TopBar({
         >
           <Icon name="help" size={18} />
         </a>
+
+        <div className="menu-anchor topbar-mobile">
+          <button
+            type="button"
+            className="icon-button"
+            data-popover-trigger
+            aria-label="More actions"
+            aria-haspopup="menu"
+            aria-expanded={menu === 'more'}
+            onClick={() => toggle('more')}
+          >
+            <Icon name="more" size={19} />
+          </button>
+          <Popover
+            open={menu === 'more'}
+            onClose={() => setMenu(null)}
+            className="menu-list mobile-more"
+            label="More actions"
+          >
+            <p className="menu-heading">Panels</p>
+            {(
+              [
+                ['watchlist', 'Watchlist', 'note'],
+                ['alerts', 'Alerts', 'alert'],
+                ['objects', 'Object tree', 'layers'],
+              ] as const
+            ).map(([id, label, icon]) => (
+              <button
+                key={id}
+                type="button"
+                className="menu-row"
+                onClick={() => {
+                  onPanel(id)
+                  setMenu(null)
+                }}
+              >
+                <Icon name={icon} size={17} />
+                <span>{label}</span>
+              </button>
+            ))}
+
+            <p className="menu-heading">Chart</p>
+            <button
+              type="button"
+              className="menu-row"
+              aria-pressed={indicators.sma}
+              onClick={() => onToggleIndicator('sma')}
+            >
+              <span className="legend-swatch" style={{ background: '#58a6ff' }} aria-hidden="true" />
+              <span>SMA 20</span>
+              <Icon name="check" size={15} className={indicators.sma ? '' : 'is-hidden'} />
+            </button>
+            <button
+              type="button"
+              className="menu-row"
+              aria-pressed={indicators.ema}
+              onClick={() => onToggleIndicator('ema')}
+            >
+              <span className="legend-swatch" style={{ background: '#f0b90b' }} aria-hidden="true" />
+              <span>EMA 50</span>
+              <Icon name="check" size={15} className={indicators.ema ? '' : 'is-hidden'} />
+            </button>
+            <button
+              type="button"
+              className="menu-row"
+              aria-pressed={drawingsHidden}
+              onClick={onToggleDrawings}
+            >
+              <Icon name={drawingsHidden ? 'eyeOff' : 'eye'} size={17} />
+              <span>{drawingsHidden ? 'Show drawings' : 'Hide drawings'}</span>
+            </button>
+            <button type="button" className="menu-row" onClick={onFullscreen}>
+              <Icon name="fullscreen" size={17} />
+              <span>Fullscreen</span>
+            </button>
+            <button type="button" className="menu-row" aria-disabled="true" title="Not built yet">
+              <Icon name="replay" size={17} />
+              <span>Replay</span>
+            </button>
+            <a
+              className="menu-row"
+              href="https://github.com/AlybitDev/OpenView#readme"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Icon name="help" size={17} />
+              <span>Help</span>
+            </a>
+          </Popover>
+        </div>
 
         <button type="button" className="trade-button" aria-disabled="true" title="Not built yet">
           Trade

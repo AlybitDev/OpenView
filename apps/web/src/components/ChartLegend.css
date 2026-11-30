@@ -151,3 +151,27 @@
     display: none;
   }
 }
+
+/* Phones: keep the symbol and OHLC, drop the badges and volume line. */
+@media (max-width: 640px) {
+  .chart-legend {
+    top: 6px;
+    left: 8px;
+    max-width: calc(100% - 12px);
+    font-size: 10.5px;
+  }
+
+  .legend-badges,
+  .legend-volume {
+    display: none;
+  }
+
+  .legend-title {
+    font-size: 12px;
+  }
+
+  .legend-ohlc {
+    gap: 2px 8px;
+    font-size: 10px;
+  }
+}

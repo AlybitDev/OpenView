@@ -9,6 +9,9 @@ interface ToolRailProps {
   magnet: boolean
   locked: boolean
   hidden: boolean
+  /** Mobile drawer state; ignored on wide screens. */
+  open: boolean
+  onClose: () => void
   onTool: (tool: Tool) => void
   onToggleMagnet: () => void
   onToggleLock: () => void
@@ -34,6 +37,8 @@ export function ToolRail({
   magnet,
   locked,
   hidden,
+  open,
+  onClose,
   onTool,
   onToggleMagnet,
   onToggleLock,
@@ -101,9 +106,30 @@ export function ToolRail({
   }
 
   return (
-    <nav className="tool-rail" aria-label="Drawing tools">
-      <div className="rail-buttons">
+    <>
+      {open && (
         <button
+          type="button"
+          className="rail-backdrop"
+          aria-label="Close drawing tools"
+          onClick={onClose}
+        />
+      )}
+      <nav
+        className={open ? 'tool-rail is-open' : 'tool-rail'}
+        aria-label="Drawing tools"
+      >
+        <div className="rail-buttons">
+          <button
+            type="button"
+            className="rail-button rail-close"
+            title="Close tools"
+            aria-label="Close drawing tools"
+            onClick={onClose}
+          >
+            <Icon name="close" size={18} />
+          </button>
+          <button
           type="button"
           className={tool === 'cursor' ? 'rail-button is-active' : 'rail-button'}
           title="Cursor — pan and crosshair"
@@ -278,6 +304,7 @@ export function ToolRail({
         </div>
       )}
     </nav>
+    </>
   )
 }
 

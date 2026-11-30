@@ -17,6 +17,7 @@ interface WatchlistPanelProps {
   onSelect: (symbol: string) => void
   onAdd: (symbol: string) => void
   onRemove: (symbol: string) => void
+  onClose: () => void
 }
 
 /** Right-hand watchlist: quote table plus the selected pair's detail card. */
@@ -29,6 +30,7 @@ export function WatchlistPanel({
   onSelect,
   onAdd,
   onRemove,
+  onClose,
 }: WatchlistPanelProps) {
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState('')
@@ -80,6 +82,15 @@ export function WatchlistPanel({
           </button>
           <button type="button" className="panel-icon" aria-disabled="true" title="More — not built yet">
             <Icon name="more" size={18} />
+          </button>
+          <button
+            type="button"
+            className="panel-icon panel-close"
+            title="Close panel"
+            aria-label="Close watchlist"
+            onClick={onClose}
+          >
+            <Icon name="close" size={18} />
           </button>
         </div>
       </header>
