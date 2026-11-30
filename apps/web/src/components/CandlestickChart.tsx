@@ -239,6 +239,10 @@ export function CandlestickChart({
 
     if (axis) {
       event.currentTarget.setPointerCapture(event.pointerId)
+      // The axis gesture owns the scale now; a pan or pinch started by another
+      // finger must not keep its stale baseline.
+      panRef.current = null
+      pinchRef.current = null
       const current = latestRangeRef.current
       axisRef.current = {
         pointerId: event.pointerId,
@@ -345,6 +349,17 @@ export function CandlestickChart({
       axisRef.current = null
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId)
+      }
+
+      // Another finger may still be down: resume from the scale the axis just
+      // produced instead of the baseline it had before the axis gesture.
+      panRef.current = null
+      pinchRef.current = null
+      if (pointersRef.current.size >= 2) {
+        beginPinch(event.currentTarget.getBoundingClientRect())
+      } else {
+        const remaining = [...pointersRef.current.entries()][0]
+        if (remaining) beginPan(remaining[0], remaining[1].x)
       }
       return
     }
