@@ -65,6 +65,7 @@ interface ChartPaneProps {
   onSnapshot: (paneId: string, snapshot: PaneSnapshot) => void
   onRangeApplied: (paneId: string) => void
   onToolDone: () => void
+  onToolCancel: () => void
 }
 
 /**
@@ -89,6 +90,7 @@ export function ChartPane({
   onSnapshot,
   onRangeApplied,
   onToolDone,
+  onToolCancel,
 }: ChartPaneProps) {
   const { candles, loading, error, stream, reload } = useCandles({
     symbol,
@@ -203,6 +205,7 @@ export function ChartPane({
           locked={locked}
           onDrawingsChange={setDrawings}
           onToolDone={onToolDone}
+          onToolCancel={onToolCancel}
         />
       )}
 

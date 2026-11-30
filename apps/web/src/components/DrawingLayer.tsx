@@ -82,7 +82,10 @@ export interface DrawingLayerProps {
   hidden?: boolean
   /** Drawings are visible but cannot be selected or moved. */
   locked?: boolean
+  /** The user placed a shape; the app may keep the tool or return to the cursor. */
   onToolDone: () => void
+  /** The user cancelled (Escape); always leaves the drawing tool. */
+  onToolCancel: () => void
 }
 
 interface Preview {
@@ -128,6 +131,7 @@ export function DrawingLayer({
   hidden = false,
   locked = false,
   onToolDone,
+  onToolCancel,
 }: DrawingLayerProps) {
   const store = useMemo(() => browserDrawingStore(), [])
   const [history, setHistory] = useState(() => createHistory<Drawing[]>(store.load(seriesKey)))
@@ -138,6 +142,7 @@ export function DrawingLayer({
   const [measure, setMeasure] = useState<Measure | null>(null)
   const dragRef = useRef<Drag | null>(null)
   const erasingRef = useRef(false)
+  const measuringRef = useRef(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const coarsePointer = useMediaQuery('(any-pointer: coarse)')
@@ -242,6 +247,7 @@ export function DrawingLayer({
   const clearInteraction = useCallback(() => {
     dragRef.current = null
     erasingRef.current = false
+    measuringRef.current = false
     setDragPreview(null)
     setPreview(null)
     setMeasure(null)
@@ -313,6 +319,7 @@ export function DrawingLayer({
     // oxlint-disable-next-line react/set-state-in-effect
     if (tool !== 'measure') setMeasure(null)
     if (tool !== 'eraser') erasingRef.current = false
+    if (tool !== 'measure') measuringRef.current = false
   }, [tool])
 
   const deleteSelected = useCallback(() => {
@@ -352,13 +359,13 @@ export function DrawingLayer({
       if (event.key === 'Escape') {
         clearInteraction()
         setSelectedId(null)
-        onToolDone()
+        onToolCancel()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedId, onToolDone, clearInteraction, deleteSelected, undo, redo, locked, hidden])
+  }, [selectedId, onToolCancel, clearInteraction, deleteSelected, undo, redo, locked, hidden])
 
 
   function applyMagnet(price: number, candle: Candle | undefined): number {
@@ -442,6 +449,7 @@ export function DrawingLayer({
     }
 
     if (tool === 'measure') {
+      measuringRef.current = true
       setMeasure({ start: point, current: point })
       return
     }
@@ -458,7 +466,7 @@ export function DrawingLayer({
       return
     }
 
-    if (measure) {
+    if (measuringRef.current && measure) {
       const { point } = toPoint(event)
       setMeasure((current) => (current ? { ...current, current: point } : current))
       return
@@ -483,8 +491,10 @@ export function DrawingLayer({
     }
 
     // The ruler stays on screen after release so the numbers can be read; a
-    // new measurement or leaving the tool replaces it.
-    if (measure) {
+    // new measurement or leaving the tool replaces it. Only the gesture may
+    // move the endpoint, so hovering afterwards leaves it fixed.
+    if (measure && measuringRef.current) {
+      measuringRef.current = false
       const { point } = toPoint(event)
       setMeasure((current) => (current ? { ...current, current: point } : current))
       return

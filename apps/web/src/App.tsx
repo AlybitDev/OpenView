@@ -472,6 +472,7 @@ export default function App() {
                 onToolDone={() => {
                   if (!keepDrawing) setTool('cursor')
                 }}
+                onToolCancel={() => setTool('cursor')}
                 span={panes.length === 3 && index === 0 ? 2 : undefined}
               />
             ))}
