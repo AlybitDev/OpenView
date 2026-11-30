@@ -1,5 +1,5 @@
 import type { Candle, Interval } from '@openview/shared'
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type { Drawing, MagnetMode } from '../chart/drawings'
 import { ema, macd, rsi, sma } from '../chart/indicators'
 import type { RangePreset } from '../chart/ranges'
@@ -217,7 +217,7 @@ export function ChartPane({
   const replayViewport = replayView
     ? replayView.follow
       ? tailViewport(shown.length, DEFAULT_BARS)
-      : followWindow(replayView.range, replay?.cursor ?? 0, shown.length)
+      : replayView.range
     : liveViewport
   const range = visibleRange(shown.length, replay ? replayViewport : liveViewport)
   const last = shown.at(-1)
@@ -238,6 +238,27 @@ export function ChartPane({
     }, replayFrameMs(replaySpeed))
     return () => window.clearInterval(timer)
   }, [replayPlaying, replaySpeed, replayCandles.length])
+
+  // Only a cursor move may shift a panned replay window; a pan itself must win.
+  const replayCursorRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (!replay) {
+      replayCursorRef.current = null
+      return
+    }
+    const previous = replayCursorRef.current
+    replayCursorRef.current = replay.cursor
+    if (previous === null || previous === replay.cursor || !replayView || replayView.follow) {
+      return
+    }
+    const total = replay.cursor + 1
+    // oxlint-disable-next-line react/set-state-in-effect
+    setReplayView((current) =>
+      current && !current.follow
+        ? { ...current, range: followWindow(current.range, replay.cursor, total) }
+        : current,
+    )
+  }, [replay, replayView])
 
   function beginReplay() {
     if (candles.length < 2) return

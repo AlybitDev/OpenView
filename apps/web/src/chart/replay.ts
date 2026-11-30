@@ -63,7 +63,9 @@ export function followWindow(range: Viewport, cursor: number, total: number): Vi
   if (total <= 0) return { from: 0, to: 0 }
 
   const width = Math.max(1, Math.min(range.to - range.from, total))
+  const maxFrom = Math.max(0, total - width)
   const inside = cursor >= range.from && cursor < range.to
-  const from = inside ? range.from : Math.max(0, Math.min(cursor + 1 - width, total - width))
+  const origin = inside ? range.from : Math.max(0, cursor + 1 - width)
+  const from = Math.min(origin, maxFrom)
   return { from, to: Math.min(total, from + width) }
 }

@@ -99,4 +99,9 @@ describe('followWindow', () => {
     expect(followWindow({ from: 100, to: 200 }, 99, 120)).toEqual({ from: 0, to: 100 })
     expect(followWindow({ from: 0, to: 0 }, 0, 0)).toEqual({ from: 0, to: 0 })
   })
+
+  it('preserves the width when history shrinks under the window', () => {
+    expect(followWindow({ from: 320, to: 420 }, 418, 419)).toEqual({ from: 319, to: 419 })
+    expect(followWindow({ from: 320, to: 420 }, 419, 420)).toEqual({ from: 320, to: 420 })
+  })
 })
