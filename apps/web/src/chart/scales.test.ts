@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   candleWidth,
+  clampPriceZoom,
   indexToX,
   linearScale,
+  MAX_PRICE_ZOOM,
   niceTicks,
   priceExtent,
   priceToY,
+  scalePriceExtent,
   visibleRange,
   xToIndex,
   yToPrice,
@@ -126,6 +129,33 @@ describe('priceExtent', () => {
   it('gives a flat series some vertical space', () => {
     const extent = priceExtent([candle(50, 50)])
     expect(extent.max).toBeGreaterThan(extent.min)
+  })
+})
+
+describe('scalePriceExtent', () => {
+  it('returns the same extent at 1x', () => {
+    const extent = { min: 100, max: 200 }
+    expect(scalePriceExtent(extent, 1)).toBe(extent)
+  })
+
+  it('zooms in around the midpoint', () => {
+    expect(scalePriceExtent({ min: 100, max: 200 }, 2)).toEqual({ min: 125, max: 175 })
+  })
+
+  it('zooms out around the midpoint', () => {
+    expect(scalePriceExtent({ min: 100, max: 200 }, 0.5)).toEqual({ min: 50, max: 250 })
+  })
+
+  it('clamps the zoom instead of inverting the extent', () => {
+    const extent = scalePriceExtent({ min: 100, max: 200 }, 1_000)
+    expect(extent.min).toBeLessThan(extent.max)
+    expect(extent).toEqual(scalePriceExtent({ min: 100, max: 200 }, MAX_PRICE_ZOOM))
+  })
+
+  it('falls back to the fit range for invalid input', () => {
+    const extent = { min: 100, max: 200 }
+    expect(scalePriceExtent(extent, Number.NaN)).toEqual(extent)
+    expect(clampPriceZoom(Number.NaN)).toBe(1)
   })
 })
 

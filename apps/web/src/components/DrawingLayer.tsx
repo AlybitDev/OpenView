@@ -23,7 +23,7 @@ import {
   undoHistory,
 } from '../chart/history'
 import { plotRect } from '../chart/layout'
-import { priceExtent } from '../chart/scales'
+import { priceExtent, scalePriceExtent } from '../chart/scales'
 import type { Viewport } from '../chart/types'
 import { subscribeToDrawingCommands } from '../commands'
 import { browserDrawingStore } from '../data/drawingStore'
@@ -55,6 +55,8 @@ export interface DrawingLayerProps {
   seriesKey: string
   /** Snap anchors to the nearest OHLC value of the hovered bar. */
   magnet?: boolean
+  /** Vertical scale multiplier; must match the chart's price axis. */
+  priceZoom?: number
   /** Publishes the current drawing list, e.g. to the object tree. */
   onDrawingsChange?: (drawings: Drawing[]) => void
   /** Drawings are still in the store but not drawn or editable. */
@@ -96,6 +98,7 @@ export function DrawingLayer({
   paneId,
   seriesKey,
   magnet = false,
+  priceZoom = 1,
   onDrawingsChange,
   hidden = false,
   locked = false,
@@ -146,11 +149,11 @@ export function DrawingLayer({
     const visible = candles.slice(range.from, range.to)
     return {
       plot: plotRect(size.width, size.height),
-      extent: priceExtent(visible),
+      extent: scalePriceExtent(priceExtent(visible), priceZoom),
       from: range.from,
       to: range.to,
     }
-  }, [candles, range.from, range.to, size.width, size.height])
+  }, [candles, range.from, range.to, size.width, size.height, priceZoom])
 
   useEffect(() => {
     const canvas = canvasRef.current

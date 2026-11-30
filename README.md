@@ -213,7 +213,8 @@ Legend: [x] implemented · [ ] planned
 ### Mobile and touch
 
 - [x] One-finger pan on touch screens
-- [x] Pinch to zoom
+- [x] Pinch to zoom time
+- [x] Drag the time axis to scale time, the price axis to scale price
 - [ ] Responsive shell for narrow screens (top bar, rails, panels)
 - [ ] Touch-sized drawing handles and menus
 
