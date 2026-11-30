@@ -185,6 +185,7 @@ export default function App() {
 
     const liveSymbols = new Set<string>()
     for (const snapshot of Object.values(snapshots)) {
+      if (snapshot.replay) continue
       if (snapshot.stream === 'live' && snapshot.lastCandle) {
         liveSymbols.add(snapshot.symbol)
       }
@@ -201,6 +202,9 @@ export default function App() {
     }
 
     for (const [paneId, snapshot] of Object.entries(snapshots)) {
+      // Replay candles are history, not fresh market observations; stepping
+      // them must never fire or seed an alert.
+      if (snapshot.replay) continue
       const candle = snapshot.lastCandle
       if (!candle) continue
       const before = paneCandles.current[paneId]

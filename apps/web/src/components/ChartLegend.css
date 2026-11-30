@@ -97,6 +97,11 @@
   line-height: 17px;
 }
 
+.source-badge.is-replay {
+  background: rgb(76 141 255 / 14%);
+  color: var(--focus);
+}
+
 .legend-ohlc {
   display: flex;
   flex-wrap: wrap;
