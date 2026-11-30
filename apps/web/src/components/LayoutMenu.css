@@ -131,8 +131,10 @@
   cursor: default;
 }
 
-.popover.layout-popover {
-  right: 0;
-  left: auto;
-  padding: 4px;
+@media (min-width: 761px) {
+  .popover.layout-popover {
+    right: 0;
+    left: auto;
+    padding: 4px;
+  }
 }

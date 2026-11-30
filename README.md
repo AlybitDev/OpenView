@@ -216,7 +216,7 @@ Legend: [x] implemented · [ ] planned
 - [x] Pinch to zoom time
 - [x] Drag the time axis to scale time, the price axis to scale price
 - [x] Responsive shell for narrow screens (top bar overflow, tool drawer, full-screen panels)
-- [ ] Touch-sized drawing handles and menus
+- [x] Touch-sized drawing handles and bottom-sheet menus on phones
 
 ## Contributing
 

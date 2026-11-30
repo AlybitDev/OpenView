@@ -27,6 +27,7 @@ import { priceExtent, scalePriceExtent } from '../chart/scales'
 import type { Viewport } from '../chart/types'
 import { subscribeToDrawingCommands } from '../commands'
 import { browserDrawingStore } from '../data/drawingStore'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import { isEditableTarget } from '../lib/dom'
 import './DrawingLayer.css'
 
@@ -46,6 +47,18 @@ type DrawTool = Exclude<Tool, 'cursor' | 'select'>
 
 export const DRAWING_COLOR = '#f0b90b'
 const SELECTED_COLOR = '#e6edf3'
+
+/** Drawn anchor radii; touch devices get larger dots to aim at. */
+const ANCHOR_RADIUS = 3
+const SELECTED_ANCHOR_RADIUS = 4
+const TOUCH_ANCHOR_RADIUS = 6
+const TOUCH_SELECTED_ANCHOR_RADIUS = 8
+
+/** Hit slop in pixels. A fingertip needs far more than a mouse pointer. */
+const ANCHOR_SLOP = 8
+const TOUCH_ANCHOR_SLOP = 20
+const BODY_SLOP = 6
+const TOUCH_BODY_SLOP = 14
 
 export interface DrawingLayerProps {
   candles: readonly Candle[]
@@ -113,6 +126,7 @@ export function DrawingLayer({
   const dragRef = useRef<Drag | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const coarsePointer = useMediaQuery('(any-pointer: coarse)')
 
   const drawings = history.present
 
@@ -182,6 +196,7 @@ export function DrawingLayer({
       for (const drawing of rendered) {
         drawDrawing(ctx, drawing, context, {
           selected: drawing.id === selectedId && !preview,
+          touch: coarsePointer,
         })
       }
 
@@ -202,7 +217,7 @@ export function DrawingLayer({
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [drawings, preview, dragPreview, selectedId, context, size, hidden])
+  }, [drawings, preview, dragPreview, selectedId, context, size, hidden, coarsePointer])
 
   const commit = (next: Drawing[]) => {
     setHistory((current) => pushHistory(current, next))
@@ -337,17 +352,20 @@ export function DrawingLayer({
 
     if (tool === 'select') {
       const screen = { x, y }
+      const touch = event.pointerType === 'touch'
+      const anchorSlop = touch ? TOUCH_ANCHOR_SLOP : ANCHOR_SLOP
+      const bodySlop = touch ? TOUCH_BODY_SLOP : BODY_SLOP
       for (let index = drawings.length - 1; index >= 0; index -= 1) {
         const drawing = drawings[index]
         if (!drawing) continue
 
-        const anchor = hitTestAnchor(drawing, screen, context)
+        const anchor = hitTestAnchor(drawing, screen, context, anchorSlop)
         if (anchor >= 0) {
           setSelectedId(drawing.id)
           dragRef.current = { mode: { kind: 'anchor', anchor }, startRaw: raw, original: drawing }
           return
         }
-        if (hitTest(drawing, screen, context)) {
+        if (hitTest(drawing, screen, context, bodySlop)) {
           setSelectedId(drawing.id)
           dragRef.current = { mode: { kind: 'move' }, startRaw: raw, original: drawing }
           return
@@ -471,7 +489,7 @@ function drawDrawing(
   ctx: CanvasRenderingContext2D,
   drawing: Drawing,
   context: DrawingContext,
-  options: { dashed?: boolean; selected?: boolean } = {},
+  options: { dashed?: boolean; selected?: boolean; touch?: boolean } = {},
 ): void {
   const [start, end] = drawing.points
   if (!start) return
@@ -552,10 +570,17 @@ function drawDrawing(
   if (options.dashed) return
 
   ctx.fillStyle = colour
+  const radius = options.touch
+    ? options.selected
+      ? TOUCH_SELECTED_ANCHOR_RADIUS
+      : TOUCH_ANCHOR_RADIUS
+    : options.selected
+      ? SELECTED_ANCHOR_RADIUS
+      : ANCHOR_RADIUS
   for (const point of drawing.points) {
     const screen = drawingToScreen(point, context)
     ctx.beginPath()
-    ctx.arc(screen.x, screen.y, options.selected ? 4 : 3, 0, Math.PI * 2)
+    ctx.arc(screen.x, screen.y, radius, 0, Math.PI * 2)
     ctx.fill()
   }
 }
