@@ -88,6 +88,7 @@ export default function App() {
     indicatorStorage ? loadIndicatorSettings(indicatorStorage) : defaultIndicatorSettings(),
   )
   const [indicatorDialog, setIndicatorDialog] = useState(false)
+  const indicatorOpenerRef = useRef<HTMLElement | null>(null)
   const [magnet, setMagnet] = useState<MagnetMode>('off')
   const [keepDrawing, setKeepDrawing] = useState(false)
   const [locked, setLocked] = useState(false)
@@ -374,6 +375,21 @@ export default function App() {
     setIndicators((current) => toggleIndicatorSetting(current, id))
   }
 
+  function openIndicatorSettings() {
+    // The menu item that triggers this is removed when the popover closes, so
+    // keep the top-bar button that owns the menu for focus restoration.
+    indicatorOpenerRef.current = document.querySelector<HTMLElement>(
+      '[data-popover-trigger][aria-expanded="true"]',
+    )
+    setIndicatorDialog(true)
+  }
+
+  function closeIndicatorSettings() {
+    setIndicatorDialog(false)
+    indicatorOpenerRef.current?.focus()
+    indicatorOpenerRef.current = null
+  }
+
   function toggleFullscreen() {
     if (document.fullscreenElement) {
       void document.exitFullscreen()
@@ -420,7 +436,7 @@ export default function App() {
         onSymbol={handleSymbol}
         onInterval={handleTimeframe}
         onToggleIndicator={toggleIndicator}
-        onIndicatorSettings={() => setIndicatorDialog(true)}
+        onIndicatorSettings={openIndicatorSettings}
         onUndo={() => sendDrawingCommand({ type: 'undo', paneId: activePane.id })}
         onRedo={() => sendDrawingCommand({ type: 'redo', paneId: activePane.id })}
         onFullscreen={toggleFullscreen}
@@ -566,7 +582,7 @@ export default function App() {
         <IndicatorSettingsDialog
           settings={indicators}
           onChange={setIndicators}
-          onClose={() => setIndicatorDialog(false)}
+          onClose={closeIndicatorSettings}
         />
       )}
     </div>

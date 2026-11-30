@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
   MAX_PERIOD,
   MIN_PERIOD,
@@ -41,14 +41,43 @@ export function IndicatorSettingsDialog({
   onClose,
 }: IndicatorSettingsDialogProps) {
   const [fields, setFields] = useState<Record<PeriodKey, string>>(() => toFields(settings))
+  const dialogRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
+    // The trigger menu item is gone, so park focus on the dialog itself; Tab
+    // then reaches the close button and the period fields in order.
+    dialogRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    function handleKeyDown(event: globalThis.KeyboardEvent) {
       if (event.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
+
+  // aria-modal only changes the accessibility tree, so keep Tab inside too.
+  function trapTab(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== 'Tab') return
+    const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select, textarea, [href]',
+    )
+    const items = focusable ? [...focusable] : []
+    const first = items[0]
+    const last = items[items.length - 1]
+    if (!first || !last) return
+
+    const active = document.activeElement
+    const atStart = active === first || active === dialogRef.current
+    if (event.shiftKey && atStart) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
 
   function commit(key: PeriodKey, value: string) {
     const next = withPeriod(settings, key, Number(value))
@@ -58,11 +87,10 @@ export function IndicatorSettingsDialog({
 
   return (
     <div className="indicator-dialog-layer">
-      <button
-        type="button"
+      <div
         className="indicator-dialog-backdrop"
-        aria-label="Close indicator settings"
-        tabIndex={-1}
+        role="presentation"
+        aria-hidden="true"
         onClick={onClose}
       />
       <section
@@ -70,6 +98,9 @@ export function IndicatorSettingsDialog({
         role="dialog"
         aria-modal="true"
         aria-label="Indicator settings"
+        ref={dialogRef}
+        tabIndex={-1}
+        onKeyDown={trapTab}
       >
         <header className="indicator-dialog-head">
           <Icon name="settings" size={17} />
