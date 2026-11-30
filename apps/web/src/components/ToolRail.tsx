@@ -96,6 +96,9 @@ export function ToolRail({
 
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return
+      // Above the phone breakpoint the drawer is not shown, so Escape belongs
+      // to the chart's own handler.
+      if (!window.matchMedia('(max-width: 760px)').matches) return
       // Do not let the same Escape reset the active tool via DrawingLayer.
       event.preventDefault()
       event.stopPropagation()
