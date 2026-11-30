@@ -47,6 +47,19 @@ export function CandlestickChart({
 
   const range = visibleRange(candles.length, requestedRange)
 
+  // The last viewport this chart emitted, which can be one render ahead of the
+  // committed `range` prop. Restarted gestures must continue from it, or the
+  // chart jumps back to the previous position when a finger lifts.
+  const latestRangeRef = useRef<Viewport>(range)
+  useEffect(() => {
+    latestRangeRef.current = range
+  }, [range])
+
+  function emitRange(next: Viewport) {
+    latestRangeRef.current = next
+    onRangeChange?.(next)
+  }
+
   const onHoverChangeRef = useRef(onHoverChange)
   useEffect(() => {
     onHoverChangeRef.current = onHoverChange
@@ -142,15 +155,16 @@ export function CandlestickChart({
     const anchor = xToIndex(event.clientX - bounds.left, range.from, range.to, plot)
     // deltaY > 0 (scroll down) zooms out, like other charting tools.
     const factor = Math.exp(step * 0.0015)
-    onRangeChange?.(zoomViewport(range, factor, anchor, candles.length))
+    emitRange(zoomViewport(range, factor, anchor, candles.length))
   }
 
   function beginPan(pointerId: number, clientX: number) {
+    const current = latestRangeRef.current
     panRef.current = {
       pointerId,
       startX: clientX,
-      from: range.from,
-      count: visibleBars(range),
+      from: current.from,
+      count: visibleBars(current),
     }
   }
 
@@ -158,12 +172,13 @@ export function CandlestickChart({
     const [first, second] = [...pointersRef.current.values()]
     if (!first || !second) return
 
+    const current = latestRangeRef.current
     const plot = plotRect(bounds.width, bounds.height)
     const centerX = (first.x + second.x) / 2 - bounds.left
     pinchRef.current = {
       startDistance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
-      anchor: xToIndex(centerX, range.from, range.to, plot),
-      viewport: range,
+      anchor: xToIndex(centerX, current.from, current.to, plot),
+      viewport: current,
     }
     panRef.current = null
     setHover(null)
@@ -172,6 +187,13 @@ export function CandlestickChart({
 
   function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
     if (candles.length === 0) return
+
+    // A touch drag has no hover of its own; do not leave a mouse crosshair on
+    // a hybrid device stuck where the last mouse move ended.
+    if (event.pointerType === 'touch') {
+      setHover(null)
+      onHoverChange?.(null)
+    }
 
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -203,7 +225,7 @@ export function CandlestickChart({
         // an asymmetric spread should slide the chart with it.
         const midpoint = (first.x + second.x) / 2 - bounds.left
         const ratio = plot.width > 0 ? (midpoint - plot.x) / plot.width : 0.5
-        onRangeChange?.(
+        emitRange(
           zoomViewportAround(pinch.viewport, factor, pinch.anchor, ratio, candles.length),
         )
       }
@@ -217,11 +239,12 @@ export function CandlestickChart({
       const slot = plot.width > 0 ? plot.width / pan.count : 1
       const deltaBars = -(event.clientX - pan.startX) / slot
       visible = panViewport({ from: pan.from, to: pan.from + pan.count }, deltaBars, candles.length)
-      onRangeChange?.(visible)
+      emitRange(visible)
     }
 
     // A finger has no hover: the crosshair would stick where the drag ended.
-    if (event.pointerType !== 'mouse') return
+    // A pen still aims at the chart and must keep its crosshair.
+    if (event.pointerType === 'touch') return
 
     const x = event.clientX - bounds.left
     const y = event.clientY - bounds.top
