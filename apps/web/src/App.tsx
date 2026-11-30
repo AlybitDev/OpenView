@@ -15,11 +15,12 @@ import { sendDrawingCommand } from './commands'
 import { AlertsPanel } from './components/AlertsPanel'
 import { ChartFooter } from './components/ChartFooter'
 import { ChartPane, type PaneSnapshot, type RangeCommand } from './components/ChartPane'
+import { IndicatorSettingsDialog } from './components/IndicatorSettingsDialog'
 import { ObjectTreePanel } from './components/ObjectTreePanel'
 import { PanelResizer } from './components/PanelResizer'
 import { RightRail } from './components/RightRail'
 import { ToolRail } from './components/ToolRail'
-import { TopBar, type IndicatorId } from './components/TopBar'
+import { TopBar } from './components/TopBar'
 import { WatchlistPanel } from './components/WatchlistPanel'
 import type { Tool } from './components/DrawingLayer'
 import { browserAlertStore } from './data/alertStore'
@@ -30,6 +31,14 @@ import {
   type AlertTrigger,
   type PriceAlert,
 } from './data/alerts'
+import {
+  browserIndicatorStorage,
+  defaultIndicatorSettings,
+  loadIndicatorSettings,
+  saveIndicatorSettings,
+  toggleIndicator as toggleIndicatorSetting,
+  type IndicatorId,
+} from './data/indicatorSettings'
 import { browserLayoutStorage, loadLayoutSettings, saveLayoutSettings } from './data/layoutSettings'
 import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH } from './data/panelWidth'
 import type { Quote } from './data/quotes'
@@ -74,13 +83,12 @@ export default function App() {
   const rangeNonce = useRef(0)
 
   const [tool, setTool] = useState<Tool>('cursor')
-  const [indicators, setIndicators] = useState<Record<IndicatorId, boolean>>({
-    sma: false,
-    ema: false,
-    rsi: false,
-    macd: false,
-    volume: true,
-  })
+  const indicatorStorage = useMemo(() => browserIndicatorStorage(), [])
+  const [indicators, setIndicators] = useState(() =>
+    indicatorStorage ? loadIndicatorSettings(indicatorStorage) : defaultIndicatorSettings(),
+  )
+  const [indicatorDialog, setIndicatorDialog] = useState(false)
+  const indicatorOpenerRef = useRef<HTMLElement | null>(null)
   const [magnet, setMagnet] = useState<MagnetMode>('off')
   const [keepDrawing, setKeepDrawing] = useState(false)
   const [locked, setLocked] = useState(false)
@@ -130,6 +138,11 @@ export default function App() {
       sync: layoutSync,
     })
   }, [panes.length, layoutSync, layoutStorage])
+
+  useEffect(() => {
+    if (!indicatorStorage) return
+    saveIndicatorSettings(indicatorStorage, indicators)
+  }, [indicators, indicatorStorage])
 
   useEffect(() => {
     alertStore.save({ alerts, events: alertEvents })
@@ -359,7 +372,22 @@ export default function App() {
   }, [])
 
   function toggleIndicator(id: IndicatorId) {
-    setIndicators((current) => ({ ...current, [id]: !current[id] }))
+    setIndicators((current) => toggleIndicatorSetting(current, id))
+  }
+
+  function openIndicatorSettings() {
+    // The menu item that triggers this is removed when the popover closes, so
+    // keep the top-bar button that owns the menu for focus restoration.
+    indicatorOpenerRef.current = document.querySelector<HTMLElement>(
+      '[data-popover-trigger][aria-expanded="true"]',
+    )
+    setIndicatorDialog(true)
+  }
+
+  function closeIndicatorSettings() {
+    setIndicatorDialog(false)
+    indicatorOpenerRef.current?.focus()
+    indicatorOpenerRef.current = null
   }
 
   function toggleFullscreen() {
@@ -408,6 +436,7 @@ export default function App() {
         onSymbol={handleSymbol}
         onInterval={handleTimeframe}
         onToggleIndicator={toggleIndicator}
+        onIndicatorSettings={openIndicatorSettings}
         onUndo={() => sendDrawingCommand({ type: 'undo', paneId: activePane.id })}
         onRedo={() => sendDrawingCommand({ type: 'redo', paneId: activePane.id })}
         onFullscreen={toggleFullscreen}
@@ -548,6 +577,14 @@ export default function App() {
 
         <RightRail panel={panel} onPanel={setPanel} />
       </div>
+
+      {indicatorDialog && (
+        <IndicatorSettingsDialog
+          settings={indicators}
+          onChange={setIndicators}
+          onClose={closeIndicatorSettings}
+        />
+      )}
     </div>
   )
 }
