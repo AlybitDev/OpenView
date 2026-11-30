@@ -114,12 +114,22 @@ export function ToolRail({
   function choose(item: ToolItem) {
     if (!item.tool) return
     onTool(item.tool)
-    if (open) {
-      // The app closes the drawer after a selection; focus must follow it out.
+    // Only the narrow-screen drawer hides the rail; above it, focus returns to
+    // the submenu trigger like any other menu selection.
+    if (open && window.matchMedia('(max-width: 760px)').matches) {
       setOpenMenu(null)
       document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
     } else {
       closeMenu()
+    }
+  }
+
+  /** Cursor and Select are direct buttons, not submenu items. */
+  function selectDirect(next: Tool) {
+    onTool(next)
+    setOpenMenu(null)
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
     }
   }
 
@@ -168,10 +178,7 @@ export function ToolRail({
           className={tool === 'cursor' ? 'rail-button is-active' : 'rail-button'}
           title="Cursor — pan and crosshair"
           aria-pressed={tool === 'cursor'}
-          onClick={() => {
-            onTool('cursor')
-            setOpenMenu(null)
-          }}
+          onClick={() => selectDirect('cursor')}
         >
           <Icon name="cursor" size={21} />
         </button>
@@ -180,10 +187,7 @@ export function ToolRail({
           className={tool === 'select' ? 'rail-button is-active' : 'rail-button'}
           title="Select — click a drawing to select, drag to move"
           aria-pressed={tool === 'select'}
-          onClick={() => {
-            onTool('select')
-            setOpenMenu(null)
-          }}
+          onClick={() => selectDirect('select')}
         >
           <Icon name="shapes" size={21} />
         </button>
