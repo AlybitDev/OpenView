@@ -6,6 +6,7 @@ import {
   drawingToScreen,
   hitTest,
   hitTestAnchor,
+  measureBetween,
   moveAnchor,
   removeDrawing,
   screenToDrawing,
@@ -219,5 +220,32 @@ describe('snapPrice', () => {
 
   it('leaves an exact value alone', () => {
     expect(snapPrice(110, candle)).toBe(110)
+  })
+
+  it('honours a tolerance, so a weak magnet leaves distant prices alone', () => {
+    expect(snapPrice(107, candle, 2)).toBe(107)
+    expect(snapPrice(105, candle, 2)).toBe(104)
+  })
+})
+
+describe('measureBetween', () => {
+  it('reports the price move, percentage and bar span', () => {
+    expect(measureBetween({ index: 4, price: 100 }, { index: 12, price: 125 })).toEqual({
+      deltaPrice: 25,
+      percent: 25,
+      bars: 8,
+    })
+  })
+
+  it('is direction-independent for the bar span and signed for price', () => {
+    expect(measureBetween({ index: 12, price: 125 }, { index: 4, price: 100 })).toEqual({
+      deltaPrice: -25,
+      percent: -20,
+      bars: 8,
+    })
+  })
+
+  it('does not divide by zero when the start price is zero', () => {
+    expect(measureBetween({ index: 0, price: 0 }, { index: 3, price: 10 }).percent).toBe(0)
   })
 })

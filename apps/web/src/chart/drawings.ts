@@ -7,6 +7,12 @@ export interface DrawingPoint {
   price: number
 }
 
+/** How strongly anchors stick to the nearest OHLC value. */
+export type MagnetMode = 'off' | 'weak' | 'strong'
+
+/** Weak magnet only snaps when the pointer is this close to a value, in pixels. */
+export const WEAK_MAGNET_PX = 12
+
 export type DrawingKind =
   | 'trendline'
   | 'horizontal'
@@ -164,9 +170,11 @@ export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const
 
 /**
  * Nearest of the candle's four prices. Magnet mode uses this so anchors land on
- * values a trader can name rather than on arbitrary pixels.
+ * values a trader can name rather than on arbitrary pixels. A finite
+ * `tolerance` leaves the price untouched unless a value is close enough, which
+ * is how the weak magnet differs from the strong one.
  */
-export function snapPrice(price: number, candle: Candle): number {
+export function snapPrice(price: number, candle: Candle, tolerance = Infinity): number {
   const candidates = [candle.open, candle.high, candle.low, candle.close]
   let best = candidates[0] ?? price
   let distance = Math.abs(best - price)
@@ -178,7 +186,23 @@ export function snapPrice(price: number, candle: Candle): number {
       distance = next
     }
   }
-  return best
+  return distance <= tolerance ? best : price
+}
+
+/** The numbers shown while the measure tool spans two points. */
+export interface Measurement {
+  /** End price minus start price. */
+  deltaPrice: number
+  /** `deltaPrice` as a percentage of the start price. */
+  percent: number
+  /** Whole bars between the two anchors. */
+  bars: number
+}
+
+export function measureBetween(a: DrawingPoint, b: DrawingPoint): Measurement {
+  const deltaPrice = b.price - a.price
+  const percent = a.price === 0 ? 0 : (deltaPrice / a.price) * 100
+  return { deltaPrice, percent, bars: Math.abs(b.index - a.index) }
 }
 
 /** Where a ray starting at `a` and passing through `b` leaves the plot. */

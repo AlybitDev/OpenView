@@ -64,12 +64,12 @@ Legend: [x] implemented · [ ] planned
 
 #### Toolbar controls
 
-- [ ] Measure
-- [ ] Eraser
-- [ ] Keep drawing (stay in the tool after placing a shape)
+- [x] Measure
+- [x] Eraser
+- [x] Keep drawing (stay in the tool after placing a shape)
 - [ ] Hide all drawings
 - [ ] Lock all drawings
-- [ ] Magnet mode — off / weak / strong
+- [x] Magnet mode — off / weak / strong
 - [ ] Remove all objects
 - [ ] Zoom in / zoom out
 
