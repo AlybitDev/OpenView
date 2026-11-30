@@ -49,6 +49,12 @@ describe('searchSymbols', () => {
     expect(searchSymbols('solana')[0]?.symbol).toBe('SOLUSDT')
   })
 
+  it('finds stablecoins by their human names', () => {
+    expect(searchSymbols('usd coin')[0]?.symbol).toBe('USDCUSDT')
+    expect(searchSymbols('trueusd')[0]?.symbol).toBe('TUSDUSDT')
+    expect(searchSymbols('first digital')[0]?.symbol).toBe('FDUSDUSDT')
+  })
+
   it('narrows to one category', () => {
     const defi = searchSymbols('', 'defi')
     expect(defi.length).toBeGreaterThan(0)

@@ -1,6 +1,6 @@
 import { INTERVALS, type Interval } from '@openview/shared'
 import type { LayoutCount, LayoutSync, LayoutSyncKey } from '../chart/layouts'
-import { useState, useMemo, type FormEvent } from 'react'
+import { useState, useMemo, useRef, type FormEvent } from 'react'
 import {
   indicatorLabel,
   type IndicatorId,
@@ -102,6 +102,7 @@ export function TopBar({
   onSync,
 }: TopBarProps) {
   const [menu, setMenu] = useState<OpenMenu>(null)
+  const symbolTriggerRef = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
   const [symbolFilter, setSymbolFilter] = useState<SymbolFilter>('all')
   const symbolStorage = useMemo(() => browserSymbolStorage(), [])
@@ -127,6 +128,9 @@ export function TopBar({
     if (symbolStorage) saveRecentSymbols(symbolStorage, updated)
     setMenu(null)
     setQuery('')
+    // The clicked row unmounts with the menu; park focus back on the trigger
+    // after React has committed the closed state.
+    requestAnimationFrame(() => symbolTriggerRef.current?.focus())
   }
 
   function handleSymbolSubmit(event: FormEvent<HTMLFormElement>) {
@@ -179,6 +183,7 @@ export function TopBar({
           <button
             type="button"
             className="symbol-button"
+            ref={symbolTriggerRef}
             data-popover-trigger
             aria-haspopup="dialog"
             aria-expanded={menu === 'symbol'}
