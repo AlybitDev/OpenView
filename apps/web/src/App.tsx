@@ -8,6 +8,7 @@ import {
   type LayoutSyncKey,
 } from './chart/layouts'
 import type { RangePreset } from './chart/ranges'
+import type { MagnetMode } from './chart/drawings'
 import type { Viewport } from './chart/types'
 import { zoomViewport } from './chart/viewport'
 import { sendDrawingCommand } from './commands'
@@ -77,7 +78,8 @@ export default function App() {
     sma: false,
     ema: false,
   })
-  const [magnet, setMagnet] = useState(false)
+  const [magnet, setMagnet] = useState<MagnetMode>('off')
+  const [keepDrawing, setKeepDrawing] = useState(false)
   const [locked, setLocked] = useState(false)
   const [drawingsHidden, setDrawingsHidden] = useState(false)
   const [panel, setPanel] = useState<SidePanelId | null>(null)
@@ -420,6 +422,7 @@ export default function App() {
         <ToolRail
           tool={tool}
           magnet={magnet}
+          keepDrawing={keepDrawing}
           locked={locked}
           hidden={drawingsHidden}
           open={toolRailOpen}
@@ -428,7 +431,12 @@ export default function App() {
             setTool(next)
             setToolRailOpen(false)
           }}
-          onToggleMagnet={() => setMagnet((current) => !current)}
+          onCycleMagnet={() =>
+            setMagnet((current) =>
+              current === 'off' ? 'weak' : current === 'weak' ? 'strong' : 'off',
+            )
+          }
+          onToggleKeep={() => setKeepDrawing((current) => !current)}
           onToggleLock={() => setLocked((current) => !current)}
           onToggleHidden={() => setDrawingsHidden((current) => !current)}
           onZoom={handleZoom}
@@ -461,7 +469,10 @@ export default function App() {
                 onActivate={handleActivate}
                 onSnapshot={handleSnapshot}
                 onRangeApplied={handleRangeApplied}
-                onToolDone={() => setTool('cursor')}
+                onToolDone={() => {
+                  if (!keepDrawing) setTool('cursor')
+                }}
+                onToolCancel={() => setTool('cursor')}
                 span={panes.length === 3 && index === 0 ? 2 : undefined}
               />
             ))}

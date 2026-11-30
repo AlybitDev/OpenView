@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { MagnetMode } from '../chart/drawings'
 import { TOOL_MENUS, type ToolItem, type ToolMenu } from '../toolbox'
 import type { Tool } from './DrawingLayer'
 import { Icon, type IconName } from './Icon'
@@ -6,14 +7,16 @@ import './ToolRail.css'
 
 interface ToolRailProps {
   tool: Tool
-  magnet: boolean
+  magnet: MagnetMode
+  keepDrawing: boolean
   locked: boolean
   hidden: boolean
   /** Mobile drawer state; ignored on wide screens. */
   open: boolean
   onClose: () => void
   onTool: (tool: Tool) => void
-  onToggleMagnet: () => void
+  onCycleMagnet: () => void
+  onToggleKeep: () => void
   onToggleLock: () => void
   onToggleHidden: () => void
   onZoom: (factor: number) => void
@@ -28,19 +31,20 @@ interface RailAction {
 
 const ACTION_ITEMS: readonly RailAction[] = [
   { id: 'heart', icon: 'heart', label: 'Ideas (planned)' },
-  { id: 'measure', icon: 'measure', label: 'Measure (planned)' },
 ]
 
 /** Left tool rail with the grouped drawing menu it opens. */
 export function ToolRail({
   tool,
   magnet,
+  keepDrawing,
   locked,
   hidden,
   open,
   onClose,
   onTool,
-  onToggleMagnet,
+  onCycleMagnet,
+  onToggleKeep,
   onToggleLock,
   onToggleHidden,
   onZoom,
@@ -191,6 +195,24 @@ export function ToolRail({
         >
           <Icon name="shapes" size={21} />
         </button>
+        <button
+          type="button"
+          className={tool === 'measure' ? 'rail-button is-active' : 'rail-button'}
+          title="Measure — drag between two points for price, percent and bars"
+          aria-pressed={tool === 'measure'}
+          onClick={() => selectDirect('measure')}
+        >
+          <Icon name="measure" size={21} />
+        </button>
+        <button
+          type="button"
+          className={tool === 'eraser' ? 'rail-button is-active' : 'rail-button'}
+          title="Eraser — click or drag over drawings to remove them"
+          aria-pressed={tool === 'eraser'}
+          onClick={() => selectDirect('eraser')}
+        >
+          <Icon name="eraser" size={21} />
+        </button>
 
         <span className="rail-divider" aria-hidden="true" />
 
@@ -250,12 +272,32 @@ export function ToolRail({
         </button>
         <button
           type="button"
-          className={magnet ? 'rail-button is-active' : 'rail-button'}
-          title={magnet ? 'Magnet on — snaps to OHLC' : 'Magnet off — free placement'}
-          aria-pressed={magnet}
-          onClick={onToggleMagnet}
+          className={magnet !== 'off' ? 'rail-button is-active' : 'rail-button'}
+          title={
+            magnet === 'off'
+              ? 'Magnet off — click for weak'
+              : magnet === 'weak'
+                ? 'Magnet weak — click for strong'
+                : 'Magnet strong — click to turn off'
+          }
+          aria-label={`Magnet ${magnet}`}
+          aria-pressed={magnet !== 'off'}
+          onClick={onCycleMagnet}
         >
           <Icon name="magnet" size={21} />
+        </button>
+        <button
+          type="button"
+          className={keepDrawing ? 'rail-button is-active' : 'rail-button'}
+          title={
+            keepDrawing
+              ? 'Keep drawing on — the tool stays active after each shape'
+              : 'Keep drawing off — return to the cursor after each shape'
+          }
+          aria-pressed={keepDrawing}
+          onClick={onToggleKeep}
+        >
+          <Icon name="keep" size={21} />
         </button>
         <button
           type="button"

@@ -1,6 +1,6 @@
 import type { Candle, Interval } from '@openview/shared'
 import { useEffect, useMemo, useState } from 'react'
-import type { Drawing } from '../chart/drawings'
+import type { Drawing, MagnetMode } from '../chart/drawings'
 import { ema, sma } from '../chart/indicators'
 import type { RangePreset } from '../chart/ranges'
 import type { OverlaySeries } from '../chart/render'
@@ -56,7 +56,7 @@ interface ChartPaneProps {
   span?: number
   now: number
   tool: Tool
-  magnet: boolean
+  magnet: MagnetMode
   hidden: boolean
   locked: boolean
   indicators: { sma: boolean; ema: boolean }
@@ -65,6 +65,7 @@ interface ChartPaneProps {
   onSnapshot: (paneId: string, snapshot: PaneSnapshot) => void
   onRangeApplied: (paneId: string) => void
   onToolDone: () => void
+  onToolCancel: () => void
 }
 
 /**
@@ -89,6 +90,7 @@ export function ChartPane({
   onSnapshot,
   onRangeApplied,
   onToolDone,
+  onToolCancel,
 }: ChartPaneProps) {
   const { candles, loading, error, stream, reload } = useCandles({
     symbol,
@@ -203,6 +205,7 @@ export function ChartPane({
           locked={locked}
           onDrawingsChange={setDrawings}
           onToolDone={onToolDone}
+          onToolCancel={onToolCancel}
         />
       )}
 

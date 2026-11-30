@@ -5,6 +5,7 @@ import {
   drawingToScreen,
   hitTest,
   hitTestAnchor,
+  measureBetween,
   moveAnchor,
   removeDrawing,
   rayEnd,
@@ -12,9 +13,11 @@ import {
   FIB_LEVELS,
   screenToDrawing,
   translateDrawing,
+  WEAK_MAGNET_PX,
   type Drawing,
   type DrawingContext,
   type DrawingPoint,
+  type MagnetMode,
 } from '../chart/drawings'
 import {
   createHistory,
@@ -29,11 +32,14 @@ import { subscribeToDrawingCommands } from '../commands'
 import { browserDrawingStore } from '../data/drawingStore'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { isEditableTarget } from '../lib/dom'
+import { formatPercent, formatSignedAdaptive } from '../lib/format'
 import './DrawingLayer.css'
 
 export type Tool =
   | 'cursor'
   | 'select'
+  | 'measure'
+  | 'eraser'
   | 'trendline'
   | 'horizontal'
   | 'horizontal-ray'
@@ -43,7 +49,7 @@ export type Tool =
   | 'fibonacci'
 
 /** Tools that create a drawing when the pointer gesture ends. */
-type DrawTool = Exclude<Tool, 'cursor' | 'select'>
+type DrawTool = Exclude<Tool, 'cursor' | 'select' | 'measure' | 'eraser'>
 
 export const DRAWING_COLOR = '#f0b90b'
 const SELECTED_COLOR = '#e6edf3'
@@ -67,7 +73,7 @@ export interface DrawingLayerProps {
   paneId: string
   seriesKey: string
   /** Snap anchors to the nearest OHLC value of the hovered bar. */
-  magnet?: boolean
+  magnet?: MagnetMode
   /** Vertical scale multiplier; must match the chart's price axis. */
   priceZoom?: number
   /** Publishes the current drawing list, e.g. to the object tree. */
@@ -76,7 +82,10 @@ export interface DrawingLayerProps {
   hidden?: boolean
   /** Drawings are visible but cannot be selected or moved. */
   locked?: boolean
+  /** The user placed a shape; the app may keep the tool or return to the cursor. */
   onToolDone: () => void
+  /** The user cancelled (Escape); always leaves the drawing tool. */
+  onToolCancel: () => void
 }
 
 interface Preview {
@@ -91,6 +100,12 @@ interface Preview {
 }
 
 type DragMode = { kind: 'anchor'; anchor: number } | { kind: 'move' }
+
+/** A live ruler span; not persisted because it is a read of the chart, not an object. */
+interface Measure {
+  start: DrawingPoint
+  current: DrawingPoint
+}
 
 interface Drag {
   mode: DragMode
@@ -110,12 +125,13 @@ export function DrawingLayer({
   tool,
   paneId,
   seriesKey,
-  magnet = false,
+  magnet = 'off',
   priceZoom = 1,
   onDrawingsChange,
   hidden = false,
   locked = false,
   onToolDone,
+  onToolCancel,
 }: DrawingLayerProps) {
   const store = useMemo(() => browserDrawingStore(), [])
   const [history, setHistory] = useState(() => createHistory<Drawing[]>(store.load(seriesKey)))
@@ -123,7 +139,10 @@ export function DrawingLayer({
   const [preview, setPreview] = useState<Preview | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [dragPreview, setDragPreview] = useState<Drawing | null>(null)
+  const [measure, setMeasure] = useState<Measure | null>(null)
   const dragRef = useRef<Drag | null>(null)
+  const erasingRef = useRef(false)
+  const measuringRef = useRef(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const coarsePointer = useMediaQuery('(any-pointer: coarse)')
@@ -213,11 +232,13 @@ export function DrawingLayer({
           { dashed: true },
         )
       }
+
+      if (measure) drawMeasure(ctx, measure, context, coarsePointer)
       ctx.restore()
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [drawings, preview, dragPreview, selectedId, context, size, hidden, coarsePointer])
+  }, [drawings, preview, dragPreview, selectedId, context, size, hidden, coarsePointer, measure])
 
   const commit = (next: Drawing[]) => {
     setHistory((current) => pushHistory(current, next))
@@ -225,8 +246,11 @@ export function DrawingLayer({
 
   const clearInteraction = useCallback(() => {
     dragRef.current = null
+    erasingRef.current = false
+    measuringRef.current = false
     setDragPreview(null)
     setPreview(null)
+    setMeasure(null)
   }, [])
 
   const undo = useCallback(() => {
@@ -288,6 +312,16 @@ export function DrawingLayer({
     setSelectedId(null)
   }, [locked, hidden, clearInteraction])
 
+  // The eraser and ruler are transient: leaving the tool drops the state they
+  // own. Selection survives a tool change, so this is narrower than the reset
+  // above.
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
+    if (tool !== 'measure') setMeasure(null)
+    if (tool !== 'eraser') erasingRef.current = false
+    if (tool !== 'measure') measuringRef.current = false
+  }, [tool])
+
   const deleteSelected = useCallback(() => {
     if (!selectedId) return
     setHistory((current) => {
@@ -325,14 +359,24 @@ export function DrawingLayer({
       if (event.key === 'Escape') {
         clearInteraction()
         setSelectedId(null)
-        onToolDone()
+        onToolCancel()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedId, onToolDone, clearInteraction, deleteSelected, undo, redo, locked, hidden])
+  }, [selectedId, onToolCancel, clearInteraction, deleteSelected, undo, redo, locked, hidden])
 
+
+  function applyMagnet(price: number, candle: Candle | undefined): number {
+    if (magnet === 'off' || !candle) return price
+    const span = context.extent.max - context.extent.min
+    const tolerance =
+      magnet === 'weak'
+        ? (span / Math.max(1, context.plot.height)) * WEAK_MAGNET_PX
+        : Infinity
+    return snapPrice(price, candle, tolerance)
+  }
 
   function toPoint(event: React.PointerEvent<HTMLCanvasElement>) {
     const bounds = event.currentTarget.getBoundingClientRect()
@@ -340,8 +384,25 @@ export function DrawingLayer({
     const y = event.clientY - bounds.top
     const raw = screenToDrawing(x, y, context)
     const candle = candles[Math.round(raw.index)]
-    const point = magnet && candle ? { ...raw, price: snapPrice(raw.price, candle) } : raw
-    return { point, raw, x, y }
+    return { point: { ...raw, price: applyMagnet(raw.price, candle) }, raw, x, y }
+  }
+
+  /** Delete the topmost drawing under a pixel position. Used by the eraser. */
+  function eraseAt(x: number, y: number, pointerType: string) {
+    const tolerance = pointerType === 'touch' ? TOUCH_BODY_SLOP : BODY_SLOP
+    const screen = { x, y }
+    for (let index = drawings.length - 1; index >= 0; index -= 1) {
+      const drawing = drawings[index]
+      if (!drawing) continue
+      if (!hitTest(drawing, screen, context, tolerance)) continue
+
+      setHistory((current) => {
+        const next = removeDrawing(current.present, drawing.id)
+        return next.length === current.present.length ? current : pushHistory(current, next)
+      })
+      setSelectedId((current) => (current === drawing.id ? null : current))
+      return
+    }
   }
 
   function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
@@ -381,11 +442,36 @@ export function DrawingLayer({
       return
     }
 
+    if (tool === 'eraser') {
+      erasingRef.current = true
+      eraseAt(x, y, event.pointerType)
+      return
+    }
+
+    if (tool === 'measure') {
+      measuringRef.current = true
+      setMeasure({ start: point, current: point })
+      return
+    }
+
     setPreview({ kind: tool as DrawTool, start: point, startX: x, startY: y, current: point })
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
     if (hidden || locked) return
+
+    if (erasingRef.current) {
+      const { x, y } = toPoint(event)
+      eraseAt(x, y, event.pointerType)
+      return
+    }
+
+    if (measuringRef.current && measure) {
+      const { point } = toPoint(event)
+      setMeasure((current) => (current ? { ...current, current: point } : current))
+      return
+    }
+
     const drag = dragRef.current
     if (drag) {
       const { raw } = toPoint(event)
@@ -399,6 +485,21 @@ export function DrawingLayer({
   }
 
   function handlePointerUp(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (erasingRef.current) {
+      erasingRef.current = false
+      return
+    }
+
+    // The ruler stays on screen after release so the numbers can be read; a
+    // new measurement or leaving the tool replaces it. Only the gesture may
+    // move the endpoint, so hovering afterwards leaves it fixed.
+    if (measure && measuringRef.current) {
+      measuringRef.current = false
+      const { point } = toPoint(event)
+      setMeasure((current) => (current ? { ...current, current: point } : current))
+      return
+    }
+
     const drag = dragRef.current
     if (drag) {
       const { raw } = toPoint(event)
@@ -440,9 +541,8 @@ export function DrawingLayer({
       // Deltas come from the unsnapped pointer, so the anchor cannot jump just
       // because its own start snapped to a different OHLC level than the target.
       const index = anchor.index + deltaIndex
-      const movedPrice = anchor.price + deltaPrice
       const candle = candles[Math.round(index)]
-      const price = magnet && candle ? snapPrice(movedPrice, candle) : movedPrice
+      const price = applyMagnet(anchor.price + deltaPrice, candle)
       return moveAnchor(drag.original, drag.mode.anchor, { index, price })
     }
 
@@ -583,4 +683,88 @@ function drawDrawing(
     ctx.arc(screen.x, screen.y, radius, 0, Math.PI * 2)
     ctx.fill()
   }
+}
+
+/**
+ * The ruler overlay: a dashed span, two handles and a label with the move in
+ * price, percent and bars. Drawn last so it sits above the drawings.
+ */
+function drawMeasure(
+  ctx: CanvasRenderingContext2D,
+  measure: Measure,
+  context: DrawingContext,
+  touch: boolean,
+): void {
+  const a = drawingToScreen(measure.start, context)
+  const b = drawingToScreen(measure.current, context)
+  const result = measureBetween(measure.start, measure.current)
+  const colour = result.deltaPrice >= 0 ? '#2ebd85' : '#f6465d'
+
+  ctx.save()
+  ctx.strokeStyle = colour
+  ctx.fillStyle = colour
+  ctx.lineWidth = 1.5
+  ctx.setLineDash([5, 4])
+  ctx.beginPath()
+  ctx.moveTo(a.x, a.y)
+  ctx.lineTo(b.x, b.y)
+  ctx.stroke()
+  ctx.setLineDash([])
+
+  const radius = touch ? TOUCH_SELECTED_ANCHOR_RADIUS : SELECTED_ANCHOR_RADIUS
+  for (const point of [a, b]) {
+    ctx.beginPath()
+    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  // Pick the longest label that fits the pane; multi-pane grids can be much
+  // narrower than a full chart. If even the price alone does not fit, trim it
+  // character by character so both edges stay inside the plot clip.
+  const maxWidth = context.plot.width - 4
+  if (maxWidth < 24) {
+    ctx.restore()
+    return
+  }
+
+  ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace'
+  const candidates = [
+    `${formatSignedAdaptive(result.deltaPrice)} (${formatPercent(result.percent)}) · ${result.bars} bars`,
+    `${formatSignedAdaptive(result.deltaPrice)} (${formatPercent(result.percent)})`,
+    formatSignedAdaptive(result.deltaPrice),
+  ]
+  let text = candidates[candidates.length - 1] ?? ''
+  for (const candidate of candidates) {
+    if (ctx.measureText(candidate).width + 14 <= maxWidth) {
+      text = candidate
+      break
+    }
+  }
+  if (ctx.measureText(text).width + 14 > maxWidth) {
+    while (text.length > 1 && ctx.measureText(`${text}…`).width + 14 > maxWidth) {
+      text = text.slice(0, -1)
+    }
+    text = `${text}…`
+  }
+
+  const width = Math.min(ctx.measureText(text).width + 14, maxWidth)
+  const height = 22
+  const x = Math.min(
+    Math.max((a.x + b.x) / 2 - width / 2, context.plot.x + 2),
+    context.plot.x + context.plot.width - width - 2,
+  )
+  const y = Math.min(
+    Math.max((a.y + b.y) / 2 - height - 8, context.plot.y + 2),
+    context.plot.y + context.plot.height - height - 2,
+  )
+
+  ctx.fillStyle = 'rgb(15 20 26 / 92%)'
+  ctx.fillRect(x, y, width, height)
+  ctx.strokeStyle = colour
+  ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1)
+  ctx.fillStyle = colour
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, x + width / 2, y + height / 2 + 0.5)
+  ctx.restore()
 }

@@ -31,6 +31,7 @@ export type IconName =
   | 'help'
   | 'image'
   | 'indicator'
+  | 'keep'
   | 'layers'
   | 'layout'
   | 'lock'
@@ -181,6 +182,13 @@ const ICONS: Record<IconName, ReactNode> = {
       <path d="M3 20V4M21 20H3" />
       <path d="M6 16l4-5 3 2 5-7" />
       <path d="M17 6h3v3" />
+    </>
+  ),
+  keep: (
+    <>
+      <path d="M4 8h9a4 4 0 0 1 0 8H8" />
+      <path d="M7 5 4 8l3 3" />
+      <path d="M11 20l3-3-3-3" />
     </>
   ),
   layers: (
