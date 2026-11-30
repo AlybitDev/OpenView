@@ -204,11 +204,13 @@
     border-right: 1px solid var(--border);
     box-shadow: 12px 0 30px rgb(0 0 0 / 35%);
     transform: translateX(-100%);
-    transition: transform 160ms ease;
+    visibility: hidden;
+    transition: transform 160ms ease, visibility 160ms ease;
   }
 
   .tool-rail.is-open {
     transform: translateX(0);
+    visibility: visible;
   }
 
   .rail-close {

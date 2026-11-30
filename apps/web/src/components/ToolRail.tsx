@@ -83,6 +83,27 @@ export function ToolRail({
     if (closing) triggerRefs.current[closing]?.focus()
   }
 
+  function closeDrawer() {
+    setOpenMenu(null)
+    onClose()
+  }
+
+  // Escape closes the drawer when no drawing submenu is open; the submenu's
+  // capture listener handles that case first and stops propagation.
+  useEffect(() => {
+    if (!open) return
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      setOpenMenu(null)
+      onClose()
+      document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+    }
+
+    document.addEventListener('keydown', handleEscape)
+    return () => document.removeEventListener('keydown', handleEscape)
+  }, [open, onClose])
+
   function choose(item: ToolItem) {
     if (!item.tool) return
     onTool(item.tool)
@@ -112,7 +133,7 @@ export function ToolRail({
           type="button"
           className="rail-backdrop"
           aria-label="Close drawing tools"
-          onClick={onClose}
+          onClick={closeDrawer}
         />
       )}
       <nav
@@ -125,7 +146,7 @@ export function ToolRail({
             className="rail-button rail-close"
             title="Close tools"
             aria-label="Close drawing tools"
-            onClick={onClose}
+            onClick={closeDrawer}
           >
             <Icon name="close" size={18} />
           </button>

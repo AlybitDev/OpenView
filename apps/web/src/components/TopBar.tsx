@@ -291,6 +291,7 @@ export function TopBar({
           className="icon-button topbar-mobile"
           title="Drawing tools"
           aria-label="Drawing tools"
+          data-drawing-tools
           onClick={onTools}
         >
           <Icon name="trendline" size={19} />

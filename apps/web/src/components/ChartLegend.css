@@ -171,6 +171,7 @@
   }
 
   .legend-ohlc {
+    display: flex;
     gap: 2px 8px;
     font-size: 10px;
   }
