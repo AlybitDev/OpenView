@@ -6,12 +6,15 @@ export interface SymbolInfo {
   symbol: string
   base: string
   quote: string
+  /** Human name of the base asset, e.g. "Bitcoin". */
+  baseName: string
   /** Human pair name, e.g. "Bitcoin / TetherUS". */
   title: string
   market: 'CRYPTO'
 }
 
 const BASE_NAMES: Record<string, string> = {
+  AAVE: 'Aave',
   ADA: 'Cardano',
   ALGO: 'Algorand',
   APT: 'Aptos',
@@ -20,7 +23,9 @@ const BASE_NAMES: Record<string, string> = {
   AVAX: 'Avalanche',
   BCH: 'Bitcoin Cash',
   BNB: 'BNB',
+  BONK: 'Bonk',
   BTC: 'Bitcoin',
+  CRV: 'Curve',
   DOGE: 'Dogecoin',
   DOT: 'Polkadot',
   ETC: 'Ethereum Classic',
@@ -28,9 +33,12 @@ const BASE_NAMES: Record<string, string> = {
   FIL: 'Filecoin',
   ICP: 'Internet Computer',
   INJ: 'Injective',
+  JUP: 'Jupiter',
+  LDO: 'Lido DAO',
   LINK: 'Chainlink',
   LTC: 'Litecoin',
   MATIC: 'Polygon',
+  MKR: 'Maker',
   NEAR: 'NEAR',
   OP: 'Optimism',
   PEPE: 'Pepe',
@@ -43,7 +51,9 @@ const BASE_NAMES: Record<string, string> = {
   TIA: 'Celestia',
   TON: 'Toncoin',
   TRX: 'TRON',
+  UNI: 'Uniswap',
   VET: 'VeChain',
+  WIF: 'dogwifhat',
   XLM: 'Stellar',
   XRP: 'XRP',
 }
@@ -82,6 +92,7 @@ export function describeSymbol(symbol: string): SymbolInfo {
     symbol: normalised,
     base,
     quote: quote ?? '',
+    baseName,
     title: quoteName ? `${baseName} / ${quoteName}` : baseName,
     market: 'CRYPTO',
   }

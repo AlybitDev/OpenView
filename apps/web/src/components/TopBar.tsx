@@ -1,12 +1,23 @@
 import { INTERVALS, type Interval } from '@openview/shared'
 import type { LayoutCount, LayoutSync, LayoutSyncKey } from '../chart/layouts'
-import { useState, type FormEvent } from 'react'
+import { useState, useMemo, type FormEvent } from 'react'
 import {
   indicatorLabel,
   type IndicatorId,
   type IndicatorSettings,
 } from '../data/indicatorSettings'
-import { describeSymbol } from '../data/symbols'
+import {
+  browserSymbolStorage,
+  loadRecentSymbols,
+  pushRecentSymbol,
+  saveRecentSymbols,
+  searchSymbols,
+  symbolEntry,
+  SYMBOL_CATEGORIES,
+  type SymbolEntry,
+  type SymbolFilter,
+} from '../data/symbolSearch'
+import { describeSymbol, symbolAccent } from '../data/symbols'
 import { intervalName } from '../lib/format'
 import type { SidePanelId } from '../sidePanels'
 import { Icon } from './Icon'
@@ -91,21 +102,72 @@ export function TopBar({
   onSync,
 }: TopBarProps) {
   const [menu, setMenu] = useState<OpenMenu>(null)
-  const [draft, setDraft] = useState(symbol)
+  const [query, setQuery] = useState('')
+  const [symbolFilter, setSymbolFilter] = useState<SymbolFilter>('all')
+  const symbolStorage = useMemo(() => browserSymbolStorage(), [])
+  const [recentSymbols, setRecentSymbols] = useState<string[]>(() =>
+    symbolStorage ? loadRecentSymbols(symbolStorage) : [],
+  )
 
   const info = describeSymbol(symbol)
 
   function toggle(next: OpenMenu) {
-    // Re-seed the field from the live symbol each time the popover opens.
-    if (next === 'symbol') setDraft(symbol)
+    // Every open starts from a clean search and the full catalogue.
+    if (next === 'symbol') {
+      setQuery('')
+      setSymbolFilter('all')
+    }
     setMenu((current) => (current === next ? null : next))
+  }
+
+  function chooseSymbol(next: string) {
+    onSymbol(next)
+    const updated = pushRecentSymbol(recentSymbols, next)
+    setRecentSymbols(updated)
+    if (symbolStorage) saveRecentSymbols(symbolStorage, updated)
+    setMenu(null)
+    setQuery('')
   }
 
   function handleSymbolSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const next = draft.trim().toUpperCase()
-    if (next) onSymbol(next)
-    setMenu(null)
+    const next = query.trim().toUpperCase()
+    if (next) chooseSymbol(next)
+  }
+
+  const matches = searchSymbols(query, symbolFilter)
+  const showRecents = query.trim() === '' && symbolFilter === 'all'
+  const recentEntries = showRecents ? recentSymbols.map(symbolEntry) : []
+  const pinned = new Set(recentEntries.map((entry) => entry.symbol))
+  const results = matches.filter((entry) => !pinned.has(entry.symbol))
+  const groupLabel =
+    query.trim() !== ''
+      ? 'Matches'
+      : symbolFilter === 'all'
+        ? 'All symbols'
+        : SYMBOL_CATEGORIES.find((category) => category.id === symbolFilter)?.label ?? 'Symbols'
+
+  function symbolRow(entry: SymbolEntry) {
+    return (
+      <button
+        key={entry.symbol}
+        type="button"
+        className={entry.symbol === symbol ? 'symbol-result is-active' : 'symbol-result'}
+        aria-current={entry.symbol === symbol ? 'true' : undefined}
+        onClick={() => chooseSymbol(entry.symbol)}
+      >
+        <span
+          className="symbol-result-dot"
+          style={{ background: symbolAccent(entry.symbol) }}
+          aria-hidden="true"
+        />
+        <span className="symbol-result-copy">
+          <span className="symbol-result-base">{entry.base}</span>
+          <span className="symbol-result-name">{entry.name}</span>
+        </span>
+        <span className="symbol-result-pair">{entry.symbol}</span>
+      </button>
+    )
   }
 
   return (
@@ -130,20 +192,56 @@ export function TopBar({
           </button>
           <Popover open={menu === 'symbol'} onClose={() => setMenu(null)} label="Change symbol">
             <form className="symbol-popover" onSubmit={handleSymbolSubmit}>
-              <label htmlFor="symbol-input">Symbol</label>
-              <div className="symbol-popover-row">
+              <div className="symbol-search">
+                <Icon name="search" size={15} />
                 <input
                   id="symbol-input"
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search BTC, Bitcoin, SOL…"
+                  aria-label="Search symbols"
                   spellCheck={false}
                   autoComplete="off"
                   maxLength={24}
                   autoFocus
                 />
-                <button type="submit">Load</button>
+                <button type="submit" className="symbol-load" disabled={query.trim() === ''}>
+                  Load
+                </button>
               </div>
-              <p className="popover-hint">Binance spot pair, e.g. BTCUSDT or ETHUSDT.</p>
+
+              <div className="symbol-filters" role="group" aria-label="Symbol categories">
+                {SYMBOL_CATEGORIES.map((category) => (
+                  <button
+                    key={category.id}
+                    type="button"
+                    className={
+                      category.id === symbolFilter ? 'symbol-filter is-active' : 'symbol-filter'
+                    }
+                    aria-pressed={category.id === symbolFilter}
+                    onClick={() => setSymbolFilter(category.id)}
+                  >
+                    {category.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="symbol-results" aria-label="Symbols">
+                {recentEntries.length > 0 && <p className="symbol-group">Recent</p>}
+                {recentEntries.map(symbolRow)}
+                <p className="symbol-group">{groupLabel}</p>
+                {results.map(symbolRow)}
+                {results.length === 0 && recentEntries.length === 0 && (
+                  <p className="symbol-empty">
+                    No catalogue match. Press Load to use “{query.trim().toUpperCase()}” as an
+                    exchange pair.
+                  </p>
+                )}
+              </div>
+
+              <p className="popover-hint">
+                Binance spot pairs; the catalogue is a shortcut, not a limit.
+              </p>
             </form>
           </Popover>
         </div>

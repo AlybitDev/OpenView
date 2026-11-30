@@ -203,7 +203,7 @@ Legend: [x] implemented · [ ] planned
 - [x] Indicator settings and persistence
 - [x] Watchlist panel
 - [x] Object tree and data window
-- [ ] Symbol search and categories
+- [x] Symbol search and categories
 - [x] Price alerts
 - [x] Multi-chart grid
 - [ ] Saved named layouts
