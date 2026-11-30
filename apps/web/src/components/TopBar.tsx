@@ -1,6 +1,11 @@
 import { INTERVALS, type Interval } from '@openview/shared'
 import type { LayoutCount, LayoutSync, LayoutSyncKey } from '../chart/layouts'
 import { useState, type FormEvent } from 'react'
+import {
+  indicatorLabel,
+  type IndicatorId,
+  type IndicatorSettings,
+} from '../data/indicatorSettings'
 import { describeSymbol } from '../data/symbols'
 import { intervalName } from '../lib/format'
 import type { SidePanelId } from '../sidePanels'
@@ -9,16 +14,15 @@ import { LayoutMenu } from './LayoutMenu'
 import { Popover } from './Popover'
 import './TopBar.css'
 
-export type IndicatorId = 'sma' | 'ema' | 'rsi' | 'macd' | 'volume'
-
 interface TopBarProps {
   symbol: string
   interval: Interval
-  indicators: Record<IndicatorId, boolean>
+  indicators: IndicatorSettings
   drawingsHidden: boolean
   onSymbol: (symbol: string) => void
   onInterval: (interval: Interval) => void
   onToggleIndicator: (id: IndicatorId) => void
+  onIndicatorSettings: () => void
   onUndo: () => void
   onRedo: () => void
   onFullscreen: () => void
@@ -34,18 +38,19 @@ interface TopBarProps {
 
 type OpenMenu = 'symbol' | 'interval' | 'style' | 'indicators' | 'layout' | 'more' | null
 
-const OVERLAY_ITEMS: readonly { id: IndicatorId; label: string; color: string }[] = [
-  { id: 'sma', label: 'SMA 20', color: '#58a6ff' },
-  { id: 'ema', label: 'EMA 50', color: '#f0b90b' },
+const OVERLAY_ITEMS: readonly { id: IndicatorId; color: string }[] = [
+  { id: 'sma', color: '#58a6ff' },
+  { id: 'ema', color: '#f0b90b' },
 ]
 
-const PANE_ITEMS: readonly { id: IndicatorId; label: string; color: string }[] = [
-  { id: 'rsi', label: 'RSI 14', color: '#a371f7' },
-  { id: 'macd', label: 'MACD 12 26 9', color: '#58a6ff' },
-  { id: 'volume', label: 'Volume', color: '#8a91a0' },
+const PANE_ITEMS: readonly { id: IndicatorId; color: string }[] = [
+  { id: 'rsi', color: '#a371f7' },
+  { id: 'macd', color: '#58a6ff' },
+  { id: 'volume', color: '#8a91a0' },
 ]
 
-const CHART_STYLES = [  'Candles',
+const CHART_STYLES = [
+  'Candles',
   'Hollow candles',
   'Volume candles',
   'Line',
@@ -72,6 +77,7 @@ export function TopBar({
   onSymbol,
   onInterval,
   onToggleIndicator,
+  onIndicatorSettings,
   onUndo,
   onRedo,
   onFullscreen,
@@ -252,12 +258,12 @@ export function TopBar({
                 key={item.id}
                 type="button"
                 className="menu-row"
-                aria-pressed={indicators[item.id]}
+                aria-pressed={indicators[item.id].enabled}
                 onClick={() => onToggleIndicator(item.id)}
               >
                 <span className="legend-swatch" style={{ background: item.color }} aria-hidden="true" />
-                <span>{item.label}</span>
-                <Icon name="check" size={15} className={indicators[item.id] ? '' : 'is-hidden'} />
+                <span>{indicatorLabel(indicators, item.id)}</span>
+                <Icon name="check" size={15} className={indicators[item.id].enabled ? '' : 'is-hidden'} />
               </button>
             ))}
             <p className="menu-heading">Panes</p>
@@ -266,14 +272,25 @@ export function TopBar({
                 key={item.id}
                 type="button"
                 className="menu-row"
-                aria-pressed={indicators[item.id]}
+                aria-pressed={indicators[item.id].enabled}
                 onClick={() => onToggleIndicator(item.id)}
               >
                 <span className="legend-swatch" style={{ background: item.color }} aria-hidden="true" />
-                <span>{item.label}</span>
-                <Icon name="check" size={15} className={indicators[item.id] ? '' : 'is-hidden'} />
+                <span>{indicatorLabel(indicators, item.id)}</span>
+                <Icon name="check" size={15} className={indicators[item.id].enabled ? '' : 'is-hidden'} />
               </button>
             ))}
+            <button
+              type="button"
+              className="menu-row"
+              onClick={() => {
+                onIndicatorSettings()
+                setMenu(null)
+              }}
+            >
+              <Icon name="settings" size={16} />
+              <span>Indicator settings…</span>
+            </button>
           </Popover>
         </div>
 
@@ -430,12 +447,12 @@ export function TopBar({
                 key={item.id}
                 type="button"
                 className="menu-row"
-                aria-pressed={indicators[item.id]}
+                aria-pressed={indicators[item.id].enabled}
                 onClick={() => onToggleIndicator(item.id)}
               >
                 <span className="legend-swatch" style={{ background: item.color }} aria-hidden="true" />
-                <span>{item.label}</span>
-                <Icon name="check" size={15} className={indicators[item.id] ? '' : 'is-hidden'} />
+                <span>{indicatorLabel(indicators, item.id)}</span>
+                <Icon name="check" size={15} className={indicators[item.id].enabled ? '' : 'is-hidden'} />
               </button>
             ))}
             {PANE_ITEMS.map((item) => (
@@ -443,14 +460,25 @@ export function TopBar({
                 key={item.id}
                 type="button"
                 className="menu-row"
-                aria-pressed={indicators[item.id]}
+                aria-pressed={indicators[item.id].enabled}
                 onClick={() => onToggleIndicator(item.id)}
               >
                 <span className="legend-swatch" style={{ background: item.color }} aria-hidden="true" />
-                <span>{item.label}</span>
-                <Icon name="check" size={15} className={indicators[item.id] ? '' : 'is-hidden'} />
+                <span>{indicatorLabel(indicators, item.id)}</span>
+                <Icon name="check" size={15} className={indicators[item.id].enabled ? '' : 'is-hidden'} />
               </button>
             ))}
+            <button
+              type="button"
+              className="menu-row"
+              onClick={() => {
+                onIndicatorSettings()
+                setMenu(null)
+              }}
+            >
+              <Icon name="settings" size={16} />
+              <span>Indicator settings…</span>
+            </button>
             <button
               type="button"
               className="menu-row"

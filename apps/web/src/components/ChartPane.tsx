@@ -5,6 +5,7 @@ import { ema, macd, rsi, sma } from '../chart/indicators'
 import type { RangePreset } from '../chart/ranges'
 import type { OverlaySeries } from '../chart/render'
 import type { StudyPane } from '../chart/studies'
+import type { IndicatorSettings } from '../data/indicatorSettings'
 import { visibleRange } from '../chart/scales'
 import type { Viewport } from '../chart/types'
 import { tailViewport } from '../chart/viewport'
@@ -60,7 +61,7 @@ interface ChartPaneProps {
   magnet: MagnetMode
   hidden: boolean
   locked: boolean
-  indicators: { sma: boolean; ema: boolean; rsi: boolean; macd: boolean; volume: boolean }
+  indicators: IndicatorSettings
   rangeCommand?: RangeCommand | null
   onActivate: (paneId: string) => void
   onSnapshot: (paneId: string, snapshot: PaneSnapshot) => void
@@ -109,11 +110,21 @@ export function ChartPane({
 
     const closes = candles.map((entry) => entry.close)
     const list: OverlaySeries[] = []
-    if (indicators.sma) {
-      list.push({ id: 'sma20', label: 'SMA 20', color: '#58a6ff', values: sma(closes, 20) })
+    if (indicators.sma.enabled) {
+      list.push({
+        id: 'sma',
+        label: `SMA ${indicators.sma.period}`,
+        color: '#58a6ff',
+        values: sma(closes, indicators.sma.period),
+      })
     }
-    if (indicators.ema) {
-      list.push({ id: 'ema50', label: 'EMA 50', color: '#f0b90b', values: ema(closes, 50) })
+    if (indicators.ema.enabled) {
+      list.push({
+        id: 'ema',
+        label: `EMA ${indicators.ema.period}`,
+        color: '#f0b90b',
+        values: ema(closes, indicators.ema.period),
+      })
     }
     return list
   }, [candles, indicators])
@@ -123,21 +134,26 @@ export function ChartPane({
 
     const closes = candles.map((entry) => entry.close)
     const list: StudyPane[] = []
-    if (indicators.rsi) {
+    if (indicators.rsi.enabled) {
       list.push({
         id: 'rsi',
-        label: 'RSI 14',
+        label: `RSI ${indicators.rsi.period}`,
         color: '#a371f7',
-        values: rsi(closes, 14),
+        values: rsi(closes, indicators.rsi.period),
         domain: { min: 0, max: 100 },
         guides: [30, 70],
       })
     }
-    if (indicators.macd) {
-      const result = macd(closes)
+    if (indicators.macd.enabled) {
+      const result = macd(
+        closes,
+        indicators.macd.fast,
+        indicators.macd.slow,
+        indicators.macd.signal,
+      )
       list.push({
         id: 'macd',
-        label: 'MACD 12 26 9',
+        label: `MACD ${indicators.macd.fast} ${indicators.macd.slow} ${indicators.macd.signal}`,
         color: '#58a6ff',
         signalColor: '#f0b90b',
         values: result.macd,
@@ -145,7 +161,7 @@ export function ChartPane({
         histogram: result.histogram,
       })
     }
-    if (indicators.volume) {
+    if (indicators.volume.enabled) {
       list.push({
         id: 'volume',
         label: 'Volume',
