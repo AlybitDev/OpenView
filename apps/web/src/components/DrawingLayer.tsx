@@ -667,13 +667,20 @@ function drawDrawing(
         ctx.textBaseline = 'bottom'
         const label = `${angleBetween(a, b).toFixed(1)}°`
         const labelWidth = ctx.measureText(label).width
-        const right = Math.max(context.plot.x + 2, context.plot.x + context.plot.width - labelWidth - 6)
-        const x = Math.min(Math.max(b.x + 8, context.plot.x + 2), right)
-        const y = Math.min(
-          Math.max(b.y - 4, context.plot.y + 12),
-          context.plot.y + context.plot.height - 2,
-        )
-        ctx.fillText(label, x, y)
+        // Skip the readout when the pane is too narrow to show it whole; a
+        // clipped angle is noise, the segment still tells the story.
+        if (labelWidth + 6 <= context.plot.width - 4) {
+          const right = Math.max(
+            context.plot.x + 2,
+            context.plot.x + context.plot.width - labelWidth - 6,
+          )
+          const x = Math.min(Math.max(b.x + 8, context.plot.x + 2), right)
+          const y = Math.min(
+            Math.max(b.y - 4, context.plot.y + 12),
+            context.plot.y + context.plot.height - 2,
+          )
+          ctx.fillText(label, x, y)
+        }
         ctx.restore()
         break
       }
