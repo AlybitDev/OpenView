@@ -53,3 +53,20 @@ export function tailViewport(total: number, bars: number): Viewport {
   const count = clamp(Math.round(bars), 1, total)
   return { from: total - count, to: total }
 }
+
+/**
+ * Zoom factor for a two-finger pinch. Spreading the fingers (a growing
+ * distance) must zoom in, and `zoomViewport` zooms in with `factor < 1`, so the
+ * factor is the starting distance divided by the current one.
+ */
+export function pinchFactor(startDistance: number, distance: number): number {
+  if (
+    !Number.isFinite(startDistance) ||
+    !Number.isFinite(distance) ||
+    startDistance <= 0 ||
+    distance <= 0
+  ) {
+    return 1
+  }
+  return startDistance / distance
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { panViewport, tailViewport, visibleBars, zoomViewport } from './viewport.ts'
+import { panViewport, pinchFactor, tailViewport, visibleBars, zoomViewport } from './viewport.ts'
 
 describe('tailViewport', () => {
   it('shows the last bars', () => {
@@ -82,5 +82,22 @@ describe('zoomViewport', () => {
   it('ignores invalid factors', () => {
     expect(zoomViewport(viewport, 0, 200, 1000)).toBe(viewport)
     expect(zoomViewport(viewport, Number.NaN, 200, 1000)).toBe(viewport)
+  })
+})
+
+describe('pinchFactor', () => {
+  it('zooms in when the fingers spread', () => {
+    expect(pinchFactor(100, 200)).toBe(0.5)
+  })
+
+  it('zooms out when the fingers close', () => {
+    expect(pinchFactor(200, 100)).toBe(2)
+  })
+
+  it('no-ops for a stationary pinch or invalid distances', () => {
+    expect(pinchFactor(120, 120)).toBe(1)
+    expect(pinchFactor(0, 120)).toBe(1)
+    expect(pinchFactor(120, 0)).toBe(1)
+    expect(pinchFactor(Number.NaN, 120)).toBe(1)
   })
 })

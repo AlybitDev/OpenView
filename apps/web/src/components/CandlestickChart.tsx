@@ -3,7 +3,7 @@ import { darkTheme, renderChart, type OverlaySeries } from '../chart/render'
 import { plotRect } from '../chart/layout'
 import { niceTicks, priceExtent, visibleRange, xToIndex } from '../chart/scales'
 import type { Candle, Viewport } from '../chart/types'
-import { panViewport, visibleBars, zoomViewport } from '../chart/viewport'
+import { panViewport, pinchFactor, visibleBars, zoomViewport } from '../chart/viewport'
 import { formatAxisTime } from '../lib/format'
 import './CandlestickChart.css'
 
@@ -34,7 +34,14 @@ export function CandlestickChart({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
-  const dragRef = useRef<{ startX: number; from: number; count: number } | null>(null)
+  /** Every pointer currently down on the canvas, by id. Two of them pinch. */
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>())
+  const panRef = useRef<{ pointerId: number; startX: number; from: number; count: number } | null>(
+    null,
+  )
+  const pinchRef = useRef<{ startDistance: number; anchor: number; viewport: Viewport } | null>(
+    null,
+  )
   /** Trackpads emit many tiny deltas; one zoom step per normalized threshold. */
   const wheelRef = useRef(0)
 
@@ -138,23 +145,77 @@ export function CandlestickChart({
     onRangeChange?.(zoomViewport(range, factor, anchor, candles.length))
   }
 
+  function beginPan(pointerId: number, clientX: number) {
+    panRef.current = {
+      pointerId,
+      startX: clientX,
+      from: range.from,
+      count: visibleBars(range),
+    }
+  }
+
+  function beginPinch(bounds: DOMRect) {
+    const [first, second] = [...pointersRef.current.values()]
+    if (!first || !second) return
+
+    const plot = plotRect(bounds.width, bounds.height)
+    const centerX = (first.x + second.x) / 2 - bounds.left
+    pinchRef.current = {
+      startDistance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+      anchor: xToIndex(centerX, range.from, range.to, plot),
+      viewport: range,
+    }
+    panRef.current = null
+    setHover(null)
+    onHoverChange?.(null)
+  }
+
+  function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    if (candles.length === 0) return
+
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    event.currentTarget.setPointerCapture(event.pointerId)
+
+    if (pointersRef.current.size === 1) {
+      pinchRef.current = null
+      beginPan(event.pointerId, event.clientX)
+    } else {
+      beginPinch(event.currentTarget.getBoundingClientRect())
+    }
+  }
+
   function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    const pointers = pointersRef.current
+    if (pointers.has(event.pointerId)) {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    }
+
+    const pinch = pinchRef.current
+    if (pinch && pointers.size >= 2) {
+      const [first, second] = [...pointers.values()]
+      if (first && second) {
+        const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y))
+        const factor = pinchFactor(pinch.startDistance, distance)
+        onRangeChange?.(zoomViewport(pinch.viewport, factor, pinch.anchor, candles.length))
+      }
+      return
+    }
+
     const bounds = event.currentTarget.getBoundingClientRect()
     const plot = plotRect(bounds.width, bounds.height)
 
-    const drag = dragRef.current
+    const pan = panRef.current
     let visible = range
-    if (drag) {
+    if (pan && pan.pointerId === event.pointerId && pointers.size === 1) {
       // Real bar slot, not a 1px floor: hundreds of bars means sub-pixel slots.
-      const slot = plot.width > 0 ? plot.width / drag.count : 1
-      const deltaBars = -(event.clientX - drag.startX) / slot
-      visible = panViewport(
-        { from: drag.from, to: drag.from + drag.count },
-        deltaBars,
-        candles.length,
-      )
+      const slot = plot.width > 0 ? plot.width / pan.count : 1
+      const deltaBars = -(event.clientX - pan.startX) / slot
+      visible = panViewport({ from: pan.from, to: pan.from + pan.count }, deltaBars, candles.length)
       onRangeChange?.(visible)
     }
+
+    // A finger has no hover: the crosshair would stick where the drag ended.
+    if (event.pointerType !== 'mouse') return
 
     const x = event.clientX - bounds.left
     const y = event.clientY - bounds.top
@@ -173,26 +234,39 @@ export function CandlestickChart({
     onHoverChange?.(candle ? { index, candle } : null)
   }
 
-  function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
-    if (candles.length === 0) return
-
-    dragRef.current = {
-      startX: event.clientX,
-      from: range.from,
-      count: visibleBars(range),
+  function endPointer(event: PointerEvent<HTMLCanvasElement>) {
+    pointersRef.current.delete(event.pointerId)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
     }
-    event.currentTarget.setPointerCapture(event.pointerId)
+
+    if (pinchRef.current) {
+      // Lifting one finger must not jump the chart: restart panning from where
+      // the remaining finger currently is.
+      pinchRef.current = null
+      panRef.current = null
+      const remaining = [...pointersRef.current.entries()][0]
+      if (remaining) beginPan(remaining[0], remaining[1].x)
+      return
+    }
+
+    if (pointersRef.current.size === 0) panRef.current = null
   }
 
   function handlePointerUp(event: PointerEvent<HTMLCanvasElement>) {
-    dragRef.current = null
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
+    endPointer(event)
+  }
+
+  function handlePointerCancel(event: PointerEvent<HTMLCanvasElement>) {
+    endPointer(event)
+    if (pointersRef.current.size === 0) {
+      setHover(null)
+      onHoverChange?.(null)
     }
   }
 
   function handlePointerLeave() {
-    dragRef.current = null
+    if (pointersRef.current.size > 0) return
     setHover(null)
     onHoverChange?.(null)
   }
@@ -207,6 +281,7 @@ export function CandlestickChart({
         onWheel={handleWheel}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
       />
