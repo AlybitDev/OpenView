@@ -31,6 +31,7 @@ import {
   type AlertTrigger,
   type PriceAlert,
 } from './data/alerts'
+import { fetchExchange, UNKNOWN_EXCHANGE } from './data/exchange'
 import {
   browserIndicatorStorage,
   defaultIndicatorSettings,
@@ -96,6 +97,7 @@ export default function App() {
   const [panel, setPanel] = useState<SidePanelId | null>(null)
   const [toolRailOpen, setToolRailOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  const [exchange, setExchange] = useState(UNKNOWN_EXCHANGE)
 
   const activePane = panes[activeIndex] ?? INITIAL_PANE
   const symbol = activePane.symbol
@@ -126,6 +128,16 @@ export default function App() {
   const { quotes, loading: quotesLoading } = useWatchlistQuotes(quoteSymbols)
 
   const lastPrice = activeSnapshot?.lastCandle
+
+  useEffect(() => {
+    let cancelled = false
+    void fetchExchange().then((info) => {
+      if (!cancelled) setExchange(info)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     watchlistStore.save(watchlist)
@@ -433,6 +445,7 @@ export default function App() {
         interval={timeframe}
         indicators={indicators}
         drawingsHidden={drawingsHidden}
+        exchange={exchange}
         onSymbol={handleSymbol}
         onInterval={handleTimeframe}
         onToggleIndicator={toggleIndicator}
@@ -497,6 +510,7 @@ export default function App() {
                 hidden={drawingsHidden}
                 locked={locked}
                 indicators={indicators}
+                exchangeLabel={exchange.label}
                 rangeCommand={rangeCommand?.paneId === pane.id ? rangeCommand : null}
                 onActivate={handleActivate}
                 onSnapshot={handleSnapshot}
@@ -538,6 +552,7 @@ export default function App() {
             quotes={quotes}
             loading={quotesLoading}
             selected={symbol}
+            exchangeLabel={exchange.label}
             onSelect={handleSymbol}
             onAdd={addToWatchlist}
             onRemove={removeFromWatchlist}
@@ -550,6 +565,7 @@ export default function App() {
             width={panelWidth}
             symbol={symbol}
             interval={timeframe}
+            exchangeLabel={exchange.label}
             overlays={activeSnapshot?.overlays ?? []}
             drawings={activeSnapshot?.drawings ?? []}
             candle={activeSnapshot?.candle}

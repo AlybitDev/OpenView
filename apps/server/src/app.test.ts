@@ -113,6 +113,14 @@ describe('loadConfig', () => {
     expect(config.serveStatic).toBe(false)
   })
 
+  it('selects the exchange from EXCHANGE', () => {
+    expect(loadConfig({}).exchange).toBe('binance')
+    expect(loadConfig({ EXCHANGE: 'binance_us' }).exchange).toBe('binance_us')
+    expect(loadConfig({ EXCHANGE: 'binance-us' }).exchange).toBe('binance_us')
+    expect(loadConfig({ EXCHANGE: ' Binance.US ' }).exchange).toBe('binance_us')
+    expect(loadConfig({ EXCHANGE: 'unknown' }).exchange).toBe('binance')
+  })
+
   it('falls back on an invalid port', () => {
     expect(loadConfig({ PORT: 'not-a-port' }).port).toBe(8787)
     expect(loadConfig({ PORT: '70000' }).port).toBe(8787)

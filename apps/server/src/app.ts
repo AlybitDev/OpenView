@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ApiErrorBody } from '@openview/shared'
+import type { ApiErrorBody, ExchangeSummary } from '@openview/shared'
 import fastifyStatic from '@fastify/static'
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify'
 import { ApiError } from './errors.ts'
 import type { CandleStreamHub } from './market/stream.ts'
 import type { CandleSource } from './market/types.ts'
 import { registerCandleRoutes } from './routes/candles.ts'
+import { registerExchangeRoute } from './routes/exchange.ts'
 import { registerStreamRoute } from './routes/stream.ts'
 
 export interface ServerOptions {
@@ -18,16 +19,29 @@ export interface ServerOptions {
   candleSource?: CandleSource
   /** Live candle fan-out; the SSE route is only registered when present. */
   liveStream?: CandleStreamHub
+  /** Public metadata for the active exchange; `/api/exchange` is registered when present. */
+  exchange?: ExchangeSummary
   logger?: FastifyServerOptions['logger']
 }
 
 export async function createServer(options: ServerOptions = {}): Promise<FastifyInstance> {
-  const { webDist, serveStatic = false, candleSource, liveStream, logger = false } = options
+  const {
+    webDist,
+    serveStatic = false,
+    candleSource,
+    liveStream,
+    exchange,
+    logger = false,
+  } = options
   const app = Fastify({ logger })
   const indexFile = webDist ? join(webDist, 'index.html') : null
   const hasBuild = indexFile !== null && existsSync(indexFile)
 
   app.get('/api/health', async () => ({ status: 'ok', uptime: Math.round(process.uptime()) }))
+
+  if (exchange) {
+    registerExchangeRoute(app, exchange)
+  }
 
   if (candleSource) {
     registerCandleRoutes(app, candleSource)

@@ -30,7 +30,7 @@ npm run build
 npm start          # http://127.0.0.1:8787
 ```
 
-Environment: `PORT` (default `8787`), `HOST` (default `127.0.0.1`). Nothing is sent to a hosted service — the server talks to the exchange, your browser only talks to the server.
+Environment: `PORT` (default `8787`), `HOST` (default `127.0.0.1`), `EXCHANGE` (`binance` or `binance_us`, default `binance`). Nothing is sent to a hosted service — the server talks to the exchange, your browser only talks to the server.
 
 ## Layout
 
@@ -42,9 +42,17 @@ Environment: `PORT` (default `8787`), `HOST` (default `127.0.0.1`). Nothing is s
 
 ## Data
 
-The server is the only process that will talk to an exchange — the browser talks to `/api` and `/ws`, never to Binance. The Binance REST/WebSocket adapter, the shared candle cache and the `/api/candles` endpoint are the current milestone; until they land, the chart renders deterministic sample data.
+The server is the only process that talks to an exchange — the browser talks to `/api`, never to Binance. The shared candle cache, `/api/candles` and the `/api/stream` live feed sit in front of one adapter.
 
-Public market data needs no API keys. Binance blocks some regions (notably the US) — when the adapter lands, `BINANCE_API_URL` and the adapter interface are the place to point at an alternative.
+Two Binance-protocol exchanges ship today: `binance` (global) and `binance_us`. Select one at start:
+
+```bash
+EXCHANGE=binance_us npm run dev
+```
+
+Binance.US is useful where the global API is blocked. Both speak the same kline dialect, so they share an adapter; the exchange definition supplies the REST and WebSocket endpoints, the adapter name and the label shown in the symbol picker. Override the public endpoints with `BINANCE_API_URL` / `BINANCE_STREAM_URL` (global) or `BINANCE_US_API_URL` / `BINANCE_US_STREAM_URL` (US) to use a mirror or proxy.
+
+Public market data needs no API keys. Adding an exchange with a different wire format means adding an adapter under `apps/server/src/market/adapters/` and registering it in `market/exchanges.ts`; the web app only ever sees our `Candle` type and `/api/exchange` metadata.
 
 ## Status
 
@@ -208,7 +216,7 @@ Legend: [x] implemented · [ ] planned
 - [x] Multi-chart grid
 - [ ] Saved named layouts
 - [ ] Bar replay
-- [ ] Binance.US / alternative exchange adapter
+- [x] Binance.US / alternative exchange adapter
 
 ### Mobile and touch
 

@@ -163,6 +163,8 @@ describe('createBinanceAdapter', () => {
 
   it('exposes its name', () => {
     expect(createBinanceAdapter().name).toBe('binance')
+    expect(createBinanceAdapter({ name: 'binance_us' }).name).toBe('binance_us')
+    expect(createBinanceAdapter({ name: '  ' }).name).toBe('binance')
   })
 })
 

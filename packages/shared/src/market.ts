@@ -22,6 +22,16 @@ export interface CandlesResponse {
   candles: Candle[]
 }
 
+/** The exchange the server is reading from. Safe to expose: no credentials. */
+export interface ExchangeSummary {
+  /** Stable machine id, e.g. `binance` or `binance_us`. */
+  id: string
+  /** Human label, e.g. `Binance.US`. */
+  label: string
+  /** Copy for symbol pickers, e.g. `Binance.US spot pairs`. */
+  symbolHint: string
+}
+
 export interface ApiErrorBody {
   error: ErrorCode
   message?: string

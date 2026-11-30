@@ -62,6 +62,7 @@ interface ChartPaneProps {
   hidden: boolean
   locked: boolean
   indicators: IndicatorSettings
+  exchangeLabel: string
   rangeCommand?: RangeCommand | null
   onActivate: (paneId: string) => void
   onSnapshot: (paneId: string, snapshot: PaneSnapshot) => void
@@ -87,6 +88,7 @@ export function ChartPane({
   hidden,
   locked,
   indicators,
+  exchangeLabel,
   rangeCommand,
   onActivate,
   onSnapshot,
@@ -275,6 +277,7 @@ export function ChartPane({
           index={index}
           status={stream}
           overlays={overlays}
+          exchangeLabel={exchangeLabel}
           compact={compact}
         />
       )}

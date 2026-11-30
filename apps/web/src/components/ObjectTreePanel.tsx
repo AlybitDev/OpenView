@@ -19,6 +19,7 @@ interface ObjectTreePanelProps {
   width?: number
   symbol: string
   interval: Interval
+  exchangeLabel: string
   overlays: readonly OverlaySeries[]
   drawings: readonly Drawing[]
   candle?: Candle
@@ -46,6 +47,7 @@ export function ObjectTreePanel({
   width,
   symbol,
   interval,
+  exchangeLabel,
   overlays,
   drawings,
   candle,
@@ -61,6 +63,7 @@ export function ObjectTreePanel({
     symbol,
     interval,
     base: info.base,
+    exchangeLabel,
     overlays,
     drawings,
   })
@@ -169,7 +172,7 @@ export function ObjectTreePanel({
               <section className="data-group">
                 <h3>
                   <Icon name="candle" size={15} />
-                  {symbol} · {interval} · Binance
+                  {symbol} · {interval} · {exchangeLabel}
                 </h3>
                 <DataRow label="Open" value={formatAdaptive(candle.open)} tone={tone(candle)} />
                 <DataRow label="High" value={formatAdaptive(candle.high)} tone={tone(candle)} />

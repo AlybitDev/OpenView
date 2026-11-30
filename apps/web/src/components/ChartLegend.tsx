@@ -14,6 +14,8 @@ interface ChartLegendProps {
   index: number
   status: StreamStatus
   overlays: readonly OverlaySeries[]
+  /** Exchange label shown in the source badge. */
+  exchangeLabel: string
   /** Small panes hide the verbose readouts. */
   compact?: boolean
 }
@@ -45,6 +47,7 @@ export function ChartLegend({
   index,
   status,
   overlays,
+  exchangeLabel,
   compact = false,
 }: ChartLegendProps) {
   const info = describeSymbol(symbol)
@@ -83,7 +86,7 @@ export function ChartLegend({
             <i aria-hidden="true" />
             {STATUS_LABEL[status]}
           </span>
-          <span className="source-badge">Binance</span>
+          <span className="source-badge">{exchangeLabel}</span>
         </div>
 
         {candle && (

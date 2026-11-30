@@ -5,6 +5,8 @@ import type { CandlesQuery, MarketDataAdapter } from '../types.ts'
 const KLINES_PATH = '/api/v3/klines'
 
 export interface BinanceAdapterOptions {
+  /** Defaults to `binance`; Binance.US shares the protocol but not the name. */
+  name?: string
   /** Defaults to the public API; override for Binance.US or a mirror. */
   baseUrl?: string
   fetchImpl?: typeof fetch
@@ -13,7 +15,7 @@ export interface BinanceAdapterOptions {
 
 /**
  * Binance spot klines. Rows are `[openTime, open, high, low, close, volume, ...]`
- * with numbers encoded as strings.
+ * with numbers encoded as strings. Binance.US speaks the same dialect.
  */
 export function createBinanceAdapter(options: BinanceAdapterOptions = {}): MarketDataAdapter {
   const configured = options.baseUrl?.trim()
@@ -22,7 +24,7 @@ export function createBinanceAdapter(options: BinanceAdapterOptions = {}): Marke
   const timeoutMs = options.timeoutMs ?? 5_000
 
   return {
-    name: 'binance',
+    name: options.name?.trim() || 'binance',
 
     async fetchCandles(query: CandlesQuery): Promise<Candle[]> {
       const url = new URL(`${baseUrl}${KLINES_PATH}`)
