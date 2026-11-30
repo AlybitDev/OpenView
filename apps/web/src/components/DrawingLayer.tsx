@@ -666,10 +666,9 @@ function drawDrawing(
         ctx.textAlign = 'left'
         ctx.textBaseline = 'bottom'
         const label = `${angleBetween(a, b).toFixed(1)}°`
-        const x = Math.min(
-          Math.max(b.x + 8, context.plot.x + 2),
-          context.plot.x + context.plot.width - 40,
-        )
+        const labelWidth = ctx.measureText(label).width
+        const right = Math.max(context.plot.x + 2, context.plot.x + context.plot.width - labelWidth - 6)
+        const x = Math.min(Math.max(b.x + 8, context.plot.x + 2), right)
         const y = Math.min(
           Math.max(b.y - 4, context.plot.y + 12),
           context.plot.y + context.plot.height - 2,
