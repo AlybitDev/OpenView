@@ -214,7 +214,7 @@ Legend: [x] implemented · [ ] planned
 - [x] Symbol search and categories
 - [x] Price alerts
 - [x] Multi-chart grid
-- [ ] Saved named layouts
+- [x] Saved named layouts
 - [ ] Bar replay
 - [x] Binance.US / alternative exchange adapter
 

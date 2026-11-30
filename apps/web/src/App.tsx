@@ -43,6 +43,14 @@ import {
 import { browserLayoutStorage, loadLayoutSettings, saveLayoutSettings } from './data/layoutSettings'
 import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH } from './data/panelWidth'
 import type { Quote } from './data/quotes'
+import {
+  browserSavedLayoutStorage,
+  loadSavedLayouts,
+  removeSavedLayout,
+  saveNamedLayout,
+  saveSavedLayouts,
+  type SavedLayout,
+} from './data/savedLayouts'
 import { browserWatchlistStore, normaliseSymbol } from './data/watchlistStore'
 import { usePanelWidth } from './hooks/usePanelWidth'
 import { useWatchlistQuotes } from './hooks/useWatchlistQuotes'
@@ -98,6 +106,10 @@ export default function App() {
   const [toolRailOpen, setToolRailOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [exchange, setExchange] = useState(UNKNOWN_EXCHANGE)
+  const savedLayoutStorage = useMemo(() => browserSavedLayoutStorage(), [])
+  const [savedLayouts, setSavedLayouts] = useState<SavedLayout[]>(() =>
+    savedLayoutStorage ? loadSavedLayouts(savedLayoutStorage) : [],
+  )
 
   const activePane = panes[activeIndex] ?? INITIAL_PANE
   const symbol = activePane.symbol
@@ -155,6 +167,11 @@ export default function App() {
     if (!indicatorStorage) return
     saveIndicatorSettings(indicatorStorage, indicators)
   }, [indicators, indicatorStorage])
+
+  useEffect(() => {
+    if (!savedLayoutStorage) return
+    saveSavedLayouts(savedLayoutStorage, savedLayouts)
+  }, [savedLayouts, savedLayoutStorage])
 
   useEffect(() => {
     alertStore.save({ alerts, events: alertEvents })
@@ -325,19 +342,10 @@ export default function App() {
     updateActivePane({ interval: next }, layoutSync.interval)
   }
 
-  function handleLayout(count: LayoutCount) {
-    const next = panes.slice(0, count)
-    const base = panes[activeIndex] ?? panes[0] ?? INITIAL_PANE
-    while (next.length < count) {
-      next.push({
-        id: `pane-${next.length + 1}`,
-        symbol: base.symbol,
-        interval: base.interval,
-      })
-    }
-
+  /** Swap the whole grid in one place, dropping snapshots for removed panes. */
+  function applyPanes(next: PaneConfig[], nextActiveIndex: number) {
     setPanes(next)
-    setActiveIndex((current) => Math.min(current, count - 1))
+    setActiveIndex(nextActiveIndex)
     setRangeCommand(null)
     setSnapshots((current) => {
       const ids = new Set(next.map((pane) => pane.id))
@@ -350,6 +358,47 @@ export default function App() {
     for (const id of Object.keys(paneCandles.current)) {
       if (!next.some((pane) => pane.id === id)) delete paneCandles.current[id]
     }
+  }
+
+  function handleLayout(count: LayoutCount) {
+    const next = panes.slice(0, count)
+    const base = panes[activeIndex] ?? panes[0] ?? INITIAL_PANE
+    while (next.length < count) {
+      next.push({
+        id: `pane-${next.length + 1}`,
+        symbol: base.symbol,
+        interval: base.interval,
+      })
+    }
+
+    applyPanes(next, Math.min(activeIndex, count - 1))
+  }
+
+  function handleSaveLayout(name: string) {
+    setSavedLayouts((current) =>
+      saveNamedLayout(current, {
+        name,
+        panes: panes.map((pane) => ({ symbol: pane.symbol, interval: pane.interval })),
+        sync: layoutSync,
+      }),
+    )
+  }
+
+  function handleApplySavedLayout(id: string) {
+    const saved = savedLayouts.find((layout) => layout.id === id)
+    if (!saved) return
+
+    const next = saved.panes.map((pane, index) => ({
+      id: `pane-${index + 1}`,
+      symbol: pane.symbol,
+      interval: pane.interval,
+    }))
+    applyPanes(next, 0)
+    setLayoutSync({ ...saved.sync })
+  }
+
+  function handleDeleteSavedLayout(id: string) {
+    setSavedLayouts((current) => removeSavedLayout(current, id))
   }
 
   function toggleSync(key: LayoutSyncKey) {
@@ -459,8 +508,12 @@ export default function App() {
         onTools={() => setToolRailOpen(true)}
         layout={panes.length as LayoutCount}
         sync={layoutSync}
+        savedLayouts={savedLayouts}
         onLayout={handleLayout}
         onSync={toggleSync}
+        onSaveLayout={handleSaveLayout}
+        onApplySavedLayout={handleApplySavedLayout}
+        onDeleteSavedLayout={handleDeleteSavedLayout}
       />
 
       <div className="workspace">
