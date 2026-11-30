@@ -215,7 +215,7 @@ export function ChartPane({
   const liveViewport = storedRange ?? tailViewport(shown.length, DEFAULT_BARS)
   const replayViewport = replayView
     ? replayView.follow
-      ? tailViewport(shown.length, Math.max(1, replayView.range.to - replayView.range.from))
+      ? tailViewport(shown.length, DEFAULT_BARS)
       : replayView.range
     : liveViewport
   const range = visibleRange(shown.length, replay ? replayViewport : liveViewport)
