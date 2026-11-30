@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { panViewport, tailViewport, visibleBars, zoomViewport } from './viewport.ts'
+import {
+  panViewport,
+  pinchFactor,
+  tailViewport,
+  visibleBars,
+  zoomViewport,
+  zoomViewportAround,
+} from './viewport.ts'
 
 describe('tailViewport', () => {
   it('shows the last bars', () => {
@@ -82,5 +89,50 @@ describe('zoomViewport', () => {
   it('ignores invalid factors', () => {
     expect(zoomViewport(viewport, 0, 200, 1000)).toBe(viewport)
     expect(zoomViewport(viewport, Number.NaN, 200, 1000)).toBe(viewport)
+  })
+})
+
+describe('pinchFactor', () => {
+  it('zooms in when the fingers spread', () => {
+    expect(pinchFactor(100, 200)).toBe(0.5)
+  })
+
+  it('zooms out when the fingers close', () => {
+    expect(pinchFactor(200, 100)).toBe(2)
+  })
+
+  it('no-ops for a stationary pinch or invalid distances', () => {
+    expect(pinchFactor(120, 120)).toBe(1)
+    expect(pinchFactor(0, 120)).toBe(1)
+    expect(pinchFactor(120, 0)).toBe(1)
+    expect(pinchFactor(Number.NaN, 120)).toBe(1)
+  })
+})
+
+describe('zoomViewportAround', () => {
+  const viewport = { from: 100, to: 300 }
+
+  it('places the anchor at the requested ratio', () => {
+    const next = zoomViewportAround(viewport, 0.5, 200, 0.25, 1000)
+    expect(next).toEqual({ from: 175, to: 275 })
+  })
+
+  it('matches zoomViewport when the ratio is the current one', () => {
+    expect(zoomViewportAround(viewport, 2, 200, 0.5, 1000)).toEqual(
+      zoomViewport(viewport, 2, 200, 1000),
+    )
+  })
+
+  it('clamps the ratio and the window to the series', () => {
+    expect(zoomViewportAround(viewport, 1, 200, 2, 1000)).toEqual(
+      zoomViewportAround(viewport, 1, 200, 1, 1000),
+    )
+    expect(zoomViewportAround(viewport, 1, 200, -5, 1000)).toEqual(
+      zoomViewportAround(viewport, 1, 200, 0, 1000),
+    )
+    expect(zoomViewportAround({ from: 0, to: 100 }, 10, 50, 0.5, 100)).toEqual({
+      from: 0,
+      to: 100,
+    })
   })
 })

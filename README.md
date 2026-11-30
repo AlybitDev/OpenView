@@ -210,6 +210,13 @@ Legend: [x] implemented · [ ] planned
 - [ ] Bar replay
 - [ ] Binance.US / alternative exchange adapter
 
+### Mobile and touch
+
+- [x] One-finger pan on touch screens
+- [x] Pinch to zoom
+- [ ] Responsive shell for narrow screens (top bar, rails, panels)
+- [ ] Touch-sized drawing handles and menus
+
 ## Contributing
 
 All work lands through pull requests — `main` is protected, and every PR is reviewed by CI and CodeRabbit. Read [AGENTS.md](AGENTS.md) before your first branch.
