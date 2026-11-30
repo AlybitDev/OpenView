@@ -718,9 +718,36 @@ function drawMeasure(
     ctx.fill()
   }
 
-  const text = `${formatSignedAdaptive(result.deltaPrice)} (${formatPercent(result.percent)}) · ${result.bars} bars`
+  // Pick the longest label that fits the pane; multi-pane grids can be much
+  // narrower than a full chart. If even the price alone does not fit, trim it
+  // character by character so both edges stay inside the plot clip.
+  const maxWidth = context.plot.width - 4
+  if (maxWidth < 24) {
+    ctx.restore()
+    return
+  }
+
   ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace'
-  const width = ctx.measureText(text).width + 14
+  const candidates = [
+    `${formatSignedAdaptive(result.deltaPrice)} (${formatPercent(result.percent)}) · ${result.bars} bars`,
+    `${formatSignedAdaptive(result.deltaPrice)} (${formatPercent(result.percent)})`,
+    formatSignedAdaptive(result.deltaPrice),
+  ]
+  let text = candidates[candidates.length - 1] ?? ''
+  for (const candidate of candidates) {
+    if (ctx.measureText(candidate).width + 14 <= maxWidth) {
+      text = candidate
+      break
+    }
+  }
+  if (ctx.measureText(text).width + 14 > maxWidth) {
+    while (text.length > 1 && ctx.measureText(`${text}…`).width + 14 > maxWidth) {
+      text = text.slice(0, -1)
+    }
+    text = `${text}…`
+  }
+
+  const width = Math.min(ctx.measureText(text).width + 14, maxWidth)
   const height = 22
   const x = Math.min(
     Math.max((a.x + b.x) / 2 - width / 2, context.plot.x + 2),
