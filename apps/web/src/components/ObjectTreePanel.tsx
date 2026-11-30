@@ -247,7 +247,10 @@ function objectIcon(object: ChartObject): IconName {
     case 'rectangle':
       return 'shapes'
     case 'fibonacci':
+    case 'angle':
       return 'fib'
+    case 'crossline':
+      return 'plus'
     default:
       return 'trendline'
   }

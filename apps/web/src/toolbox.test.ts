@@ -22,6 +22,9 @@ describe('tool catalogue', () => {
     expect(tools).toContain('horizontal')
     expect(tools).toContain('horizontal-ray')
     expect(tools).toContain('vertical')
+    expect(tools).toContain('extended')
+    expect(tools).toContain('angle')
+    expect(tools).toContain('crossline')
     expect(tools).toContain('rectangle')
     expect(tools).toContain('fibonacci')
   })
@@ -61,6 +64,7 @@ describe('toolForShortcut', () => {
     expect(toolForShortcut({ ...NONE, altKey: true, key: 'h' })).toBe('horizontal')
     expect(toolForShortcut({ ...NONE, altKey: true, key: 'j' })).toBe('horizontal-ray')
     expect(toolForShortcut({ ...NONE, altKey: true, key: 'v' })).toBe('vertical')
+    expect(toolForShortcut({ ...NONE, altKey: true, key: 'c' })).toBe('crossline')
   })
 
   it('ignores unbound keys', () => {

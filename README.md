@@ -77,12 +77,12 @@ Legend: [x] implemented · [ ] planned
 
 - [x] Trend line
 - [x] Ray
-- [ ] Extended line
-- [ ] Trend angle
+- [x] Extended line
+- [x] Trend angle
 - [x] Horizontal line
 - [x] Horizontal ray
 - [x] Vertical line
-- [ ] Cross line
+- [x] Cross line
 - [ ] Parallel channel
 - [ ] Regression trend
 - [ ] Flat top/bottom

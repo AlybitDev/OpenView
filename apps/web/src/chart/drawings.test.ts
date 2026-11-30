@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  angleBetween,
   createDrawing,
   FIB_LEVELS,
+  lineSpan,
   rayEnd,
   drawingToScreen,
   hitTest,
@@ -164,6 +166,67 @@ describe('fibonacci', () => {
 
   it('misses between levels', () => {
     expect(hitTest(fibonacci, { x: 50, y: 70 }, context, 3)).toBe(false)
+  })
+})
+
+const extended: Drawing = createDrawing('extended', trendline.points, {
+  id: 'ext',
+  color: '#f0b90b',
+})
+const crossline: Drawing = createDrawing('crossline', [{ index: 5, price: 150 }], {
+  id: 'cross',
+  color: '#f0b90b',
+})
+
+describe('extended lines', () => {
+  it('spans the whole plot, not just the anchors', () => {
+    const [from, to] = lineSpan({ x: 50, y: 50 }, { x: 70, y: 60 }, context.plot)
+    expect(Math.min(from.x, to.x)).toBeCloseTo(0, 6)
+    expect(Math.max(from.x, to.x)).toBeCloseTo(100, 6)
+    expect(Math.min(from.y, to.y)).toBeCloseTo(25, 6)
+    expect(Math.max(from.y, to.y)).toBeCloseTo(75, 6)
+  })
+
+  it('handles a vertical line without dividing by a zero x delta', () => {
+    const [from, to] = lineSpan({ x: 40, y: 20 }, { x: 40, y: 90 }, context.plot)
+    expect(from).toEqual({ x: 40, y: 0 })
+    expect(to).toEqual({ x: 40, y: 100 })
+  })
+
+  it('hits past the second anchor along the tangent line', () => {
+    // The trendline runs 5,100 -> 95,0, so (100, -5) is on its extension.
+    expect(hitTest(extended, { x: 100, y: -5 }, context)).toBe(true)
+    expect(hitTest(extended, { x: 50, y: 50 }, context)).toBe(true)
+  })
+
+  it('misses a parallel line above the tangent', () => {
+    expect(hitTest(extended, { x: 55, y: 35 }, context)).toBe(false)
+  })
+})
+
+describe('trend angle', () => {
+  it('is positive for a rising line and negative for a falling one', () => {
+    expect(angleBetween({ x: 0, y: 100 }, { x: 100, y: 0 })).toBeCloseTo(45, 6)
+    expect(angleBetween({ x: 0, y: 0 }, { x: 100, y: 100 })).toBeCloseTo(-45, 6)
+  })
+
+  it('reports horizontal and vertical lines', () => {
+    expect(angleBetween({ x: 10, y: 50 }, { x: 90, y: 50 })).toBeCloseTo(0, 6)
+    expect(angleBetween({ x: 10, y: 90 }, { x: 10, y: 10 })).toBeCloseTo(90, 6)
+  })
+})
+
+describe('crosslines', () => {
+  it('hits the horizontal arm anywhere along its price', () => {
+    expect(hitTest(crossline, { x: 80, y: 50 }, context)).toBe(true)
+  })
+
+  it('hits the vertical arm anywhere along its time', () => {
+    expect(hitTest(crossline, { x: 55, y: 80 }, context)).toBe(true)
+  })
+
+  it('misses away from both arms', () => {
+    expect(hitTest(crossline, { x: 80, y: 80 }, context)).toBe(false)
   })
 })
 
