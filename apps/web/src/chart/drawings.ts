@@ -7,12 +7,19 @@ export interface DrawingPoint {
   price: number
 }
 
-export type DrawingKind = 'trendline' | 'horizontal' | 'ray' | 'rectangle' | 'fibonacci'
+export type DrawingKind =
+  | 'trendline'
+  | 'horizontal'
+  | 'horizontal-ray'
+  | 'vertical'
+  | 'ray'
+  | 'rectangle'
+  | 'fibonacci'
 
 export interface Drawing {
   id: string
   kind: DrawingKind
-  /** trendline: [start, end]; horizontal: [anchor] */
+  /** trendline: [start, end]; horizontal, horizontal-ray, vertical: [anchor] */
   points: DrawingPoint[]
   color: string
 }
@@ -51,11 +58,19 @@ export function hitTest(
   context: DrawingContext,
   tolerance = 6,
 ): boolean {
-  if (drawing.kind === 'horizontal') {
+  if (drawing.kind === 'horizontal' || drawing.kind === 'horizontal-ray') {
     const anchor = drawing.points[0]
     if (!anchor) return false
-    const y = drawingToScreen(anchor, context).y
-    return Math.abs(point.y - y) <= tolerance
+    const a = drawingToScreen(anchor, context)
+    // A horizontal ray only occupies the side of its origin it points to.
+    if (drawing.kind === 'horizontal-ray' && point.x < a.x - tolerance) return false
+    return Math.abs(point.y - a.y) <= tolerance
+  }
+
+  if (drawing.kind === 'vertical') {
+    const anchor = drawing.points[0]
+    if (!anchor) return false
+    return Math.abs(point.x - drawingToScreen(anchor, context).x) <= tolerance
   }
 
   const [start, end] = drawing.points

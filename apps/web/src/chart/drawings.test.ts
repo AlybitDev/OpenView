@@ -36,6 +36,16 @@ const horizontal: Drawing = createDrawing('horizontal', [{ index: 5, price: 150 
   color: '#f0b90b',
 })
 
+const horizontalRay: Drawing = createDrawing('horizontal-ray', [{ index: 2, price: 150 }], {
+  id: 'hr',
+  color: '#f0b90b',
+})
+
+const vertical: Drawing = createDrawing('vertical', [{ index: 5, price: 150 }], {
+  id: 'v',
+  color: '#f0b90b',
+})
+
 describe('screen mapping', () => {
   it('maps an anchor to the expected pixel', () => {
     // index 0 of 10 slots = centre of the first slot; price 100 is the bottom.
@@ -73,6 +83,19 @@ describe('hitTest', () => {
     expect(hitTest(horizontal, { x: 2, y: 50 }, context)).toBe(true)
     expect(hitTest(horizontal, { x: 98, y: 52 }, context)).toBe(true)
     expect(hitTest(horizontal, { x: 98, y: 70 }, context)).toBe(false)
+  })
+
+  it('matches a vertical line anywhere along its time', () => {
+    expect(hitTest(vertical, { x: 55, y: 2 }, context)).toBe(true)
+    expect(hitTest(vertical, { x: 57, y: 98 }, context)).toBe(true)
+    expect(hitTest(vertical, { x: 70, y: 50 }, context)).toBe(false)
+  })
+
+  it('only matches a horizontal ray in front of its origin', () => {
+    // The anchor sits at index 2, i.e. x = 25.
+    expect(hitTest(horizontalRay, { x: 90, y: 51 }, context)).toBe(true)
+    expect(hitTest(horizontalRay, { x: 10, y: 51 }, context)).toBe(false)
+    expect(hitTest(horizontalRay, { x: 90, y: 70 }, context)).toBe(false)
   })
 
   it('ignores drawings with missing anchors', () => {

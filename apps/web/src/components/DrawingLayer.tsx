@@ -35,6 +35,8 @@ export type Tool =
   | 'select'
   | 'trendline'
   | 'horizontal'
+  | 'horizontal-ray'
+  | 'vertical'
   | 'ray'
   | 'rectangle'
   | 'fibonacci'
@@ -352,8 +354,8 @@ export function DrawingLayer({
       return
     }
 
-    if (tool === 'horizontal') {
-      commit([...drawings, newDrawing('horizontal', [point])])
+    if (tool === 'horizontal' || tool === 'horizontal-ray' || tool === 'vertical') {
+      commit([...drawings, newDrawing(tool, [point])])
       onToolDone()
       return
     }
@@ -482,6 +484,16 @@ function drawDrawing(
     ctx.beginPath()
     ctx.moveTo(context.plot.x, a.y)
     ctx.lineTo(context.plot.x + context.plot.width, a.y)
+    ctx.stroke()
+  } else if (drawing.kind === 'horizontal-ray') {
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(context.plot.x + context.plot.width, a.y)
+    ctx.stroke()
+  } else if (drawing.kind === 'vertical') {
+    ctx.beginPath()
+    ctx.moveTo(a.x, context.plot.y)
+    ctx.lineTo(a.x, context.plot.y + context.plot.height)
     ctx.stroke()
   } else if (!end) {
     return

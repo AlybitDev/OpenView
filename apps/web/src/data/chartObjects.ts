@@ -17,6 +17,8 @@ export interface ChartObject {
 const DRAWING_LABELS: Record<DrawingKind, string> = {
   trendline: 'Trend line',
   horizontal: 'Horizontal line',
+  'horizontal-ray': 'Horizontal ray',
+  vertical: 'Vertical line',
   ray: 'Ray',
   rectangle: 'Rectangle',
   fibonacci: 'Fib retracement',
