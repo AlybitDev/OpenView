@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
 import { darkTheme, renderChart, type OverlaySeries } from '../chart/render'
 import { plotRect } from '../chart/layout'
-import { niceTicks, priceExtent, visibleRange, xToIndex } from '../chart/scales'
+import { niceTicks, priceExtent, scalePriceExtent, clampPriceZoom, visibleRange, xToIndex, type PlotRect } from '../chart/scales'
 import type { Candle, Viewport } from '../chart/types'
 import { panViewport, pinchFactor, visibleBars, zoomViewport, zoomViewportAround } from '../chart/viewport'
 import { formatAxisTime } from '../lib/format'
@@ -12,13 +12,32 @@ export interface HoverInfo {
   candle: Candle
 }
 
+/** Drag distance on an axis to double or halve its scale. */
+const AXIS_ZOOM_PER_PIXEL = Math.log(2) / 160
+
+type Axis = 'time' | 'price'
+
+interface AxisGesture {
+  pointerId: number
+  axis: Axis
+  startX: number
+  startY: number
+  timeStart: Viewport
+  priceStart: number
+  /** Candle index the time axis scales around. */
+  anchor: number
+}
+
 interface CandlestickChartProps {
   candles: readonly Candle[]
   range: Viewport
   overlays?: readonly OverlaySeries[]
   /** Time left in the current candle, shown under the live price tag. */
   countdown?: string
+  /** Vertical scale multiplier: 1 fits the visible candles. */
+  priceZoom?: number
   onRangeChange?: (next: Viewport) => void
+  onPriceZoomChange?: (zoom: number) => void
   onHoverChange?: (hover: HoverInfo | null) => void
 }
 
@@ -27,7 +46,9 @@ export function CandlestickChart({
   range: requestedRange,
   overlays = [],
   countdown,
+  priceZoom = 1,
   onRangeChange,
+  onPriceZoomChange,
   onHoverChange,
 }: CandlestickChartProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -42,6 +63,7 @@ export function CandlestickChart({
   const pinchRef = useRef<{ startDistance: number; anchor: number; viewport: Viewport } | null>(
     null,
   )
+  const axisRef = useRef<AxisGesture | null>(null)
   /** Trackpads emit many tiny deltas; one zoom step per normalized threshold. */
   const wheelRef = useRef(0)
 
@@ -112,7 +134,7 @@ export function CandlestickChart({
 
       const plot = plotRect(width, height)
       const visible = candles.slice(range.from, range.to)
-      const extent = priceExtent(visible)
+      const extent = scalePriceExtent(priceExtent(visible), priceZoom)
       const first = candles[range.from]
       const last = candles[range.to - 1]
       const span = first && last ? last.time - first.time : 0
@@ -135,7 +157,7 @@ export function CandlestickChart({
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [candles, size, hover, range.from, range.to, overlays, countdown])
+  }, [candles, size, hover, range.from, range.to, overlays, countdown, priceZoom])
 
   const ariaLabel = useMemo(() => {
     if (!lastCandle) return 'Candlestick chart with no data'
@@ -152,10 +174,24 @@ export function CandlestickChart({
     if (Math.abs(step) < 25) return
     wheelRef.current = 0
 
+    // The price gutter scales vertically; everywhere else scales time.
+    if (event.clientX - bounds.left > plot.x + plot.width) {
+      // deltaY > 0 (scroll down) zooms out, like other charting tools.
+      onPriceZoomChange?.(clampPriceZoom(priceZoom * Math.exp(-step * 0.0015)))
+      return
+    }
+
     const anchor = xToIndex(event.clientX - bounds.left, range.from, range.to, plot)
-    // deltaY > 0 (scroll down) zooms out, like other charting tools.
     const factor = Math.exp(step * 0.0015)
     emitRange(zoomViewport(range, factor, anchor, candles.length))
+  }
+
+  function axisAt(x: number, y: number, plot: PlotRect): Axis | null {
+    // The corner belongs to the price axis: it is the gutter that is always
+    // visible on the right.
+    if (x > plot.x + plot.width) return 'price'
+    if (y > plot.y + plot.height) return 'time'
+    return null
   }
 
   function beginPan(pointerId: number, clientX: number) {
@@ -195,6 +231,36 @@ export function CandlestickChart({
       onHoverChange?.(null)
     }
 
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const plot = plotRect(bounds.width, bounds.height)
+    const x = event.clientX - bounds.left
+    const y = event.clientY - bounds.top
+    const axis = axisAt(x, y, plot)
+
+    if (axis) {
+      event.currentTarget.setPointerCapture(event.pointerId)
+      // The axis gesture owns the scale now; a pan or pinch started by another
+      // finger must not keep its stale baseline.
+      panRef.current = null
+      pinchRef.current = null
+      const current = latestRangeRef.current
+      axisRef.current = {
+        pointerId: event.pointerId,
+        axis,
+        startX: event.clientX,
+        startY: event.clientY,
+        timeStart: current,
+        priceStart: priceZoom,
+        anchor: xToIndex(
+          Math.min(Math.max(x, plot.x), plot.x + plot.width),
+          current.from,
+          current.to,
+          plot,
+        ),
+      }
+      return
+    }
+
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
     event.currentTarget.setPointerCapture(event.pointerId)
 
@@ -202,11 +268,25 @@ export function CandlestickChart({
       pinchRef.current = null
       beginPan(event.pointerId, event.clientX)
     } else {
-      beginPinch(event.currentTarget.getBoundingClientRect())
+      beginPinch(bounds)
     }
   }
 
   function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    const axis = axisRef.current
+    if (axis && axis.pointerId === event.pointerId) {
+      if (axis.axis === 'time') {
+        // Pulling the time axis to the right stretches time, i.e. zooms in.
+        const factor = Math.exp(-(event.clientX - axis.startX) * AXIS_ZOOM_PER_PIXEL)
+        emitRange(zoomViewport(axis.timeStart, factor, axis.anchor, candles.length))
+      } else {
+        // Pulling the price axis down stretches price, i.e. zooms in.
+        const zoom = axis.priceStart * Math.exp((event.clientY - axis.startY) * AXIS_ZOOM_PER_PIXEL)
+        onPriceZoomChange?.(clampPriceZoom(zoom))
+      }
+      return
+    }
+
     const pointers = pointersRef.current
     if (pointers.has(event.pointerId)) {
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
@@ -264,6 +344,26 @@ export function CandlestickChart({
   }
 
   function endPointer(event: PointerEvent<HTMLCanvasElement>) {
+    const axis = axisRef.current
+    if (axis && axis.pointerId === event.pointerId) {
+      axisRef.current = null
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId)
+      }
+
+      // Another finger may still be down: resume from the scale the axis just
+      // produced instead of the baseline it had before the axis gesture.
+      panRef.current = null
+      pinchRef.current = null
+      if (pointersRef.current.size >= 2) {
+        beginPinch(event.currentTarget.getBoundingClientRect())
+      } else {
+        const remaining = [...pointersRef.current.entries()][0]
+        if (remaining) beginPan(remaining[0], remaining[1].x)
+      }
+      return
+    }
+
     pointersRef.current.delete(event.pointerId)
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)

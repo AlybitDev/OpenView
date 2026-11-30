@@ -106,10 +106,34 @@ export function priceExtent(candles: readonly Candle[], padding = 0.08): PriceEx
 }
 
 /**
+ * How far the price axis can be scaled away from the auto-fit range. `1` is the
+ * range that exactly fits the visible candles; larger values zoom in.
+ */
+export const MIN_PRICE_ZOOM = 0.25
+export const MAX_PRICE_ZOOM = 4
+
+export function clampPriceZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1
+  return clamp(zoom, MIN_PRICE_ZOOM, MAX_PRICE_ZOOM)
+}
+
+/**
+ * Scales a price extent around its midpoint. `zoom > 1` shows a narrower price
+ * range (zoom in vertically); `zoom < 1` shows more of it.
+ */
+export function scalePriceExtent(extent: PriceExtent, zoom: number): PriceExtent {
+  const value = clampPriceZoom(zoom)
+  if (value === 1) return extent
+
+  const center = (extent.min + extent.max) / 2
+  const half = (extent.max - extent.min) / 2 / value
+  return { min: center - half, max: center + half }
+}
+
+/**
  * Round price-axis ticks: human steps (1, 2, 5 × 10ⁿ) covering `[min, max]`.
  * Returns at most `target + 1` values, ascending.
- */
-export function niceTicks(min: number, max: number, target = 5): number[] {
+ */export function niceTicks(min: number, max: number, target = 5): number[] {
   if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return []
   if (min === max) return [min]
 

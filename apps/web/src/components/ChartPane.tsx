@@ -99,6 +99,7 @@ export function ChartPane({
   const [preset, setPreset] = useState<RangePreset | null>(null)
   const [hover, setHover] = useState<HoverInfo | null>(null)
   const [drawings, setDrawings] = useState<Drawing[]>([])
+  const [priceZoom, setPriceZoom] = useState(1)
 
   const overlays = useMemo<OverlaySeries[]>(() => {
     if (candles.length === 0) return []
@@ -179,10 +180,12 @@ export function ChartPane({
         range={range}
         overlays={overlays}
         countdown={countdown}
+        priceZoom={priceZoom}
         onRangeChange={(next) => {
           setStoredRange(next)
           setPreset(null)
         }}
+        onPriceZoomChange={setPriceZoom}
         onHoverChange={setHover}
       />
 
@@ -195,6 +198,7 @@ export function ChartPane({
           paneId={paneId}
           seriesKey={`${symbol}|${interval}`}
           magnet={magnet}
+          priceZoom={priceZoom}
           hidden={hidden}
           locked={locked}
           onDrawingsChange={setDrawings}

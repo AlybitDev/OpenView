@@ -355,6 +355,13 @@ function drawCandles(
 ): void {
   const bodyWidth = candleWidth(plot, to - from)
 
+  // A manual price scale can crop the auto-fit range, so wicks and bodies that
+  // fall outside the plot must not paint over the axes.
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(plot.x, plot.y, plot.width, plot.height)
+  ctx.clip()
+
   for (let index = from; index < to; index += 1) {
     const candle = candles[index]
     if (!candle) continue
@@ -379,6 +386,8 @@ function drawCandles(
     const bodyHeight = Math.max(1, Math.round(Math.abs(closeY - openY)))
     ctx.fillRect(Math.round(x - bodyWidth / 2), bodyTop, Math.max(1, Math.round(bodyWidth)), bodyHeight)
   }
+
+  ctx.restore()
 }
 
 function drawOverlays(
