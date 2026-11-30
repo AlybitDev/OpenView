@@ -7,6 +7,7 @@ export type {
   Candle,
   CandlesResponse,
   ErrorCode,
+  ExchangeSummary,
   Interval,
 } from './market.ts'
 export { INTERVALS, MAX_CANDLE_LIMIT, isInterval } from './market.ts'

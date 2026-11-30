@@ -18,6 +18,7 @@ describe('chartObjects', () => {
       symbol: 'BTCUSDT',
       interval: '15m',
       base: 'BTC',
+      exchangeLabel: 'Binance',
       overlays: [],
       drawings: [],
     })
@@ -25,11 +26,24 @@ describe('chartObjects', () => {
     expect(objects[0]?.kind).toBe('series')
   })
 
+  it('uses the active exchange in the series row', () => {
+    const objects = chartObjects({
+      symbol: 'BTCUSDT',
+      interval: '15m',
+      base: 'BTC',
+      exchangeLabel: 'Binance.US',
+      overlays: [],
+      drawings: [],
+    })
+    expect(objects[0]?.label).toBe('BTCUSDT · Binance.US, 15m')
+  })
+
   it('adds indicators with their colour', () => {
     const objects = chartObjects({
       symbol: 'ETHUSDT',
       interval: '1h',
       base: 'ETH',
+      exchangeLabel: 'Binance',
       overlays: [{ id: 'sma20', label: 'SMA 20', color: '#58a6ff' }],
       drawings: [],
     })
@@ -41,6 +55,7 @@ describe('chartObjects', () => {
       symbol: 'BTCUSDT',
       interval: '15m',
       base: 'BTC',
+      exchangeLabel: 'Binance',
       overlays: [],
       drawings: [drawing],
     })

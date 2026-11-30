@@ -14,6 +14,7 @@ interface WatchlistPanelProps {
   quotes: Record<string, Quote>
   loading: boolean
   selected: string
+  exchangeLabel: string
   onSelect: (symbol: string) => void
   onAdd: (symbol: string) => void
   onRemove: (symbol: string) => void
@@ -27,6 +28,7 @@ export function WatchlistPanel({
   quotes,
   loading,
   selected,
+  exchangeLabel,
   onSelect,
   onAdd,
   onRemove,
@@ -181,12 +183,24 @@ export function WatchlistPanel({
         })}
       </div>
 
-      <WatchlistDetail symbol={selected} quote={quotes[selected]} />
+      <WatchlistDetail
+        symbol={selected}
+        quote={quotes[selected]}
+        exchangeLabel={exchangeLabel}
+      />
     </aside>
   )
 }
 
-function WatchlistDetail({ symbol, quote }: { symbol: string; quote: Quote | undefined }) {
+function WatchlistDetail({
+  symbol,
+  quote,
+  exchangeLabel,
+}: {
+  symbol: string
+  quote: Quote | undefined
+  exchangeLabel: string
+}) {
   const info = describeSymbol(symbol)
   const tone = quote && quote.change < 0 ? 'is-down' : 'is-up'
   const volumeRatio =
@@ -217,7 +231,7 @@ function WatchlistDetail({ symbol, quote }: { symbol: string; quote: Quote | und
       </header>
 
       <p className="detail-name">
-        {info.title} <span className="detail-source">Binance</span>
+        {info.title} <span className="detail-source">{exchangeLabel}</span>
       </p>
       <p className="detail-market">Spot · Crypto</p>
 

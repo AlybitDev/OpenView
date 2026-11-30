@@ -1,4 +1,4 @@
-import { INTERVALS, type Interval } from '@openview/shared'
+import { INTERVALS, type ExchangeSummary, type Interval } from '@openview/shared'
 import type { LayoutCount, LayoutSync, LayoutSyncKey } from '../chart/layouts'
 import { useState, useMemo, useRef, type FormEvent } from 'react'
 import {
@@ -30,6 +30,7 @@ interface TopBarProps {
   interval: Interval
   indicators: IndicatorSettings
   drawingsHidden: boolean
+  exchange: ExchangeSummary
   onSymbol: (symbol: string) => void
   onInterval: (interval: Interval) => void
   onToggleIndicator: (id: IndicatorId) => void
@@ -85,6 +86,7 @@ export function TopBar({
   interval,
   indicators,
   drawingsHidden,
+  exchange,
   onSymbol,
   onInterval,
   onToggleIndicator,
@@ -245,7 +247,7 @@ export function TopBar({
               </div>
 
               <p className="popover-hint">
-                Binance spot pairs; the catalogue is a shortcut, not a limit.
+                {exchange.symbolHint}; the catalogue is a shortcut, not a limit.
               </p>
             </form>
           </Popover>

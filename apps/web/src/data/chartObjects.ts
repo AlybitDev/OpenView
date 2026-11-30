@@ -35,6 +35,7 @@ export interface ChartObjectsInput {
   symbol: string
   interval: Interval
   base: string
+  exchangeLabel: string
   overlays: readonly Pick<OverlaySeries, 'id' | 'label' | 'color'>[]
   drawings: readonly Drawing[]
 }
@@ -48,7 +49,7 @@ export function chartObjects(input: ChartObjectsInput): ChartObject[] {
     {
       id: 'series',
       kind: 'series',
-      label: `${input.symbol} · Binance, ${input.interval}`,
+      label: `${input.symbol} · ${input.exchangeLabel}, ${input.interval}`,
     },
     {
       id: 'volume',

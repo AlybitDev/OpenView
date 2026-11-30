@@ -1,20 +1,41 @@
 import { createServer } from './app.ts'
 import { loadConfig } from './config.ts'
-import { createBinanceAdapter } from './market/adapters/binance.ts'
 import { createCandleService } from './market/candles.ts'
-import { binanceStreamUrl, createCandleStreamHub } from './market/stream.ts'
+import {
+  createExchangeAdapter,
+  exchangeDefinition,
+  exchangeStreamUrl,
+  exchangeSummary,
+  parseExchangeId,
+} from './market/exchanges.ts'
+import { createCandleStreamHub } from './market/stream.ts'
 import { createWebSocketFactory } from './sockets.ts'
 
 const config = loadConfig()
 
-const adapter = createBinanceAdapter({ baseUrl: process.env.BINANCE_API_URL })
+const exchange = exchangeDefinition(config.exchange)
+const adapter = createExchangeAdapter(exchange, { baseUrl: process.env[exchange.restUrlEnv] })
 const candleSource = createCandleService(adapter)
 const liveStream = createCandleStreamHub({
   createSocket: createWebSocketFactory(),
-  streamUrl: (key) => binanceStreamUrl(key, process.env.BINANCE_STREAM_URL),
+  streamUrl: (key) => exchangeStreamUrl(exchange, key, process.env[exchange.streamUrlEnv]),
 })
 
-const app = await createServer({ ...config, candleSource, liveStream, logger: true })
+const app = await createServer({
+  ...config,
+  exchange: exchangeSummary(exchange),
+  candleSource,
+  liveStream,
+  logger: true,
+})
+
+app.log.info({ exchange: exchange.id }, 'market data exchange')
+
+// A typo in EXCHANGE must not swap venues silently.
+const requestedExchange = process.env.EXCHANGE?.trim()
+if (requestedExchange && parseExchangeId(requestedExchange) === null) {
+  app.log.warn({ requested: requestedExchange, using: exchange.id }, 'unknown EXCHANGE')
+}
 
 async function shutdown(): Promise<void> {
   liveStream.shutdown()
