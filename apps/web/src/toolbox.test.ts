@@ -20,6 +20,8 @@ describe('tool catalogue', () => {
     expect(tools).toContain('trendline')
     expect(tools).toContain('ray')
     expect(tools).toContain('horizontal')
+    expect(tools).toContain('horizontal-ray')
+    expect(tools).toContain('vertical')
     expect(tools).toContain('rectangle')
     expect(tools).toContain('fibonacci')
   })
@@ -57,6 +59,8 @@ describe('toolForShortcut', () => {
   it('maps a registered shortcut to its tool', () => {
     expect(toolForShortcut({ ...NONE, altKey: true, key: 't' })).toBe('trendline')
     expect(toolForShortcut({ ...NONE, altKey: true, key: 'h' })).toBe('horizontal')
+    expect(toolForShortcut({ ...NONE, altKey: true, key: 'j' })).toBe('horizontal-ray')
+    expect(toolForShortcut({ ...NONE, altKey: true, key: 'v' })).toBe('vertical')
   })
 
   it('ignores unbound keys', () => {

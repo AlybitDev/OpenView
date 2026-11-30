@@ -229,7 +229,10 @@ function objectIcon(object: ChartObject): IconName {
 
   switch (object.drawingKind) {
     case 'horizontal':
+    case 'vertical':
       return 'fib'
+    case 'horizontal-ray':
+      return 'forecast'
     case 'rectangle':
       return 'shapes'
     case 'fibonacci':

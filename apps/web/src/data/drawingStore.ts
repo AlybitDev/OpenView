@@ -13,7 +13,15 @@ export interface DrawingStore {
 }
 
 const STORAGE_KEY = 'openview:drawings'
-const KINDS: readonly DrawingKind[] = ['trendline', 'horizontal', 'ray', 'rectangle', 'fibonacci']
+const KINDS: readonly DrawingKind[] = [
+  'trendline',
+  'horizontal',
+  'horizontal-ray',
+  'vertical',
+  'ray',
+  'rectangle',
+  'fibonacci',
+]
 
 type Bucket = Record<string, Drawing[]>
 
