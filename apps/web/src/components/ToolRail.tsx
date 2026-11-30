@@ -86,6 +86,7 @@ export function ToolRail({
   function closeDrawer() {
     setOpenMenu(null)
     onClose()
+    document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
   }
 
   // Escape closes the drawer when no drawing submenu is open; the submenu's
@@ -95,6 +96,9 @@ export function ToolRail({
 
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return
+      // Do not let the same Escape reset the active tool via DrawingLayer.
+      event.preventDefault()
+      event.stopPropagation()
       setOpenMenu(null)
       onClose()
       document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
@@ -107,7 +111,13 @@ export function ToolRail({
   function choose(item: ToolItem) {
     if (!item.tool) return
     onTool(item.tool)
-    closeMenu()
+    if (open) {
+      // The app closes the drawer after a selection; focus must follow it out.
+      setOpenMenu(null)
+      document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+    } else {
+      closeMenu()
+    }
   }
 
   function handleMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {

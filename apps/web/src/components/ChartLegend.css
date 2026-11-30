@@ -170,7 +170,7 @@
     font-size: 12px;
   }
 
-  .legend-ohlc {
+  .chart-legend:not(.is-compact) .legend-ohlc {
     display: flex;
     gap: 2px 8px;
     font-size: 10px;
