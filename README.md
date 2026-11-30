@@ -215,7 +215,7 @@ Legend: [x] implemented · [ ] planned
 - [x] Price alerts
 - [x] Multi-chart grid
 - [x] Saved named layouts
-- [ ] Bar replay
+- [x] Bar replay
 - [x] Binance.US / alternative exchange adapter
 
 ### Mobile and touch

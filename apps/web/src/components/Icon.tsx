@@ -40,7 +40,9 @@ export type IconName =
   | 'more'
   | 'note'
   | 'patterns'
+  | 'pause'
   | 'pencil'
+  | 'play'
   | 'plus'
   | 'redo'
   | 'replay'
@@ -49,6 +51,8 @@ export type IconName =
   | 'settings'
   | 'shapes'
   | 'star'
+  | 'stepBack'
+  | 'stepForward'
   | 'target'
   | 'text'
   | 'trash'
@@ -262,6 +266,20 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <path d="M6 5v14M12 5v14" />
       <path d="M6 5l6 7-6 7M12 5l6 7-6 7" />
+    </>
+  ),
+  play: <path d="M8 5.5 19 12 8 18.5z" />,
+  pause: <path d="M8 5.5v13M16 5.5v13" />,
+  stepBack: (
+    <>
+      <path d="M5 5v14" />
+      <path d="M19 5 9 12l10 7z" />
+    </>
+  ),
+  stepForward: (
+    <>
+      <path d="M19 5v14" />
+      <path d="M5 5l10 7-10 7z" />
     </>
   ),
   rss: (

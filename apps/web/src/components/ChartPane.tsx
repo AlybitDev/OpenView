@@ -1,8 +1,18 @@
 import type { Candle, Interval } from '@openview/shared'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type { Drawing, MagnetMode } from '../chart/drawings'
 import { ema, macd, rsi, sma } from '../chart/indicators'
 import type { RangePreset } from '../chart/ranges'
+import {
+  advanceReplay,
+  followWindow,
+  REPLAY_SPEEDS,
+  replayFrameMs,
+  setReplaySpeed,
+  startReplay,
+  stepReplay,
+  type ReplayState,
+} from '../chart/replay'
 import type { OverlaySeries } from '../chart/render'
 import type { StudyPane } from '../chart/studies'
 import type { IndicatorSettings } from '../data/indicatorSettings'
@@ -15,6 +25,7 @@ import { formatCountdown } from '../lib/format'
 import { ChartLegend } from './ChartLegend'
 import { CandlestickChart, type HoverInfo } from './CandlestickChart'
 import { DrawingLayer, type Tool } from './DrawingLayer'
+import { Icon } from './Icon'
 import './ChartPane.css'
 
 const DEFAULT_BARS = 200
@@ -28,6 +39,13 @@ const INTERVAL_MS: Record<Interval, number> = {
   '1d': 24 * 60 * 60_000,
 }
 
+const REPLAY_TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
 /** What the active pane reports to the app for the footer, panels and alerts. */
 export interface PaneSnapshot {
   symbol: string
@@ -40,6 +58,8 @@ export interface PaneSnapshot {
   overlays: OverlaySeries[]
   lastCandle?: Candle
   stream: StreamStatus
+  /** Replay freezes the series and hides newer bars; alerts ignore it. */
+  replay: boolean
 }
 
 export interface RangeCommand {
@@ -47,6 +67,14 @@ export interface RangeCommand {
   range: Viewport
   preset: RangePreset | null
   nonce: number
+}
+
+/** Replay keeps its own window so panning history cannot disturb the live view. */
+interface ReplayViewport {
+  range: Viewport
+  preset: RangePreset | null
+  /** Follow the cursor until the user pans or zooms away. */
+  follow: boolean
 }
 
 interface ChartPaneProps {
@@ -106,11 +134,21 @@ export function ChartPane({
   const [hover, setHover] = useState<HoverInfo | null>(null)
   const [drawings, setDrawings] = useState<Drawing[]>([])
   const [priceZoom, setPriceZoom] = useState(1)
+  const [replay, setReplay] = useState<ReplayState | null>(null)
+  const [replayCandles, setReplayCandles] = useState<Candle[]>([])
+  const [replayView, setReplayView] = useState<ReplayViewport | null>(null)
+
+  // Replay freezes the series at the moment it starts, so live ticks cannot
+  // leak past the cursor while the user steps through history.
+  const shown = useMemo(
+    () => (replay ? replayCandles.slice(0, replay.cursor + 1) : candles),
+    [replay, replayCandles, candles],
+  )
 
   const overlays = useMemo<OverlaySeries[]>(() => {
-    if (candles.length === 0) return []
+    if (shown.length === 0) return []
 
-    const closes = candles.map((entry) => entry.close)
+    const closes = shown.map((entry) => entry.close)
     const list: OverlaySeries[] = []
     if (indicators.sma.enabled) {
       list.push({
@@ -129,12 +167,12 @@ export function ChartPane({
       })
     }
     return list
-  }, [candles, indicators])
+  }, [shown, indicators])
 
   const studies = useMemo<StudyPane[]>(() => {
-    if (candles.length === 0) return []
+    if (shown.length === 0) return []
 
-    const closes = candles.map((entry) => entry.close)
+    const closes = shown.map((entry) => entry.close)
     const list: StudyPane[] = []
     if (indicators.rsi.enabled) {
       list.push({
@@ -168,31 +206,114 @@ export function ChartPane({
         id: 'volume',
         label: 'Volume',
         color: '#8a91a0',
-        values: candles.map((entry) => entry.volume),
+        values: shown.map((entry) => entry.volume),
         bars: true,
       })
     }
     return list
-  }, [candles, indicators])
+  }, [shown, indicators])
 
-  const range = visibleRange(
-    candles.length,
-    storedRange ?? tailViewport(candles.length, DEFAULT_BARS),
-  )
-  const last = candles.at(-1)
-  const hoveredCandle = hover && candles[hover.index] === hover.candle ? hover.candle : undefined
+  const liveViewport = storedRange ?? tailViewport(shown.length, DEFAULT_BARS)
+  const replayViewport = replayView
+    ? replayView.follow
+      ? tailViewport(shown.length, DEFAULT_BARS)
+      : replayView.range
+    : liveViewport
+  const range = visibleRange(shown.length, replay ? replayViewport : liveViewport)
+  const last = shown.at(-1)
+  const hoveredCandle = hover && shown[hover.index] === hover.candle ? hover.candle : undefined
   const candle = hoveredCandle ?? last
-  const index = hoveredCandle && hover ? hover.index : candles.length - 1
-  const countdown = last ? formatCountdown(last.time + INTERVAL_MS[interval] - now) : undefined
+  const index = hoveredCandle && hover ? hover.index : shown.length - 1
+  const shownPreset = replay ? replayView?.preset ?? null : preset
+  const countdown =
+    !replay && last ? formatCountdown(last.time + INTERVAL_MS[interval] - now) : undefined
+
+  const replayPlaying = replay?.playing ?? false
+  const replaySpeed = replay?.speed ?? 1
+
+  useEffect(() => {
+    if (!replayPlaying) return
+    const timer = window.setInterval(() => {
+      setReplay((current) => (current ? advanceReplay(current, replayCandles.length) : current))
+    }, replayFrameMs(replaySpeed))
+    return () => window.clearInterval(timer)
+  }, [replayPlaying, replaySpeed, replayCandles.length])
+
+  // Only a cursor move may shift a panned replay window; a pan itself must win.
+  const replayCursorRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (!replay) {
+      replayCursorRef.current = null
+      return
+    }
+    const previous = replayCursorRef.current
+    replayCursorRef.current = replay.cursor
+    if (previous === null || previous === replay.cursor || !replayView || replayView.follow) {
+      return
+    }
+    const total = replay.cursor + 1
+    // oxlint-disable-next-line react/set-state-in-effect
+    setReplayView((current) =>
+      current && !current.follow
+        ? { ...current, range: followWindow(current.range, replay.cursor, total) }
+        : current,
+    )
+  }, [replay, replayView])
+
+  function beginReplay() {
+    if (candles.length < 2) return
+    const start = startReplay(candles.length)
+    if (!start) return
+    setReplayCandles(candles)
+    setReplay(start)
+    setReplayView({
+      range: tailViewport(start.cursor + 1, DEFAULT_BARS),
+      preset: null,
+      follow: true,
+    })
+    setHover(null)
+  }
+
+  function stopReplay() {
+    setReplay(null)
+    setReplayCandles([])
+    setReplayView(null)
+    setHover(null)
+  }
+
+  function stepReplayBy(delta: -1 | 1) {
+    setReplay((current) =>
+      current ? stepReplay(current, replayCandles.length, delta) : current,
+    )
+  }
+
+  function toggleReplayPlayback() {
+    setReplay((current) => (current ? { ...current, playing: !current.playing } : current))
+  }
+
+  function changeReplaySpeed(event: ChangeEvent<HTMLSelectElement>) {
+    const next = REPLAY_SPEEDS.find((speed) => String(speed) === event.target.value)
+    if (!next) return
+    setReplay((current) => (current ? setReplaySpeed(current, next) : current))
+  }
 
   useEffect(() => {
     if (!rangeCommand || rangeCommand.paneId !== paneId) return
-    // oxlint-disable-next-line react/set-state-in-effect
-    setStoredRange(rangeCommand.range)
-    // oxlint-disable-next-line react/set-state-in-effect
-    setPreset(rangeCommand.preset)
+    if (replay) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setReplayView({
+        range: rangeCommand.range,
+        preset: rangeCommand.preset,
+        follow: false,
+      })
+    } else {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setStoredRange(rangeCommand.range)
+      // oxlint-disable-next-line react/set-state-in-effect
+      setPreset(rangeCommand.preset)
+    }
     onRangeApplied(paneId)
-  }, [rangeCommand, paneId, onRangeApplied])
+  }, [rangeCommand, paneId, replay, onRangeApplied])
 
   const rangeFrom = range.from
   const rangeTo = range.to
@@ -200,29 +321,31 @@ export function ChartPane({
   useEffect(() => {
     onSnapshot(paneId, {
       symbol,
-      candles,
+      candles: shown,
       candle,
       index,
       range: { from: rangeFrom, to: rangeTo },
-      preset,
+      preset: shownPreset,
       drawings,
       overlays,
       lastCandle: last,
       stream,
+      replay: replay !== null,
     })
   }, [
     paneId,
     symbol,
-    candles,
+    shown,
     candle,
     index,
     rangeFrom,
     rangeTo,
-    preset,
+    shownPreset,
     drawings,
     overlays,
     last,
     stream,
+    replay,
     onSnapshot,
   ])
 
@@ -236,13 +359,19 @@ export function ChartPane({
       onFocus={() => onActivate(paneId)}
     >
       <CandlestickChart
-        candles={candles}
+        candles={shown}
         range={range}
         overlays={overlays}
         studies={studies}
         countdown={countdown}
         priceZoom={priceZoom}
         onRangeChange={(next) => {
+          if (replay) {
+            setReplayView((current) =>
+              current ? { ...current, range: next, preset: null, follow: false } : current,
+            )
+            return
+          }
           setStoredRange(next)
           setPreset(null)
         }}
@@ -250,10 +379,10 @@ export function ChartPane({
         onHoverChange={setHover}
       />
 
-      {candles.length > 0 && (
+      {shown.length > 0 && (
         <DrawingLayer
           key={`${paneId}|${symbol}|${interval}`}
-          candles={candles}
+          candles={shown}
           range={range}
           tool={tool}
           paneId={paneId}
@@ -269,7 +398,7 @@ export function ChartPane({
         />
       )}
 
-      {candles.length > 0 && (
+      {shown.length > 0 && (
         <ChartLegend
           symbol={symbol}
           interval={interval}
@@ -278,8 +407,76 @@ export function ChartPane({
           status={stream}
           overlays={overlays}
           exchangeLabel={exchangeLabel}
+          replay={replay !== null}
           compact={compact}
         />
+      )}
+
+      {replay && (
+        <div className="replay-bar" role="group" aria-label="Bar replay">
+          <button
+            type="button"
+            className="replay-icon"
+            aria-label="Previous bar"
+            title="Previous bar"
+            disabled={replay.cursor <= 0}
+            onClick={() => stepReplayBy(-1)}
+          >
+            <Icon name="stepBack" size={15} />
+          </button>
+          <button
+            type="button"
+            className="replay-icon"
+            aria-label={replayPlaying ? 'Pause replay' : 'Play replay'}
+            title={replayPlaying ? 'Pause' : 'Play'}
+            disabled={replay.cursor >= replayCandles.length - 1}
+            onClick={toggleReplayPlayback}
+          >
+            <Icon name={replayPlaying ? 'pause' : 'play'} size={15} />
+          </button>
+          <button
+            type="button"
+            className="replay-icon"
+            aria-label="Next bar"
+            title="Next bar"
+            disabled={replay.cursor >= replayCandles.length - 1}
+            onClick={() => stepReplayBy(1)}
+          >
+            <Icon name="stepForward" size={15} />
+          </button>
+          <span className="replay-position">
+            <span className="replay-tag">Replay</span>
+            {last ? REPLAY_TIME_FORMAT.format(last.time) : ''}
+          </span>
+          <select
+            className="replay-speed"
+            aria-label="Replay speed"
+            value={replay.speed}
+            onChange={changeReplaySpeed}
+          >
+            {REPLAY_SPEEDS.map((speed) => (
+              <option key={speed} value={speed}>
+                {speed}×
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="replay-icon"
+            aria-label="Exit replay"
+            title="Exit replay"
+            onClick={stopReplay}
+          >
+            <Icon name="close" size={15} />
+          </button>
+        </div>
+      )}
+
+      {!replay && active && shown.length > 1 && (
+        <button type="button" className="replay-start" onClick={beginReplay}>
+          <Icon name="replay" size={14} />
+          Replay
+        </button>
       )}
 
       {!loading && error && (

@@ -16,6 +16,8 @@ interface ChartLegendProps {
   overlays: readonly OverlaySeries[]
   /** Exchange label shown in the source badge. */
   exchangeLabel: string
+  /** Replaying history: the series is frozen and the live badge would lie. */
+  replay?: boolean
   /** Small panes hide the verbose readouts. */
   compact?: boolean
 }
@@ -48,6 +50,7 @@ export function ChartLegend({
   status,
   overlays,
   exchangeLabel,
+  replay = false,
   compact = false,
 }: ChartLegendProps) {
   const info = describeSymbol(symbol)
@@ -78,14 +81,20 @@ export function ChartLegend({
         </div>
 
         <div className="legend-badges">
-          <span
-            className={`status-badge is-${status}`}
-            role="status"
-            title={`Live stream ${STATUS_LABEL[status]}`}
-          >
-            <i aria-hidden="true" />
-            {STATUS_LABEL[status]}
-          </span>
+          {replay ? (
+            <span className="source-badge is-replay" role="status" title="Bar replay is active">
+              Replay
+            </span>
+          ) : (
+            <span
+              className={`status-badge is-${status}`}
+              role="status"
+              title={`Live stream ${STATUS_LABEL[status]}`}
+            >
+              <i aria-hidden="true" />
+              {STATUS_LABEL[status]}
+            </span>
+          )}
           <span className="source-badge">{exchangeLabel}</span>
         </div>
 
