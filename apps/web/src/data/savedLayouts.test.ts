@@ -125,6 +125,16 @@ describe('saved layout storage', () => {
     expect(loadSavedLayouts(storage)[0]?.sync).toEqual(DEFAULT_LAYOUT_SYNC)
   })
 
+  it('keeps USD-quoted panes, as served by Binance.US', () => {
+    const storage = memoryStorage({
+      'openview:saved-layouts': JSON.stringify([
+        layout({ id: 'usd', panes: [{ symbol: 'BTCUSD', interval: '1h' }] }),
+      ]),
+    })
+
+    expect(loadSavedLayouts(storage)[0]?.panes).toEqual([{ symbol: 'BTCUSD', interval: '1h' }])
+  })
+
   it('survives malformed JSON and blocked storage', () => {
     expect(loadSavedLayouts(memoryStorage({ 'openview:saved-layouts': ']' }))).toEqual([])
 

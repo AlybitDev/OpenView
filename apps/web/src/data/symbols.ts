@@ -77,6 +77,7 @@ const QUOTE_NAMES: Record<string, string> = {
   JPY: 'Japanese Yen',
   TRY: 'Turkish Lira',
   TUSD: 'TrueUSD',
+  USD: 'US Dollar',
   USDC: 'USD Coin',
   USDT: 'TetherUS',
 }

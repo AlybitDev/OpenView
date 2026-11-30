@@ -344,6 +344,17 @@ export default function App() {
 
   /** Swap the whole grid in one place, dropping snapshots for removed panes. */
   function applyPanes(next: PaneConfig[], nextActiveIndex: number) {
+    // A retained id can point at a different market after applying a layout;
+    // its old snapshot and alert baseline would belong to the previous symbol.
+    const changed = new Set(
+      next
+        .filter((pane) => {
+          const previous = panes.find((candidate) => candidate.id === pane.id)
+          return previous?.symbol !== pane.symbol || previous?.interval !== pane.interval
+        })
+        .map((pane) => pane.id),
+    )
+
     setPanes(next)
     setActiveIndex(nextActiveIndex)
     setRangeCommand(null)
@@ -351,12 +362,12 @@ export default function App() {
       const ids = new Set(next.map((pane) => pane.id))
       const kept: Record<string, PaneSnapshot> = {}
       for (const [id, snapshot] of Object.entries(current)) {
-        if (ids.has(id)) kept[id] = snapshot
+        if (ids.has(id) && !changed.has(id)) kept[id] = snapshot
       }
       return kept
     })
     for (const id of Object.keys(paneCandles.current)) {
-      if (!next.some((pane) => pane.id === id)) delete paneCandles.current[id]
+      if (!next.some((pane) => pane.id === id) || changed.has(id)) delete paneCandles.current[id]
     }
   }
 
