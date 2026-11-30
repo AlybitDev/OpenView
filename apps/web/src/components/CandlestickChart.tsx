@@ -3,7 +3,7 @@ import { darkTheme, renderChart, type OverlaySeries } from '../chart/render'
 import { plotRect } from '../chart/layout'
 import { niceTicks, priceExtent, visibleRange, xToIndex } from '../chart/scales'
 import type { Candle, Viewport } from '../chart/types'
-import { panViewport, pinchFactor, visibleBars, zoomViewport } from '../chart/viewport'
+import { panViewport, pinchFactor, visibleBars, zoomViewport, zoomViewportAround } from '../chart/viewport'
 import { formatAxisTime } from '../lib/format'
 import './CandlestickChart.css'
 
@@ -190,19 +190,25 @@ export function CandlestickChart({
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
     }
 
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const plot = plotRect(bounds.width, bounds.height)
+
     const pinch = pinchRef.current
     if (pinch && pointers.size >= 2) {
       const [first, second] = [...pointers.values()]
       if (first && second) {
         const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y))
         const factor = pinchFactor(pinch.startDistance, distance)
-        onRangeChange?.(zoomViewport(pinch.viewport, factor, pinch.anchor, candles.length))
+        // Track the fingers' current midpoint, not the one from pointer-down:
+        // an asymmetric spread should slide the chart with it.
+        const midpoint = (first.x + second.x) / 2 - bounds.left
+        const ratio = plot.width > 0 ? (midpoint - plot.x) / plot.width : 0.5
+        onRangeChange?.(
+          zoomViewportAround(pinch.viewport, factor, pinch.anchor, ratio, candles.length),
+        )
       }
       return
     }
-
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const plot = plotRect(bounds.width, bounds.height)
 
     const pan = panRef.current
     let visible = range
@@ -241,12 +247,16 @@ export function CandlestickChart({
     }
 
     if (pinchRef.current) {
-      // Lifting one finger must not jump the chart: restart panning from where
-      // the remaining finger currently is.
+      // Rebuild the gesture from whatever is still down. Two remaining fingers
+      // keep pinching; one continues as a pan where it is now.
       pinchRef.current = null
       panRef.current = null
-      const remaining = [...pointersRef.current.entries()][0]
-      if (remaining) beginPan(remaining[0], remaining[1].x)
+      if (pointersRef.current.size >= 2) {
+        beginPinch(event.currentTarget.getBoundingClientRect())
+      } else {
+        const remaining = [...pointersRef.current.entries()][0]
+        if (remaining) beginPan(remaining[0], remaining[1].x)
+      }
       return
     }
 
