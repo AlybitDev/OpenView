@@ -119,6 +119,7 @@ describe('loadConfig', () => {
     expect(loadConfig({ EXCHANGE: 'binance-us' }).exchange).toBe('binance_us')
     expect(loadConfig({ EXCHANGE: ' Binance.US ' }).exchange).toBe('binance_us')
     expect(loadConfig({ EXCHANGE: 'unknown' }).exchange).toBe('binance')
+    expect(loadConfig({ EXCHANGE: '__proto__' }).exchange).toBe('binance')
   })
 
   it('falls back on an invalid port', () => {

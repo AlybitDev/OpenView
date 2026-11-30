@@ -46,19 +46,19 @@ export const EXCHANGES: Readonly<Record<ExchangeId, ExchangeDefinition>> = {
 
 export const DEFAULT_EXCHANGE_ID: ExchangeId = 'binance'
 
-const ALIASES: Readonly<Record<string, ExchangeId>> = {
-  binance: 'binance',
-  binance_us: 'binance_us',
-  'binance-us': 'binance_us',
-  'binance.us': 'binance_us',
-  binanceus: 'binance_us',
-  us: 'binance_us',
-}
+const ALIASES = new Map<string, ExchangeId>([
+  ['binance', 'binance'],
+  ['binance_us', 'binance_us'],
+  ['binance-us', 'binance_us'],
+  ['binance.us', 'binance_us'],
+  ['binanceus', 'binance_us'],
+  ['us', 'binance_us'],
+])
 
 /** Resolve an `EXCHANGE` value, or null when it is absent or unrecognised. */
 export function parseExchangeId(raw: string | undefined): ExchangeId | null {
   if (raw === undefined) return null
-  return ALIASES[raw.trim().toLowerCase()] ?? null
+  return ALIASES.get(raw.trim().toLowerCase()) ?? null
 }
 
 /** Resolve `EXCHANGE`, falling back to the default for a missing or unknown value. */

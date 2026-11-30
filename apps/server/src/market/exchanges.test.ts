@@ -32,6 +32,9 @@ describe('exchange ids', () => {
     expect(parseExchangeId(undefined)).toBeNull()
     expect(parseExchangeId('kraken')).toBeNull()
     expect(parseExchangeId('')).toBeNull()
+    for (const inherited of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+      expect(parseExchangeId(inherited)).toBeNull()
+    }
   })
 
   it('defaults to Binance', () => {
