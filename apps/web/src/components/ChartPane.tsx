@@ -68,6 +68,14 @@ export interface RangeCommand {
   nonce: number
 }
 
+/** Replay keeps its own window so panning history cannot disturb the live view. */
+interface ReplayViewport {
+  range: Viewport
+  preset: RangePreset | null
+  /** Follow the cursor until the user pans or zooms away. */
+  follow: boolean
+}
+
 interface ChartPaneProps {
   paneId: string
   symbol: string
@@ -127,6 +135,7 @@ export function ChartPane({
   const [priceZoom, setPriceZoom] = useState(1)
   const [replay, setReplay] = useState<ReplayState | null>(null)
   const [replayCandles, setReplayCandles] = useState<Candle[]>([])
+  const [replayView, setReplayView] = useState<ReplayViewport | null>(null)
 
   // Replay freezes the series at the moment it starts, so live ticks cannot
   // leak past the cursor while the user steps through history.
@@ -203,14 +212,18 @@ export function ChartPane({
     return list
   }, [shown, indicators])
 
-  const range = visibleRange(
-    shown.length,
-    replay ? tailViewport(shown.length, DEFAULT_BARS) : storedRange ?? tailViewport(shown.length, DEFAULT_BARS),
-  )
+  const liveViewport = storedRange ?? tailViewport(shown.length, DEFAULT_BARS)
+  const replayViewport = replayView
+    ? replayView.follow
+      ? tailViewport(shown.length, Math.max(1, replayView.range.to - replayView.range.from))
+      : replayView.range
+    : liveViewport
+  const range = visibleRange(shown.length, replay ? replayViewport : liveViewport)
   const last = shown.at(-1)
   const hoveredCandle = hover && shown[hover.index] === hover.candle ? hover.candle : undefined
   const candle = hoveredCandle ?? last
   const index = hoveredCandle && hover ? hover.index : shown.length - 1
+  const shownPreset = replay ? replayView?.preset ?? null : preset
   const countdown =
     !replay && last ? formatCountdown(last.time + INTERVAL_MS[interval] - now) : undefined
 
@@ -227,15 +240,22 @@ export function ChartPane({
 
   function beginReplay() {
     if (candles.length < 2) return
+    const start = startReplay(candles.length)
+    if (!start) return
     setReplayCandles(candles)
-    setReplay(startReplay(candles.length))
+    setReplay(start)
+    setReplayView({
+      range: tailViewport(start.cursor + 1, DEFAULT_BARS),
+      preset: null,
+      follow: true,
+    })
     setHover(null)
-    setPreset(null)
   }
 
   function stopReplay() {
     setReplay(null)
     setReplayCandles([])
+    setReplayView(null)
     setHover(null)
   }
 
@@ -257,12 +277,21 @@ export function ChartPane({
 
   useEffect(() => {
     if (!rangeCommand || rangeCommand.paneId !== paneId) return
-    // oxlint-disable-next-line react/set-state-in-effect
-    setStoredRange(rangeCommand.range)
-    // oxlint-disable-next-line react/set-state-in-effect
-    setPreset(rangeCommand.preset)
+    if (replay) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setReplayView({
+        range: rangeCommand.range,
+        preset: rangeCommand.preset,
+        follow: false,
+      })
+    } else {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setStoredRange(rangeCommand.range)
+      // oxlint-disable-next-line react/set-state-in-effect
+      setPreset(rangeCommand.preset)
+    }
     onRangeApplied(paneId)
-  }, [rangeCommand, paneId, onRangeApplied])
+  }, [rangeCommand, paneId, replay, onRangeApplied])
 
   const rangeFrom = range.from
   const rangeTo = range.to
@@ -274,7 +303,7 @@ export function ChartPane({
       candle,
       index,
       range: { from: rangeFrom, to: rangeTo },
-      preset,
+      preset: shownPreset,
       drawings,
       overlays,
       lastCandle: last,
@@ -289,7 +318,7 @@ export function ChartPane({
     index,
     rangeFrom,
     rangeTo,
-    preset,
+    shownPreset,
     drawings,
     overlays,
     last,
@@ -315,6 +344,12 @@ export function ChartPane({
         countdown={countdown}
         priceZoom={priceZoom}
         onRangeChange={(next) => {
+          if (replay) {
+            setReplayView((current) =>
+              current ? { ...current, range: next, preset: null, follow: false } : current,
+            )
+            return
+          }
           setStoredRange(next)
           setPreset(null)
         }}
