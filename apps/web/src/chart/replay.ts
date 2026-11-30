@@ -1,3 +1,5 @@
+import type { Viewport } from './types'
+
 /** Playback rates offered by the bar replay controls. */
 export const REPLAY_SPEEDS = [0.5, 1, 2, 4] as const
 
@@ -50,4 +52,18 @@ export function setReplaySpeed(state: ReplayState, speed: ReplaySpeed): ReplaySt
 /** Interval between playback ticks for a rate; higher rates are quicker. */
 export function replayFrameMs(speed: ReplaySpeed): number {
   return Math.round(REPLAY_FRAME_MS / speed)
+}
+
+/**
+ * Keep the cursor inside a panned replay window. When stepping leaves the
+ * window, the same-width window moves so the cursor sits at its right edge,
+ * instead of clamping to an empty range at the start of history.
+ */
+export function followWindow(range: Viewport, cursor: number, total: number): Viewport {
+  if (total <= 0) return { from: 0, to: 0 }
+
+  const width = Math.max(1, Math.min(range.to - range.from, total))
+  const inside = cursor >= range.from && cursor < range.to
+  const from = inside ? range.from : Math.max(0, Math.min(cursor + 1 - width, total - width))
+  return { from, to: Math.min(total, from + width) }
 }

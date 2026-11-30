@@ -5,6 +5,7 @@ import { ema, macd, rsi, sma } from '../chart/indicators'
 import type { RangePreset } from '../chart/ranges'
 import {
   advanceReplay,
+  followWindow,
   REPLAY_SPEEDS,
   replayFrameMs,
   setReplaySpeed,
@@ -216,7 +217,7 @@ export function ChartPane({
   const replayViewport = replayView
     ? replayView.follow
       ? tailViewport(shown.length, DEFAULT_BARS)
-      : replayView.range
+      : followWindow(replayView.range, replay?.cursor ?? 0, shown.length)
     : liveViewport
   const range = visibleRange(shown.length, replay ? replayViewport : liveViewport)
   const last = shown.at(-1)
@@ -357,7 +358,7 @@ export function ChartPane({
         onHoverChange={setHover}
       />
 
-      {candles.length > 0 && (
+      {shown.length > 0 && (
         <DrawingLayer
           key={`${paneId}|${symbol}|${interval}`}
           candles={shown}

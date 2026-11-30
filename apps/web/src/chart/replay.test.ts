@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   advanceReplay,
+  followWindow,
   REPLAY_FRAME_MS,
   REPLAY_REWIND_BARS,
   replayFrameMs,
@@ -78,5 +79,24 @@ describe('speed', () => {
     expect(replayFrameMs(1)).toBe(REPLAY_FRAME_MS)
     expect(replayFrameMs(0.5)).toBe(REPLAY_FRAME_MS * 2)
     expect(replayFrameMs(4)).toBe(REPLAY_FRAME_MS / 4)
+  })
+})
+
+describe('followWindow', () => {
+  it('leaves a window that already contains the cursor alone', () => {
+    expect(followWindow({ from: 100, to: 200 }, 150, 500)).toEqual({ from: 100, to: 200 })
+  })
+
+  it('shifts back when the cursor steps before the window', () => {
+    expect(followWindow({ from: 100, to: 200 }, 50, 500)).toEqual({ from: 0, to: 100 })
+  })
+
+  it('shifts forward when the cursor steps past the window', () => {
+    expect(followWindow({ from: 100, to: 200 }, 250, 500)).toEqual({ from: 151, to: 251 })
+  })
+
+  it('keeps the window inside a short series', () => {
+    expect(followWindow({ from: 100, to: 200 }, 99, 120)).toEqual({ from: 0, to: 100 })
+    expect(followWindow({ from: 0, to: 0 }, 0, 0)).toEqual({ from: 0, to: 0 })
   })
 })
