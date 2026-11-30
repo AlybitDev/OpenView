@@ -1,9 +1,10 @@
 import type { Candle, Interval } from '@openview/shared'
 import { useEffect, useMemo, useState } from 'react'
 import type { Drawing, MagnetMode } from '../chart/drawings'
-import { ema, sma } from '../chart/indicators'
+import { ema, macd, rsi, sma } from '../chart/indicators'
 import type { RangePreset } from '../chart/ranges'
 import type { OverlaySeries } from '../chart/render'
+import type { StudyPane } from '../chart/studies'
 import { visibleRange } from '../chart/scales'
 import type { Viewport } from '../chart/types'
 import { tailViewport } from '../chart/viewport'
@@ -59,7 +60,7 @@ interface ChartPaneProps {
   magnet: MagnetMode
   hidden: boolean
   locked: boolean
-  indicators: { sma: boolean; ema: boolean }
+  indicators: { sma: boolean; ema: boolean; rsi: boolean; macd: boolean; volume: boolean }
   rangeCommand?: RangeCommand | null
   onActivate: (paneId: string) => void
   onSnapshot: (paneId: string, snapshot: PaneSnapshot) => void
@@ -113,6 +114,45 @@ export function ChartPane({
     }
     if (indicators.ema) {
       list.push({ id: 'ema50', label: 'EMA 50', color: '#f0b90b', values: ema(closes, 50) })
+    }
+    return list
+  }, [candles, indicators])
+
+  const studies = useMemo<StudyPane[]>(() => {
+    if (candles.length === 0) return []
+
+    const closes = candles.map((entry) => entry.close)
+    const list: StudyPane[] = []
+    if (indicators.rsi) {
+      list.push({
+        id: 'rsi',
+        label: 'RSI 14',
+        color: '#a371f7',
+        values: rsi(closes, 14),
+        domain: { min: 0, max: 100 },
+        guides: [30, 70],
+      })
+    }
+    if (indicators.macd) {
+      const result = macd(closes)
+      list.push({
+        id: 'macd',
+        label: 'MACD 12 26 9',
+        color: '#58a6ff',
+        signalColor: '#f0b90b',
+        values: result.macd,
+        signal: result.signal,
+        histogram: result.histogram,
+      })
+    }
+    if (indicators.volume) {
+      list.push({
+        id: 'volume',
+        label: 'Volume',
+        color: '#8a91a0',
+        values: candles.map((entry) => entry.volume),
+        bars: true,
+      })
     }
     return list
   }, [candles, indicators])
@@ -181,6 +221,7 @@ export function ChartPane({
         candles={candles}
         range={range}
         overlays={overlays}
+        studies={studies}
         countdown={countdown}
         priceZoom={priceZoom}
         onRangeChange={(next) => {
@@ -201,6 +242,7 @@ export function ChartPane({
           seriesKey={`${symbol}|${interval}`}
           magnet={magnet}
           priceZoom={priceZoom}
+          studyCount={studies.length}
           hidden={hidden}
           locked={locked}
           onDrawingsChange={setDrawings}

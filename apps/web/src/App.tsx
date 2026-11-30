@@ -77,6 +77,9 @@ export default function App() {
   const [indicators, setIndicators] = useState<Record<IndicatorId, boolean>>({
     sma: false,
     ema: false,
+    rsi: false,
+    macd: false,
+    volume: true,
   })
   const [magnet, setMagnet] = useState<MagnetMode>('off')
   const [keepDrawing, setKeepDrawing] = useState(false)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_INSETS, plotRect } from './layout'
+import { DEFAULT_INSETS, plotRect, studyLayout } from './layout'
 
 describe('plotRect', () => {
   it('reserves the axis gutters', () => {
@@ -30,5 +30,31 @@ describe('plotRect', () => {
     const rect = plotRect(0, 0)
     expect(rect.x).toBeGreaterThanOrEqual(0)
     expect(rect.y).toBeGreaterThanOrEqual(0)
+  })
+})
+
+describe('studyLayout', () => {
+  const plot = { x: 10, y: 20, width: 300, height: 200 }
+
+  it('returns the whole plot as the main pane without studies', () => {
+    expect(studyLayout(plot, 0)).toEqual({ main: plot, studies: [] })
+  })
+
+  it('stacks the studies below the main pane and fills the height', () => {
+    const { main, studies } = studyLayout(plot, 2)
+    expect(studies).toHaveLength(2)
+    const last = studies[1]
+    expect(main.y).toBe(20)
+    expect(main.height).toBeLessThan(plot.height)
+    expect(last?.y).toBe(main.y + main.height + (studies[0]?.height ?? 0))
+    expect((last?.y ?? 0) + (last?.height ?? 0)).toBe(plot.y + plot.height)
+  })
+
+  it('keeps panes inside the plot', () => {
+    for (const pane of studyLayout(plot, 3).studies) {
+      expect(pane.x).toBe(plot.x)
+      expect(pane.width).toBe(plot.width)
+      expect(pane.y).toBeGreaterThanOrEqual(plot.y)
+    }
   })
 })

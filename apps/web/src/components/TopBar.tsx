@@ -9,7 +9,7 @@ import { LayoutMenu } from './LayoutMenu'
 import { Popover } from './Popover'
 import './TopBar.css'
 
-export type IndicatorId = 'sma' | 'ema'
+export type IndicatorId = 'sma' | 'ema' | 'rsi' | 'macd' | 'volume'
 
 interface TopBarProps {
   symbol: string
@@ -34,8 +34,18 @@ interface TopBarProps {
 
 type OpenMenu = 'symbol' | 'interval' | 'style' | 'indicators' | 'layout' | 'more' | null
 
-const CHART_STYLES = [
-  'Candles',
+const OVERLAY_ITEMS: readonly { id: IndicatorId; label: string; color: string }[] = [
+  { id: 'sma', label: 'SMA 20', color: '#58a6ff' },
+  { id: 'ema', label: 'EMA 50', color: '#f0b90b' },
+]
+
+const PANE_ITEMS: readonly { id: IndicatorId; label: string; color: string }[] = [
+  { id: 'rsi', label: 'RSI 14', color: '#a371f7' },
+  { id: 'macd', label: 'MACD 12 26 9', color: '#58a6ff' },
+  { id: 'volume', label: 'Volume', color: '#8a91a0' },
+]
+
+const CHART_STYLES = [  'Candles',
   'Hollow candles',
   'Volume candles',
   'Line',
@@ -237,27 +247,33 @@ export function TopBar({
             label="Indicators"
           >
             <p className="menu-heading">Overlays</p>
-            <button
-              type="button"
-              className="menu-row"
-              aria-pressed={indicators.sma}
-              onClick={() => onToggleIndicator('sma')}
-            >
-              <span className="legend-swatch" style={{ background: '#58a6ff' }} aria-hidden="true" />
-              <span>SMA 20</span>
-              <Icon name="check" size={15} className={indicators.sma ? '' : 'is-hidden'} />
-            </button>
-            <button
-              type="button"
-              className="menu-row"
-              aria-pressed={indicators.ema}
-              onClick={() => onToggleIndicator('ema')}
-            >
-              <span className="legend-swatch" style={{ background: '#f0b90b' }} aria-hidden="true" />
-              <span>EMA 50</span>
-              <Icon name="check" size={15} className={indicators.ema ? '' : 'is-hidden'} />
-            </button>
-            <p className="popover-hint">RSI, MACD and volume panes are next.</p>
+            {OVERLAY_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="menu-row"
+                aria-pressed={indicators[item.id]}
+                onClick={() => onToggleIndicator(item.id)}
+              >
+                <span className="legend-swatch" style={{ background: item.color }} aria-hidden="true" />
+                <span>{item.label}</span>
+                <Icon name="check" size={15} className={indicators[item.id] ? '' : 'is-hidden'} />
+              </button>
+            ))}
+            <p className="menu-heading">Panes</p>
+            {PANE_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="menu-row"
+                aria-pressed={indicators[item.id]}
+                onClick={() => onToggleIndicator(item.id)}
+              >
+                <span className="legend-swatch" style={{ background: item.color }} aria-hidden="true" />
+                <span>{item.label}</span>
+                <Icon name="check" size={15} className={indicators[item.id] ? '' : 'is-hidden'} />
+              </button>
+            ))}
           </Popover>
         </div>
 
@@ -409,26 +425,32 @@ export function TopBar({
             ))}
 
             <p className="menu-heading">Chart</p>
-            <button
-              type="button"
-              className="menu-row"
-              aria-pressed={indicators.sma}
-              onClick={() => onToggleIndicator('sma')}
-            >
-              <span className="legend-swatch" style={{ background: '#58a6ff' }} aria-hidden="true" />
-              <span>SMA 20</span>
-              <Icon name="check" size={15} className={indicators.sma ? '' : 'is-hidden'} />
-            </button>
-            <button
-              type="button"
-              className="menu-row"
-              aria-pressed={indicators.ema}
-              onClick={() => onToggleIndicator('ema')}
-            >
-              <span className="legend-swatch" style={{ background: '#f0b90b' }} aria-hidden="true" />
-              <span>EMA 50</span>
-              <Icon name="check" size={15} className={indicators.ema ? '' : 'is-hidden'} />
-            </button>
+            {OVERLAY_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="menu-row"
+                aria-pressed={indicators[item.id]}
+                onClick={() => onToggleIndicator(item.id)}
+              >
+                <span className="legend-swatch" style={{ background: item.color }} aria-hidden="true" />
+                <span>{item.label}</span>
+                <Icon name="check" size={15} className={indicators[item.id] ? '' : 'is-hidden'} />
+              </button>
+            ))}
+            {PANE_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="menu-row"
+                aria-pressed={indicators[item.id]}
+                onClick={() => onToggleIndicator(item.id)}
+              >
+                <span className="legend-swatch" style={{ background: item.color }} aria-hidden="true" />
+                <span>{item.label}</span>
+                <Icon name="check" size={15} className={indicators[item.id] ? '' : 'is-hidden'} />
+              </button>
+            ))}
             <button
               type="button"
               className="menu-row"

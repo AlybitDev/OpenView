@@ -3,6 +3,7 @@ import { darkTheme, renderChart, type OverlaySeries } from '../chart/render'
 import { plotRect } from '../chart/layout'
 import { niceTicks, priceExtent, scalePriceExtent, clampPriceZoom, visibleRange, xToIndex, type PlotRect } from '../chart/scales'
 import type { Candle, Viewport } from '../chart/types'
+import type { StudyPane } from '../chart/studies'
 import { panViewport, pinchFactor, visibleBars, zoomViewport, zoomViewportAround } from '../chart/viewport'
 import { formatAxisTime } from '../lib/format'
 import './CandlestickChart.css'
@@ -32,6 +33,8 @@ interface CandlestickChartProps {
   candles: readonly Candle[]
   range: Viewport
   overlays?: readonly OverlaySeries[]
+  /** Lower indicator panes beneath the candles. */
+  studies?: readonly StudyPane[]
   /** Time left in the current candle, shown under the live price tag. */
   countdown?: string
   /** Vertical scale multiplier: 1 fits the visible candles. */
@@ -45,6 +48,7 @@ export function CandlestickChart({
   candles,
   range: requestedRange,
   overlays = [],
+  studies = [],
   countdown,
   priceZoom = 1,
   onRangeChange,
@@ -150,6 +154,7 @@ export function CandlestickChart({
         priceTicks: niceTicks(extent.min, extent.max, 8),
         timeLabel: (time) => formatAxisTime(time, span),
         overlays,
+        studies,
         countdown,
         hover,
         theme: darkTheme,
@@ -157,7 +162,7 @@ export function CandlestickChart({
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [candles, size, hover, range.from, range.to, overlays, countdown, priceZoom])
+  }, [candles, size, hover, range.from, range.to, overlays, studies, countdown, priceZoom])
 
   const ariaLabel = useMemo(() => {
     if (!lastCandle) return 'Candlestick chart with no data'

@@ -1,6 +1,8 @@
 import type { Candle } from './types'
 import { candleWidth, clamp, indexToX, priceToY, yToPrice, type PlotRect, type PriceExtent } from './scales'
-import { formatPrice } from '../lib/format'
+import { studyLayout } from './layout'
+import { studyExtent, type StudyPane } from './studies'
+import { formatCompact, formatPrice } from '../lib/format'
 
 export interface ChartTheme {
   background: string
@@ -47,6 +49,8 @@ export interface RenderInput {
   timeLabel: (time: number) => string
   /** Indicator lines drawn above the candles. */
   overlays?: readonly OverlaySeries[]
+  /** Lower panes drawn beneath the price chart. */
+  studies?: readonly StudyPane[]
   /** Pointer position in CSS pixels, or null when the pointer is outside the plot. */
   hover: { x: number; y: number } | null
   /** Time left in the current candle, drawn under the live price tag. */
@@ -72,11 +76,14 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
     extent,
     priceTicks,
     overlays = [],
+    studies = [],
     timeLabel,
     hover,
     countdown,
     theme,
   } = input
+
+  const { main, studies: studyRects } = studyLayout(plot, studies.length)
 
   ctx.save()
   ctx.fillStyle = theme.background
@@ -84,16 +91,24 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
   ctx.font = AXIS_FONT
   ctx.lineWidth = 1
 
-  drawPriceGrid(ctx, plot, extent, priceTicks, theme)
+  drawPriceGrid(ctx, main, extent, priceTicks, theme)
   drawTimeAxis(ctx, plot, candles, from, to, timeLabel, theme)
-  drawVolume(ctx, plot, candles, from, to, theme)
-  drawCandles(ctx, plot, candles, from, to, extent, theme)
-  if (overlays.length > 0) drawOverlays(ctx, plot, overlays, extent, from, to)
-  drawAxisBorder(ctx, plot, theme)
-  if (lastCloseVisible(from, to, candles.length)) {
-    drawLastPrice(ctx, width, plot, candles, extent, countdown, theme)
+  drawCandles(ctx, main, candles, from, to, extent, theme)
+  if (overlays.length > 0) drawOverlays(ctx, main, overlays, extent, from, to)
+  drawAxisBorder(ctx, main, theme)
+
+  for (let index = 0; index < studies.length; index += 1) {
+    const pane = studyRects[index]
+    const study = studies[index]
+    if (!pane || !study) continue
+    drawStudy(ctx, pane, study, candles, from, to, theme)
+    drawAxisBorder(ctx, pane, theme)
   }
-  if (hover) drawCrosshair(ctx, width, plot, extent, hover, theme)
+
+  if (lastCloseVisible(from, to, candles.length)) {
+    drawLastPrice(ctx, width, main, candles, extent, countdown, theme)
+  }
+  if (hover) drawCrosshair(ctx, width, plot, main, extent, hover, theme)
 
   ctx.restore()
 }
@@ -259,33 +274,117 @@ export function dayBoundaries(
   return xs
 }
 
-function drawVolume(
+function drawStudy(
   ctx: CanvasRenderingContext2D,
-  plot: PlotRect,
+  pane: PlotRect,
+  study: StudyPane,
   candles: readonly Candle[],
   from: number,
   to: number,
   theme: ChartTheme,
 ): void {
-  const paneHeight = Math.round(plot.height * 0.16)
-  if (paneHeight < 8) return
-
-  const bars = volumeBars(candles, from, to, plot, paneHeight)
-  if (bars.length === 0) return
+  const extent = studyExtent(study, from, to)
+  const guides = study.guides ?? (study.histogram ? [0] : [])
 
   ctx.save()
-  ctx.globalAlpha = 0.45
-  for (const bar of bars) {
-    ctx.fillStyle = bar.up ? theme.up : theme.down
-    ctx.fillRect(bar.x, bar.y, bar.width, bar.height)
-  }
-  ctx.restore()
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.rect(pane.x, pane.y, pane.width, pane.height)
+  ctx.clip()
 
   ctx.strokeStyle = theme.grid
   ctx.beginPath()
-  const y = Math.round(plot.y + plot.height - paneHeight) + 0.5
-  ctx.moveTo(plot.x, y)
-  ctx.lineTo(plot.x + plot.width, y)
+  for (const level of guides) {
+    const y = Math.round(priceToY(level, extent, pane)) + 0.5
+    ctx.moveTo(pane.x, y)
+    ctx.lineTo(pane.x + pane.width, y)
+  }
+  ctx.stroke()
+
+  if (study.bars) {
+    const bars = volumeBars(candles, from, to, pane, pane.height)
+    ctx.save()
+    ctx.globalAlpha = 0.45
+    for (const bar of bars) {
+      ctx.fillStyle = bar.up ? theme.up : theme.down
+      ctx.fillRect(bar.x, bar.y, bar.width, bar.height)
+    }
+    ctx.restore()
+  } else {
+    const zero = priceToY(0, extent, pane)
+    const width = Math.max(1, Math.round(candleWidth(pane, to - from) * 0.6))
+
+    if (study.histogram) {
+      for (let index = from; index < to; index += 1) {
+        const value = study.histogram[index]
+        if (value === null || value === undefined) continue
+        const y = priceToY(value, extent, pane)
+        ctx.fillStyle = value >= 0 ? theme.up : theme.down
+        ctx.fillRect(
+          Math.round(indexToX(index, from, to, pane) - width / 2),
+          Math.round(Math.min(y, zero)),
+          width,
+          Math.max(1, Math.round(Math.abs(zero - y))),
+        )
+      }
+    }
+
+    drawStudyLine(ctx, pane, study.values, extent, study.color, from, to)
+    if (study.signal) {
+      drawStudyLine(ctx, pane, study.signal, extent, study.signalColor ?? theme.text, from, to)
+    }
+  }
+
+  ctx.restore()
+
+  // Pane title and gutter values sit outside the clip so they cannot be cut.
+  ctx.fillStyle = study.color
+  ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(study.label, pane.x + 4, pane.y + 9)
+
+  ctx.fillStyle = theme.text
+  for (const level of study.guides ?? [extent.max]) {
+    const y = priceToY(level, extent, pane)
+    if (y < pane.y + 4 || y > pane.y + pane.height - 4) continue
+    ctx.fillText(
+      study.bars ? formatCompact(level) : formatPrice(level),
+      pane.x + pane.width + 8,
+      y,
+    )
+  }
+}
+
+function drawStudyLine(
+  ctx: CanvasRenderingContext2D,
+  pane: PlotRect,
+  values: readonly (number | null)[],
+  extent: PriceExtent,
+  color: string,
+  from: number,
+  to: number,
+): void {
+  ctx.strokeStyle = color
+  ctx.lineWidth = 1.5
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+
+  let started = false
+  for (let index = from; index < to; index += 1) {
+    const value = values[index]
+    if (value === null || value === undefined) {
+      started = false
+      continue
+    }
+    const x = indexToX(index, from, to, pane)
+    const y = priceToY(value, extent, pane)
+    if (started) ctx.lineTo(x, y)
+    else {
+      ctx.moveTo(x, y)
+      started = true
+    }
+  }
   ctx.stroke()
 }
 
@@ -447,35 +546,43 @@ function drawCrosshair(
   ctx: CanvasRenderingContext2D,
   canvasWidth: number,
   plot: PlotRect,
+  main: PlotRect,
   extent: PriceExtent,
   hover: { x: number; y: number },
   theme: ChartTheme,
 ): void {
   const x = Math.round(hover.x) + 0.5
   const y = Math.round(hover.y) + 0.5
+  const inMain = hover.y >= main.y && hover.y <= main.y + main.height
 
   ctx.save()
   ctx.strokeStyle = theme.crosshair
   ctx.setLineDash([4, 4])
   ctx.beginPath()
-  ctx.moveTo(plot.x, y)
-  ctx.lineTo(plot.x + plot.width, y)
+  if (inMain) {
+    ctx.moveTo(main.x, y)
+    ctx.lineTo(main.x + main.width, y)
+  }
   ctx.moveTo(x, plot.y)
   ctx.lineTo(x, plot.y + plot.height)
   ctx.stroke()
   ctx.restore()
 
+  // The price chip only makes sense while the pointer is over the price pane;
+  // a crosshair over a study pane is just the vertical guide.
+  if (!inMain) return
+
   // Price chip in the right-hand gutter, clamped inside the plot vertically.
-  const price = clamp(yToPrice(y, extent, plot), extent.min, extent.max)
+  const price = clamp(yToPrice(y, extent, main), extent.min, extent.max)
   const label = formatPrice(price)
-  const chipWidth = Math.max(0, canvasWidth - (plot.x + plot.width))
+  const chipWidth = Math.max(0, canvasWidth - (main.x + main.width))
   const chipHeight = 18
-  const chipTop = Math.min(Math.max(plot.y, y - chipHeight / 2), plot.y + plot.height - chipHeight)
+  const chipTop = Math.min(Math.max(main.y, y - chipHeight / 2), main.y + main.height - chipHeight)
 
   ctx.fillStyle = theme.labelBackground
-  ctx.fillRect(plot.x + plot.width, chipTop, chipWidth, chipHeight)
+  ctx.fillRect(main.x + main.width, chipTop, chipWidth, chipHeight)
   ctx.fillStyle = theme.label
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillText(label, plot.x + plot.width + 8, chipTop + chipHeight / 2 + 0.5)
+  ctx.fillText(label, main.x + main.width + 8, chipTop + chipHeight / 2 + 0.5)
 }
