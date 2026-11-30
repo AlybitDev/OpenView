@@ -4,6 +4,13 @@ An open-source, self-hosted charting platform for crypto markets. Candlestick an
 
 OpenView is an independent, clean-room implementation. It is not affiliated with, endorsed by, or derived from TradingView.
 
+## Screenshots
+
+| Live chart | Drawing tools |
+|:---:|:---:|
+| ![Live BTCUSDT candlestick chart with volume](docs/screenshots/chart.png) | ![Trendline, Fibonacci retracement and rectangle drawn on the chart](docs/screenshots/drawings.png) |
+| ![Four charts in a 2x2 layout, each showing a different symbol](docs/screenshots/layouts.png) | ![Watchlist with live quotes and symbol details](docs/screenshots/watchlist.png) |
+
 ## Run it
 
 Requires **Node 22.12+**.
