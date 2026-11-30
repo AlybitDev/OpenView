@@ -28,6 +28,7 @@ interface ObjectTreePanelProps {
   canEditDrawings: boolean
   onRemoveDrawing: (id: string) => void
   onClearDrawings: () => void
+  onClose: () => void
 }
 
 type View = 'objects' | 'data'
@@ -52,6 +53,7 @@ export function ObjectTreePanel({
   canEditDrawings,
   onRemoveDrawing,
   onClearDrawings,
+  onClose,
 }: ObjectTreePanelProps) {
   const [view, setView] = useState<View>('objects')
   const info = describeSymbol(symbol)
@@ -90,6 +92,15 @@ export function ObjectTreePanel({
             Data window
           </button>
         </div>
+        <button
+          type="button"
+          className="panel-icon panel-close"
+          title="Close panel"
+          aria-label="Close object tree"
+          onClick={onClose}
+        >
+          <Icon name="close" size={18} />
+        </button>
       </div>
 
       {view === 'objects' ? (

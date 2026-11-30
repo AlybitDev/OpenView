@@ -69,3 +69,23 @@
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* Phones: give the range presets the whole strip; the clock is optional. */
+@media (max-width: 760px) {
+  .chart-footer {
+    gap: 6px;
+    padding: 0 6px;
+  }
+
+  .footer-status {
+    display: none;
+  }
+
+  .range-presets {
+    gap: 0;
+  }
+
+  .range-presets button {
+    padding: 6px 8px;
+  }
+}

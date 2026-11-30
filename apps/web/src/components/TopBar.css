@@ -242,3 +242,44 @@
     margin: 0;
   }
 }
+
+.topbar-mobile {
+  display: none;
+}
+
+/* Phones: keep symbol, interval and history; everything else lives in More. */
+@media (max-width: 760px) {
+  .topbar {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  .topbar-group {
+    gap: 0;
+  }
+
+  .topbar-wide,
+  .topbar .brand-mark {
+    display: none;
+  }
+
+  .topbar-mobile {
+    display: flex;
+  }
+
+  .topbar-divider {
+    margin: 0 2px;
+  }
+
+  .symbol-button {
+    padding: 5px 6px;
+  }
+
+  .popover.mobile-more {
+    right: 0;
+    left: auto;
+    min-width: 216px;
+    max-height: min(72vh, 520px);
+    overflow-y: auto;
+  }
+}

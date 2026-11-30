@@ -39,3 +39,10 @@
 .right-rail-help {
   margin-top: auto;
 }
+
+/* Phones: panel entry points live in the top bar's More menu. */
+@media (max-width: 760px) {
+  .right-rail {
+    display: none;
+  }
+}

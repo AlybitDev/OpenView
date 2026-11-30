@@ -9,6 +9,9 @@ interface ToolRailProps {
   magnet: boolean
   locked: boolean
   hidden: boolean
+  /** Mobile drawer state; ignored on wide screens. */
+  open: boolean
+  onClose: () => void
   onTool: (tool: Tool) => void
   onToggleMagnet: () => void
   onToggleLock: () => void
@@ -34,6 +37,8 @@ export function ToolRail({
   magnet,
   locked,
   hidden,
+  open,
+  onClose,
   onTool,
   onToggleMagnet,
   onToggleLock,
@@ -78,10 +83,54 @@ export function ToolRail({
     if (closing) triggerRefs.current[closing]?.focus()
   }
 
+  function closeDrawer() {
+    setOpenMenu(null)
+    onClose()
+    document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+  }
+
+  // Escape closes the drawer when no drawing submenu is open; the submenu's
+  // capture listener handles that case first and stops propagation.
+  useEffect(() => {
+    if (!open) return
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      // Above the phone breakpoint the drawer is not shown, so Escape belongs
+      // to the chart's own handler.
+      if (!window.matchMedia('(max-width: 760px)').matches) return
+      // Do not let the same Escape reset the active tool via DrawingLayer.
+      event.preventDefault()
+      event.stopPropagation()
+      setOpenMenu(null)
+      onClose()
+      document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+    }
+
+    document.addEventListener('keydown', handleEscape)
+    return () => document.removeEventListener('keydown', handleEscape)
+  }, [open, onClose])
+
   function choose(item: ToolItem) {
     if (!item.tool) return
     onTool(item.tool)
-    closeMenu()
+    // Only the narrow-screen drawer hides the rail; above it, focus returns to
+    // the submenu trigger like any other menu selection.
+    if (open && window.matchMedia('(max-width: 760px)').matches) {
+      setOpenMenu(null)
+      document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+    } else {
+      closeMenu()
+    }
+  }
+
+  /** Cursor and Select are direct buttons, not submenu items. */
+  function selectDirect(next: Tool) {
+    onTool(next)
+    setOpenMenu(null)
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+    }
   }
 
   function handleMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -101,17 +150,35 @@ export function ToolRail({
   }
 
   return (
-    <nav className="tool-rail" aria-label="Drawing tools">
-      <div className="rail-buttons">
+    <>
+      {open && (
         <button
+          type="button"
+          className="rail-backdrop"
+          aria-label="Close drawing tools"
+          onClick={closeDrawer}
+        />
+      )}
+      <nav
+        className={open ? 'tool-rail is-open' : 'tool-rail'}
+        aria-label="Drawing tools"
+      >
+        <div className="rail-buttons">
+          <button
+            type="button"
+            className="rail-button rail-close"
+            title="Close tools"
+            aria-label="Close drawing tools"
+            onClick={closeDrawer}
+          >
+            <Icon name="close" size={18} />
+          </button>
+          <button
           type="button"
           className={tool === 'cursor' ? 'rail-button is-active' : 'rail-button'}
           title="Cursor — pan and crosshair"
           aria-pressed={tool === 'cursor'}
-          onClick={() => {
-            onTool('cursor')
-            setOpenMenu(null)
-          }}
+          onClick={() => selectDirect('cursor')}
         >
           <Icon name="cursor" size={21} />
         </button>
@@ -120,10 +187,7 @@ export function ToolRail({
           className={tool === 'select' ? 'rail-button is-active' : 'rail-button'}
           title="Select — click a drawing to select, drag to move"
           aria-pressed={tool === 'select'}
-          onClick={() => {
-            onTool('select')
-            setOpenMenu(null)
-          }}
+          onClick={() => selectDirect('select')}
         >
           <Icon name="shapes" size={21} />
         </button>
@@ -278,6 +342,7 @@ export function ToolRail({
         </div>
       )}
     </nav>
+    </>
   )
 }
 

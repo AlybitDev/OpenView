@@ -16,6 +16,7 @@ interface AlertsPanelProps {
   onCreate: (input: { symbol: string; condition: AlertCondition; price: number }) => void
   onRemove: (id: string) => void
   onSelectSymbol: (symbol: string) => void
+  onClose: () => void
 }
 
 type View = 'alerts' | 'log'
@@ -42,6 +43,7 @@ export function AlertsPanel({
   onCreate,
   onRemove,
   onSelectSymbol,
+  onClose,
 }: AlertsPanelProps) {
   const [view, setView] = useState<View>('alerts')
   const [creating, setCreating] = useState(false)
@@ -95,6 +97,15 @@ export function AlertsPanel({
             Log
           </button>
         </div>
+        <button
+          type="button"
+          className="panel-icon panel-close"
+          title="Close panel"
+          aria-label="Close alerts"
+          onClick={onClose}
+        >
+          <Icon name="close" size={18} />
+        </button>
       </div>
 
       <div className="alert-toolbar">
