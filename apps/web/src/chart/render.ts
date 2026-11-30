@@ -346,12 +346,17 @@ function drawStudy(
 
   ctx.fillStyle = theme.text
   for (const level of study.guides ?? [extent.max]) {
-    const y = priceToY(level, extent, pane)
-    if (y < pane.y + 4 || y > pane.y + pane.height - 4) continue
+    // Clamp into the pane: an auto-fit maximum maps exactly to the top edge,
+    // where an unclamped label would be rejected and the pane would show no
+    // numeric scale at all.
+    const labelY = Math.min(
+      Math.max(priceToY(level, extent, pane), pane.y + 4),
+      pane.y + pane.height - 4,
+    )
     ctx.fillText(
       study.bars ? formatCompact(level) : formatPrice(level),
       pane.x + pane.width + 8,
-      y,
+      labelY,
     )
   }
 }

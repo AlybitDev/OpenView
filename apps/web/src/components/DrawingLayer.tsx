@@ -417,6 +417,14 @@ export function DrawingLayer({
     if (tool === 'cursor' || candles.length === 0 || hidden || locked) return
 
     const { point, raw, x, y } = toPoint(event)
+    // The canvas covers the study panes too. Tools that create or erase
+    // drawings only apply to the price area; a click below it is not a chart
+    // gesture. Selection still handles the click so it can clear a selection.
+    const { plot } = context
+    const inPlot =
+      x >= plot.x && x <= plot.x + plot.width && y >= plot.y && y <= plot.y + plot.height
+    if (tool !== 'select' && !inPlot) return
+
     event.currentTarget.setPointerCapture(event.pointerId)
 
     if (tool === 'select') {
