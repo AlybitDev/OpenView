@@ -13,6 +13,7 @@ export type IconName =
   | 'calendar'
   | 'camera'
   | 'candle'
+  | 'channel'
   | 'chat'
   | 'check'
   | 'chevronDown'
@@ -105,6 +106,12 @@ const ICONS: Record<IconName, ReactNode> = {
       <path d="M7 3v4M7 17v4M17 5v3M17 16v5" />
       <rect x="4.5" y="7" width="5" height="10" rx=".6" />
       <rect x="14.5" y="8" width="5" height="8" rx=".6" />
+    </>
+  ),
+  channel: (
+    <>
+      <path d="M3.5 16 14 5.5" />
+      <path d="M10 18.5 20.5 8" />
     </>
   ),
   chat: (

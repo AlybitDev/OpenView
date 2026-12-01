@@ -91,7 +91,7 @@ Legend: [x] implemented · [ ] planned
 - [x] Horizontal ray
 - [x] Vertical line
 - [x] Cross line
-- [ ] Parallel channel
+- [x] Parallel channel
 - [ ] Regression trend
 - [ ] Flat top/bottom
 - [ ] Disjoint channel

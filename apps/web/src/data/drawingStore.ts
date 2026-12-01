@@ -24,6 +24,7 @@ const KINDS: readonly DrawingKind[] = [
   'crossline',
   'rectangle',
   'fibonacci',
+  'parallel-channel',
 ]
 
 type Bucket = Record<string, Drawing[]>

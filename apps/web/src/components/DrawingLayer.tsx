@@ -9,6 +9,7 @@ import {
   lineSpan,
   measureBetween,
   moveAnchor,
+  parallelChannelLine,
   removeDrawing,
   rayEnd,
   snapPrice,
@@ -52,8 +53,9 @@ export type Tool =
   | 'crossline'
   | 'rectangle'
   | 'fibonacci'
+  | 'parallel-channel'
 
-/** Tools that create a drawing when the pointer gesture ends. */
+/** Tools that create drawings from pointer gestures. */
 type DrawTool = Exclude<Tool, 'cursor' | 'select' | 'measure' | 'eraser'>
 
 export const DRAWING_COLOR = '#f0b90b'
@@ -98,7 +100,8 @@ export interface DrawingLayerProps {
 interface Preview {
   /** Tool that started the gesture: changing tools mid-drag must not change it. */
   kind: DrawTool
-  start: DrawingPoint
+  /** Anchors committed by earlier clicks; a two-point tool starts with one. */
+  anchors: DrawingPoint[]
   /** Pointer-down position in pixels: the click threshold must not use the
    *  rounded anchor, which can be half a slot away. */
   startX: number
@@ -233,7 +236,7 @@ export function DrawingLayer({
           {
             id: 'preview',
             kind: preview.kind,
-            points: [preview.start, preview.current],
+            points: [...preview.anchors, preview.current],
             color: DRAWING_COLOR,
           },
           context,
@@ -322,12 +325,14 @@ export function DrawingLayer({
 
   // The eraser and ruler are transient: leaving the tool drops the state they
   // own. Selection survives a tool change, so this is narrower than the reset
-  // above.
+  // above. A multi-click preview also belongs to the tool that started it.
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect
     if (tool !== 'measure') setMeasure(null)
     if (tool !== 'eraser') erasingRef.current = false
     if (tool !== 'measure') measuringRef.current = false
+    // oxlint-disable-next-line react/set-state-in-effect
+    setPreview((current) => (current && current.kind !== tool ? null : current))
   }, [tool])
 
   const deleteSelected = useCallback(() => {
@@ -427,6 +432,20 @@ export function DrawingLayer({
 
     event.currentTarget.setPointerCapture(event.pointerId)
 
+    if (preview?.kind === 'parallel-channel') {
+      // Multi-click tool: each press adds the next anchor, and the third one
+      // commits. No click-threshold logic, so a drag-and-release also works.
+      const anchors = [...preview.anchors, point]
+      if (anchors.length < 3) {
+        setPreview({ ...preview, anchors, current: point })
+        return
+      }
+      setPreview(null)
+      commit([...drawings, newDrawing(preview.kind, anchors)])
+      onToolDone()
+      return
+    }
+
     if (tool === 'select') {
       // A study pane is outside the drawings, so a click there just clears the
       // selection instead of hit-testing shapes whose bodies are clipped above.
@@ -482,7 +501,7 @@ export function DrawingLayer({
       return
     }
 
-    setPreview({ kind: tool as DrawTool, start: point, startX: x, startY: y, current: point })
+    setPreview({ kind: tool as DrawTool, anchors: [point], startX: x, startY: y, current: point })
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
@@ -543,12 +562,16 @@ export function DrawingLayer({
 
     if (!preview) return
 
+    // Channels commit on the third press, not on release.
+    if (preview.kind === 'parallel-channel') return
+
     const { point, x, y } = toPoint(event)
+
     const isClick = Math.hypot(x - preview.startX, y - preview.startY) < 5
 
     setPreview(null)
     if (isClick) return
-    commit([...drawings, newDrawing(preview.kind, [preview.start, point])])
+    commit([...drawings, newDrawing(preview.kind, [...preview.anchors, point])])
     onToolDone()
   }
 
@@ -727,6 +750,31 @@ function drawDrawing(
           ctx.stroke()
           ctx.fillText(`${(level * 100).toFixed(1)}%`, context.plot.x + 4, y - 2)
         }
+        break
+      }
+      case 'parallel-channel': {
+        const offset = drawing.points[2]
+        if (!offset) break
+        const c = drawingToScreen(offset, context)
+        const [offsetStart, offsetEnd] = parallelChannelLine(a, b, c)
+
+        ctx.save()
+        ctx.globalAlpha = 0.1
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+        ctx.lineTo(offsetEnd.x, offsetEnd.y)
+        ctx.lineTo(offsetStart.x, offsetStart.y)
+        ctx.closePath()
+        ctx.fill()
+        ctx.restore()
+
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+        ctx.moveTo(offsetStart.x, offsetStart.y)
+        ctx.lineTo(offsetEnd.x, offsetEnd.y)
+        ctx.stroke()
         break
       }
       default: {

@@ -25,6 +25,7 @@ const DRAWING_LABELS: Record<DrawingKind, string> = {
   crossline: 'Crossline',
   rectangle: 'Rectangle',
   fibonacci: 'Fib retracement',
+  'parallel-channel': 'Parallel channel',
 }
 
 export function drawingLabel(kind: DrawingKind): string {

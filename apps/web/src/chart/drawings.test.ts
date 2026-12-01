@@ -10,6 +10,7 @@ import {
   hitTestAnchor,
   measureBetween,
   moveAnchor,
+  parallelChannelLine,
   removeDrawing,
   screenToDrawing,
   snapPrice,
@@ -166,6 +167,68 @@ describe('fibonacci', () => {
 
   it('misses between levels', () => {
     expect(hitTest(fibonacci, { x: 50, y: 70 }, context, 3)).toBe(false)
+  })
+})
+
+const channel: Drawing = createDrawing(
+  'parallel-channel',
+  [
+    { index: 0, price: 100 },
+    { index: 9, price: 200 },
+    { index: 0, price: 150 },
+  ],
+  { id: 'channel', color: '#f0b90b' },
+)
+
+describe('parallel channels', () => {
+  // The anchors map to (5,100), (95,0) and (5,50); the offset line runs to
+  // (95,-50), so the channel is a parallelogram between y = 50 and y = 0 at
+  // the middle of the plot.
+  it('places the offset line through the third anchor with the base slope', () => {
+    const [from, to] = parallelChannelLine({ x: 5, y: 100 }, { x: 95, y: 0 }, { x: 5, y: 50 })
+    expect(from).toEqual({ x: 5, y: 50 })
+    expect(to).toEqual({ x: 95, y: -50 })
+  })
+
+  it('keeps the base span when the third anchor is clicked mid-channel', () => {
+    const [from, to] = parallelChannelLine({ x: 5, y: 100 }, { x: 95, y: 0 }, { x: 50, y: 25 })
+    expect(from).toEqual({ x: 5, y: 75 })
+    expect(to).toEqual({ x: 95, y: -25 })
+  })
+
+  it('keeps a vertical baseline vertical', () => {
+    const [from, to] = parallelChannelLine({ x: 40, y: 90 }, { x: 40, y: 10 }, { x: 60, y: 70 })
+    expect(from).toEqual({ x: 60, y: 70 })
+    expect(to).toEqual({ x: 60, y: -10 })
+  })
+
+  it('hits both lines', () => {
+    expect(hitTest(channel, { x: 50, y: 50 }, context)).toBe(true)
+    expect(hitTest(channel, { x: 50, y: 0 }, context)).toBe(true)
+  })
+
+  it('hits the filled area between the lines', () => {
+    expect(hitTest(channel, { x: 50, y: 25 }, context)).toBe(true)
+  })
+
+  it('misses outside the channel', () => {
+    expect(hitTest(channel, { x: 50, y: -20 }, context)).toBe(false)
+    expect(hitTest(channel, { x: 50, y: 80 }, context)).toBe(false)
+  })
+
+  it('respects the tolerance', () => {
+    expect(hitTest(channel, { x: 50, y: -4 }, context, 6)).toBe(true)
+    expect(hitTest(channel, { x: 50, y: -4 }, context, 1)).toBe(false)
+  })
+
+  it('ignores a channel without its offset anchor', () => {
+    const broken: Drawing = {
+      id: 'broken',
+      kind: 'parallel-channel',
+      points: channel.points.slice(0, 2),
+      color: '#fff',
+    }
+    expect(hitTest(broken, { x: 50, y: 0 }, context)).toBe(false)
   })
 })
 

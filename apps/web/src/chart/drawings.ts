@@ -24,13 +24,15 @@ export type DrawingKind =
   | 'crossline'
   | 'rectangle'
   | 'fibonacci'
+  | 'parallel-channel'
 
 export interface Drawing {
   id: string
   kind: DrawingKind
   /**
    * trendline, ray, extended and angle: [start, end]; horizontal,
-   * horizontal-ray, vertical and crossline: [anchor]
+   * horizontal-ray, vertical and crossline: [anchor]; parallel channel:
+   * [base start, base end, offset]
    */
   points: DrawingPoint[]
   color: string
@@ -132,6 +134,21 @@ export function hitTest(
       const y = a.y + (b.y - a.y) * level
       return Math.abs(point.y - y) <= tolerance
     })
+  }
+
+  if (drawing.kind === 'parallel-channel') {
+    const offset = drawing.points[2]
+    if (!offset) return false
+    const c = drawingToScreen(offset, context)
+    const [offsetStart, offsetEnd] = parallelChannelLine(a, b, c)
+    if (
+      distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance ||
+      distanceToSegment(point.x, point.y, offsetStart.x, offsetStart.y, offsetEnd.x, offsetEnd.y) <=
+        tolerance
+    ) {
+      return true
+    }
+    return pointInPolygon(point, [a, b, offsetEnd, offsetStart])
   }
 
   return distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance
@@ -281,6 +298,35 @@ export function lineSpan(a: ScreenPoint, b: ScreenPoint, plot: PlotRect): [Scree
 }
 
 /**
+ * Screen-space endpoints of a parallel channel's second line. The third anchor
+ * sets the line's offset; it keeps the baseline's slope and spans the same time
+ * range, so a click in the middle of the channel widens it instead of sliding
+ * the line sideways.
+ */
+export function parallelChannelLine(
+  a: ScreenPoint,
+  b: ScreenPoint,
+  offset: ScreenPoint,
+): [ScreenPoint, ScreenPoint] {
+  const dx = b.x - a.x
+
+  if (dx === 0) {
+    // A vertical baseline has no horizontal span; keep the vertical extent and
+    // shift it by the same amount as the third anchor.
+    return [
+      { x: offset.x, y: offset.y },
+      { x: offset.x, y: b.y + (offset.y - a.y) },
+    ]
+  }
+
+  const slope = (b.y - a.y) / dx
+  return [
+    { x: a.x, y: offset.y + slope * (a.x - offset.x) },
+    { x: b.x, y: offset.y + slope * (b.x - offset.x) },
+  ]
+}
+
+/**
  * Screen-space angle of `a -> b` in degrees, counter-clockwise from the +x
  * axis. Pixels grow downwards, so the sign is flipped to make a rising line
  * positive. The trend-angle tool labels its segment with this value.
@@ -348,4 +394,29 @@ function distanceToLine(
   if (length === 0) return Math.hypot(px - ax, py - ay)
 
   return Math.abs((px - ax) * dy - (py - ay) * dx) / length
+}
+
+/**
+ * Ray-casting point-in-polygon test. The polygon may be convex or concave;
+ * a degenerate (zero-area) shape never contains a point.
+ */
+function pointInPolygon(point: ScreenPoint, polygon: readonly ScreenPoint[]): boolean {
+  let inside = false
+  let previous = polygon[polygon.length - 1]
+
+  for (const current of polygon) {
+    if (!previous) return false
+    const crosses = (current.y > point.y) !== (previous.y > point.y)
+    if (
+      crosses &&
+      point.x <
+        ((previous.x - current.x) * (point.y - current.y)) / (previous.y - current.y) +
+          current.x
+    ) {
+      inside = !inside
+    }
+    previous = current
+  }
+
+  return inside
 }
