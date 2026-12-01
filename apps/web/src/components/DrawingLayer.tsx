@@ -179,6 +179,10 @@ export function DrawingLayer({
   const dragRef = useRef<Drag | null>(null)
   const erasingRef = useRef(false)
   const measuringRef = useRef(false)
+  /** The pointer that owns the current gesture; other pointers are ignored. */
+  const activePointerRef = useRef<number | null>(null)
+  /** A two-point preview is waiting for its second click, not a held drag. */
+  const awaitingSecondClickRef = useRef(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const coarsePointer = useMediaQuery('(any-pointer: coarse)')
@@ -286,6 +290,8 @@ export function DrawingLayer({
     dragRef.current = null
     erasingRef.current = false
     measuringRef.current = false
+    activePointerRef.current = null
+    awaitingSecondClickRef.current = false
     setDragPreview(null)
     setPreview(null)
     setMeasure(null)
@@ -358,6 +364,7 @@ export function DrawingLayer({
     if (tool !== 'measure') setMeasure(null)
     if (tool !== 'eraser') erasingRef.current = false
     if (tool !== 'measure') measuringRef.current = false
+    awaitingSecondClickRef.current = false
     // oxlint-disable-next-line react/set-state-in-effect
     setPreview((current) => (current && current.kind !== tool ? null : current))
   }, [tool])
@@ -467,6 +474,11 @@ export function DrawingLayer({
   }
 
   function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
+    // Placement is a primary mouse/pen/touch action; a right-click or a
+    // second pointer must not start or finish a shape.
+    if (event.button !== 0) return
+    if (!event.isPrimary) return
+    if (activePointerRef.current !== null) return
     if (tool === 'cursor' || candles.length === 0 || hidden || locked) return
 
     const { point, raw, x, y } = toPoint(event)
@@ -483,6 +495,7 @@ export function DrawingLayer({
     if (event.pointerType === 'touch') event.preventDefault()
 
     event.currentTarget.setPointerCapture(event.pointerId)
+    activePointerRef.current = event.pointerId
 
     if (preview && THREE_CLICK_TOOLS.has(preview.kind)) {
       // Multi-click tool: each press adds the next anchor, and the third one
@@ -515,7 +528,22 @@ export function DrawingLayer({
         }
       }
       setPreview(null)
+      awaitingSecondClickRef.current = false
       commit([...drawings, newDrawing(preview.kind, anchors)])
+      onToolDone()
+      return
+    }
+
+    if (preview) {
+      // A two-point tool whose first point was clicked: this press finishes
+      // the shape. Repeating the same point cancels it instead of leaving a
+      // zero-length drawing.
+      const kind = preview.kind
+      const commits = isDrag({ x: preview.startX, y: preview.startY }, { x, y })
+      setPreview(null)
+      awaitingSecondClickRef.current = false
+      if (!commits) return
+      commit([...drawings, newDrawing(kind, [...preview.anchors, point])])
       onToolDone()
       return
     }
@@ -587,6 +615,8 @@ export function DrawingLayer({
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!event.isPrimary) return
+    if (activePointerRef.current !== null && event.pointerId !== activePointerRef.current) return
     if (hidden || locked) return
 
     if (erasingRef.current) {
@@ -616,6 +646,8 @@ export function DrawingLayer({
   }
 
   function handlePointerUp(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (event.pointerId !== activePointerRef.current) return
+    activePointerRef.current = null
     if (erasingRef.current) {
       erasingRef.current = false
       return
@@ -646,15 +678,26 @@ export function DrawingLayer({
 
     if (!preview) return
 
+    // An armed preview waits for a press; a release must not finish it. That
+    // matters when the press was rejected outside the price area (for example
+    // on a study pane) and the pointer then travelled back into the plot.
+    if (awaitingSecondClickRef.current) return
+
     // Channels commit on the third press, not on release.
     if (THREE_CLICK_TOOLS.has(preview.kind)) return
 
     const { point, x, y } = toPoint(event)
 
     const isClick = !isDrag({ x: preview.startX, y: preview.startY }, { x, y })
+    if (isClick) {
+      // Click-to-start stays armed: the pointer can move without a button and
+      // the next click finishes the shape.
+      awaitingSecondClickRef.current = true
+      return
+    }
 
     setPreview(null)
-    if (isClick) return
+    awaitingSecondClickRef.current = false
     commit([...drawings, newDrawing(preview.kind, [...preview.anchors, point])])
     onToolDone()
   }
@@ -666,7 +709,9 @@ export function DrawingLayer({
    * that never moved is still discarded, and a three-click channel keeps its
    * collected anchors so the next click can finish it.
    */
-  function handlePointerCancel() {
+  function handlePointerCancel(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (event.pointerId !== activePointerRef.current) return
+    activePointerRef.current = null
     const drag = dragRef.current
     if (drag && dragPreview && !sameDrawing(dragPreview, drag.original)) {
       commit(drawings.map((drawing) => (drawing.id === dragPreview.id ? dragPreview : drawing)))
@@ -675,6 +720,8 @@ export function DrawingLayer({
     }
 
     if (preview) {
+      // A preview waiting for its second click has no gesture to cancel.
+      if (awaitingSecondClickRef.current) return
       const action = cancelAction(
         THREE_CLICK_TOOLS.has(preview.kind),
         { x: preview.startX, y: preview.startY },
@@ -791,6 +838,13 @@ export function DrawingLayer({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
+        onLostPointerCapture={(event) => {
+          if (activePointerRef.current !== event.pointerId) return
+          // Capture can vanish before a release (an OS gesture, a browser
+          // hand-off). Drop the whole gesture rather than leaving the eraser
+          // armed or a drag preview attached to a pointer that is gone.
+          clearInteraction()
+        }}
       />
     </div>
   )

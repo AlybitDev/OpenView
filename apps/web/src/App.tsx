@@ -104,7 +104,7 @@ export default function App() {
   const [indicatorDialog, setIndicatorDialog] = useState(false)
   const indicatorOpenerRef = useRef<HTMLElement | null>(null)
   const [magnet, setMagnet] = useState<MagnetMode>('off')
-  const [keepDrawing, setKeepDrawing] = useState(false)
+  const [keepDrawing, setKeepDrawing] = useState(true)
   const [locked, setLocked] = useState(false)
   const [drawingsHidden, setDrawingsHidden] = useState(false)
   const [panel, setPanel] = useState<SidePanelId | null>(null)
