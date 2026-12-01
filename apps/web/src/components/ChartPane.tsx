@@ -2,7 +2,7 @@ import type { Candle, Interval } from '@openview/shared'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type { Drawing, MagnetMode } from '../chart/drawings'
 import { ema, macd, rsi, sma } from '../chart/indicators'
-import { presetCutoff, rangeForPreset, type RangePreset } from '../chart/ranges'
+import { presetCovered, presetCutoff, rangeForPreset, type RangePreset } from '../chart/ranges'
 import {
   advanceReplay,
   followWindow,
@@ -379,11 +379,18 @@ export function ChartPane({
     const apply = (series: Candle[]) => {
       const next = rangeForPreset(series, preset) ?? command.range
       setStoredRange(next)
-      setPreset(preset)
+      // A resync can abort the load and leave a short series. Do not keep the
+      // preset label on data that cannot cover its span.
+      setPreset(presetCovered(series, preset) ? preset : null)
       onRangeApplied(paneId)
     }
 
     const series = candlesRef.current
+    if (presetCovered(series, preset)) {
+      apply(series)
+      return
+    }
+
     const newest = series[series.length - 1]
     const cutoff = newest ? presetCutoff(preset, newest.time) : null
     const oldest = series[0]

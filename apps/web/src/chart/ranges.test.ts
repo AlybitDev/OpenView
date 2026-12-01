@@ -1,6 +1,6 @@
 import type { Candle } from '@openview/shared'
 import { describe, expect, it } from 'vitest'
-import { presetCutoff, rangeForPreset } from './ranges.ts'
+import { presetCovered, presetCutoff, rangeForPreset } from './ranges.ts'
 
 const HOUR = 60 * 60 * 1000
 const START = Date.UTC(2026, 10, 1)
@@ -28,6 +28,23 @@ describe('presetCutoff', () => {
     const newest = Date.UTC(2026, 10, 30, 12)
     expect(presetCutoff('YTD', newest)).toBe(Date.UTC(2026, 0, 1))
     expect(presetCutoff('All', newest)).toBeNull()
+  })
+})
+
+describe('presetCovered', () => {
+  it('rejects a preset longer than the loaded window', () => {
+    const candles = hourly(100)
+    expect(presetCovered(candles, '1D')).toBe(true)
+    expect(presetCovered(candles, '3M')).toBe(false)
+  })
+
+  it('accepts a preset once enough history is loaded', () => {
+    expect(presetCovered(hourly(2200), '3M')).toBe(true)
+  })
+
+  it('keeps All tied to having data', () => {
+    expect(presetCovered([], 'All')).toBe(false)
+    expect(presetCovered(hourly(1), 'All')).toBe(true)
   })
 })
 
