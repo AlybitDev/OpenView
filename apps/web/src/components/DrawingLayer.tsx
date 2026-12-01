@@ -179,6 +179,8 @@ export function DrawingLayer({
   const dragRef = useRef<Drag | null>(null)
   const erasingRef = useRef(false)
   const measuringRef = useRef(false)
+  /** A two-point preview is waiting for its second click, not a held drag. */
+  const awaitingSecondClickRef = useRef(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const coarsePointer = useMediaQuery('(any-pointer: coarse)')
@@ -286,6 +288,7 @@ export function DrawingLayer({
     dragRef.current = null
     erasingRef.current = false
     measuringRef.current = false
+    awaitingSecondClickRef.current = false
     setDragPreview(null)
     setPreview(null)
     setMeasure(null)
@@ -358,6 +361,7 @@ export function DrawingLayer({
     if (tool !== 'measure') setMeasure(null)
     if (tool !== 'eraser') erasingRef.current = false
     if (tool !== 'measure') measuringRef.current = false
+    awaitingSecondClickRef.current = false
     // oxlint-disable-next-line react/set-state-in-effect
     setPreview((current) => (current && current.kind !== tool ? null : current))
   }, [tool])
@@ -515,7 +519,22 @@ export function DrawingLayer({
         }
       }
       setPreview(null)
+      awaitingSecondClickRef.current = false
       commit([...drawings, newDrawing(preview.kind, anchors)])
+      onToolDone()
+      return
+    }
+
+    if (preview) {
+      // A two-point tool whose first point was clicked: this press finishes
+      // the shape. Repeating the same point cancels it instead of leaving a
+      // zero-length drawing.
+      const kind = preview.kind
+      const commits = isDrag({ x: preview.startX, y: preview.startY }, { x, y })
+      setPreview(null)
+      awaitingSecondClickRef.current = false
+      if (!commits) return
+      commit([...drawings, newDrawing(kind, [...preview.anchors, point])])
       onToolDone()
       return
     }
@@ -652,9 +671,15 @@ export function DrawingLayer({
     const { point, x, y } = toPoint(event)
 
     const isClick = !isDrag({ x: preview.startX, y: preview.startY }, { x, y })
+    if (isClick) {
+      // Click-to-start stays armed: the pointer can move without a button and
+      // the next click finishes the shape.
+      awaitingSecondClickRef.current = true
+      return
+    }
 
     setPreview(null)
-    if (isClick) return
+    awaitingSecondClickRef.current = false
     commit([...drawings, newDrawing(preview.kind, [...preview.anchors, point])])
     onToolDone()
   }
@@ -675,6 +700,8 @@ export function DrawingLayer({
     }
 
     if (preview) {
+      // A preview waiting for its second click has no gesture to cancel.
+      if (awaitingSecondClickRef.current) return
       const action = cancelAction(
         THREE_CLICK_TOOLS.has(preview.kind),
         { x: preview.startX, y: preview.startY },
