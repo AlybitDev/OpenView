@@ -754,7 +754,15 @@ function drawDrawing(
       }
       case 'parallel-channel': {
         const offset = drawing.points[2]
-        if (!offset) break
+        if (!offset) {
+          // Before the third click the preview has only the base; stroke it so
+          // the first click already gives placement feedback.
+          ctx.beginPath()
+          ctx.moveTo(a.x, a.y)
+          ctx.lineTo(b.x, b.y)
+          ctx.stroke()
+          break
+        }
         const c = drawingToScreen(offset, context)
         const [offsetStart, offsetEnd] = parallelChannelLine(a, b, c)
 
