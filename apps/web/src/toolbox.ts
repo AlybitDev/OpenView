@@ -243,6 +243,25 @@ export function allToolItems(): ToolItem[] {
   return TOOL_MENUS.flatMap((menu) => menu.sections.flatMap((section) => section.items))
 }
 
+export interface ToolEntry {
+  menu: ToolMenu
+  item: ToolItem
+}
+
+/** Every catalogue item with its owning menu, in menu/section order. */
+export function allToolEntries(): ToolEntry[] {
+  return TOOL_MENUS.flatMap((menu) =>
+    menu.sections.flatMap((section) => section.items.map((item) => ({ menu, item }))),
+  )
+}
+
+/** Entries whose label contains `query`, case-insensitively. Empty query = none. */
+export function searchToolEntries(query: string): ToolEntry[] {
+  const normalized = query.trim().toLowerCase()
+  if (!normalized) return []
+  return allToolEntries().filter((entry) => entry.item.label.toLowerCase().includes(normalized))
+}
+
 /** Toolbar labels for the tools that exist today, used by tests and tooltips. */
 export function implementedTools(): Tool[] {
   return allToolItems().flatMap((item) => (item.tool === undefined ? [] : [item.tool]))
