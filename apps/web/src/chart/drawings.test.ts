@@ -632,6 +632,74 @@ describe('pitchforks', () => {
   })
 })
 
+describe('Schiff pitchforks', () => {
+  // Same anchors as the standard fork: (5,20), (25,30) and (65,10). Schiff
+  // keeps the first anchor's x but starts the median halfway down to the base
+  // start, at (5,25), which changes the median slope and the parallel tines.
+  const schiff: Drawing = createDrawing(
+    'schiff-pitchfork',
+    [
+      { index: 0, price: 180 },
+      { index: 2, price: 170 },
+      { index: 6, price: 190 },
+    ],
+    { id: 'schiff', color: '#f0b90b' },
+  )
+
+  it('starts the median halfway between the first anchor and the base', () => {
+    const geometry = pitchforkScreens(schiff, context)
+    expect(geometry).not.toBeNull()
+    if (!geometry) return
+    expect(geometry.median[0].x).toBe(5)
+    expect(geometry.median[0].y).toBeCloseTo(25, 6)
+    expect(geometry.median[1].x).toBe(100)
+    expect(geometry.median[1].y).toBeCloseTo(13.125, 6)
+  })
+
+  it('still bisects the base and keeps both tines parallel', () => {
+    const geometry = pitchforkScreens(schiff, context)
+    expect(geometry).not.toBeNull()
+    if (!geometry) return
+
+    const slope = ([from, to]: [{ x: number; y: number }, { x: number; y: number }]) =>
+      (to.y - from.y) / (to.x - from.x)
+    expect(slope(geometry.median)).toBeCloseTo(-0.125, 6)
+    expect(slope(geometry.tines[0])).toBeCloseTo(-0.125, 6)
+    expect(slope(geometry.tines[1])).toBeCloseTo(-0.125, 6)
+
+    // The median still passes exactly through the base midpoint (45, 20).
+    expect(geometry.median[0].y + slope(geometry.median) * (45 - 5)).toBeCloseTo(20, 6)
+    expect(geometry.tines[0][1].x).toBe(100)
+    expect(geometry.tines[0][1].y).toBeCloseTo(20.625, 6)
+    expect(geometry.tines[1][1].x).toBe(100)
+    expect(geometry.tines[1][1].y).toBeCloseTo(5.625, 6)
+  })
+
+  it('leaves the handles on the three anchors', () => {
+    const anchors = drawingAnchors(schiff, context)
+    expect(anchors).toHaveLength(3)
+    expect(anchors[0]?.x).toBe(5)
+    expect(anchors[0]?.y).toBeCloseTo(20, 6)
+    expect(anchors[1]?.x).toBe(25)
+    expect(anchors[1]?.y).toBeCloseTo(30, 6)
+    expect(anchors[2]?.x).toBe(65)
+    expect(anchors[2]?.y).toBeCloseTo(10, 6)
+    // The median's shifted start is not a fourth handle.
+    expect(hitTestAnchor(schiff, { x: 5, y: 25 }, context, 4)).toBe(-1)
+  })
+
+  it('hits the shifted median, the tines and the base', () => {
+    expect(hitTest(schiff, { x: 50, y: 19.5 }, context, 1)).toBe(true)
+    expect(hitTest(schiff, { x: 50, y: 26.875 }, context, 1)).toBe(true)
+    expect(hitTest(schiff, { x: 70, y: 9.375 }, context, 1)).toBe(true)
+    expect(hitTest(schiff, { x: 35, y: 25 }, context, 1)).toBe(true)
+  })
+
+  it('does not select the empty area between the lines', () => {
+    expect(hitTest(schiff, { x: 55, y: 22 }, context, 1)).toBe(false)
+  })
+})
+
 const regressionCloses = [100, 120, 110, 140, 130]
 const regressionContext: DrawingContext = {
   ...context,

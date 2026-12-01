@@ -34,6 +34,7 @@ export type DrawingKind =
   | 'flat-top-bottom'
   | 'disjoint-channel'
   | 'pitchfork'
+  | 'schiff-pitchfork'
   | 'regression-trend'
 
 export interface Drawing {
@@ -46,9 +47,11 @@ export interface Drawing {
    * flat level] (the level's index is ignored, the flat line spans the trend);
    * disjoint channel: [first start, first end, second start, second end] (the
    * second line stays parallel to the first, so the fourth anchor's price is
-   * ignored and only its time sets where the second line ends); pitchfork:
-   * [median start, base start, base end] (the median runs through the base's
-   * midpoint, the other two tines through the base ends); regression
+   * ignored and only its time sets where the second line ends); pitchfork
+   * and Schiff pitchfork: [first point, base start, base end] (the median runs
+   * through the base midpoint, from the first point or, for Schiff, from the
+   * point halfway between the first point and the base start; the other two
+   * tines run through the base ends); regression
    * trend: [range start, range end] (the prices are ignored; the fit comes
    * from the candles)
    */
@@ -274,8 +277,10 @@ export function disjointChannelEnd(points: readonly DrawingPoint[]): DrawingPoin
 /**
  * Screen-space geometry of a pitchfork. The first anchor starts the median,
  * which runs through the midpoint of the base set by the other two anchors.
- * The two tines start at the base ends, stay parallel to the median and extend
- * with it to the plot edge, which is what makes the fork usable for the bars
+ * A Schiff pitchfork keeps that first anchor's time but starts the median
+ * halfway towards the base's first end, which flattens the fork after a sharp
+ * first swing. The two tines always start at the base ends, stay parallel to
+ * the median and extend with it to the plot edge, so the fork covers the bars
  * that have not printed yet.
  *
  * Returns null until all three anchors exist, and when the median has no
@@ -298,8 +303,15 @@ export function pitchforkScreens(
   const a = drawingToScreen(first, context)
   const b = drawingToScreen(second, context)
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
-  const dx = mid.x - pivot.x
-  const dy = mid.y - pivot.y
+
+  // Schiff moves the median's origin halfway to the base's first end in price
+  // only; the anchor itself stays where the user put it.
+  const medianStart =
+    drawing.kind === 'schiff-pitchfork'
+      ? { x: pivot.x, y: (pivot.y + a.y) / 2 }
+      : pivot
+  const dx = mid.x - medianStart.x
+  const dy = mid.y - medianStart.y
   if (Math.hypot(dx, dy) < 1e-6) return null
 
   // A prong's direction is the median's: that is what keeps the three lines
@@ -308,7 +320,7 @@ export function pitchforkScreens(
     rayToPlotEdge(start, { x: start.x + dx, y: start.y + dy }, context.plot)
 
   return {
-    median: [pivot, rayToPlotEdge(pivot, mid, context.plot)],
+    median: [medianStart, rayToPlotEdge(medianStart, mid, context.plot)],
     tines: [
       [a, prong(a)],
       [b, prong(b)],
@@ -515,7 +527,7 @@ export function hitTest(
     return point.y >= Math.min(baseY, parallelY) && point.y <= Math.max(baseY, parallelY)
   }
 
-  if (drawing.kind === 'pitchfork') {
+  if (drawing.kind === 'pitchfork' || drawing.kind === 'schiff-pitchfork') {
     const fork = pitchforkScreens(drawing, context)
     if (!fork) {
       // Two anchors only: while placing, the line between them is the guide.

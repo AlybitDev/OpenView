@@ -105,14 +105,24 @@ describe('createDrawingStore', () => {
       ],
       { id: 'pf', color: '#fff' },
     )
+    const schiff = createDrawing(
+      'schiff-pitchfork',
+      [
+        { index: 1, price: 10 },
+        { index: 4, price: 20 },
+        { index: 6, price: 15 },
+      ],
+      { id: 'sp', color: '#fff' },
+    )
 
-    store.save('A', [rectangle, channel, flat, disjoint, pitchfork, regression])
+    store.save('A', [rectangle, channel, flat, disjoint, pitchfork, schiff, regression])
     expect(store.load('A')).toEqual([
       rectangle,
       channel,
       flat,
       disjoint,
       pitchfork,
+      schiff,
       regression,
     ])
   })

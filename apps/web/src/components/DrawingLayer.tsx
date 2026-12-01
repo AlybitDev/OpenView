@@ -65,6 +65,7 @@ export type Tool =
   | 'flat-top-bottom'
   | 'disjoint-channel'
   | 'pitchfork'
+  | 'schiff-pitchfork'
   | 'regression-trend'
 
 /** Tools that create drawings from pointer gestures. */
@@ -76,6 +77,7 @@ const THREE_CLICK_TOOLS: ReadonlySet<DrawTool> = new Set([
   'flat-top-bottom',
   'disjoint-channel',
   'pitchfork',
+  'schiff-pitchfork',
 ])
 
 export const DRAWING_COLOR = '#f0b90b'
@@ -1016,7 +1018,8 @@ function drawDrawing(
         ctx.stroke()
         break
       }
-      case 'pitchfork': {
+      case 'pitchfork':
+      case 'schiff-pitchfork': {
         const fork = pitchforkScreens(drawing, context)
         if (!fork) {
           // Two clicks so far: the median has no midpoint to aim at yet, so

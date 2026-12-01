@@ -29,6 +29,7 @@ const DRAWING_LABELS: Record<DrawingKind, string> = {
   'flat-top-bottom': 'Flat top/bottom',
   'disjoint-channel': 'Disjoint channel',
   pitchfork: 'Pitchfork',
+  'schiff-pitchfork': 'Schiff pitchfork',
   'regression-trend': 'Regression trend',
 }
 
