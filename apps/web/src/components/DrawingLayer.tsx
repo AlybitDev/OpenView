@@ -15,6 +15,7 @@ import {
   measureBetween,
   moveAnchor,
   parallelChannelLine,
+  pitchforkScreens,
   regressionChannelScreens,
   removeDrawing,
   rayEnd,
@@ -63,16 +64,18 @@ export type Tool =
   | 'parallel-channel'
   | 'flat-top-bottom'
   | 'disjoint-channel'
+  | 'pitchfork'
   | 'regression-trend'
 
 /** Tools that create drawings from pointer gestures. */
 type DrawTool = Exclude<Tool, 'cursor' | 'select' | 'measure' | 'eraser'>
 
-/** Tools that collect three clicks: a primary line, then the opposite side. */
+/** Tools that collect three clicks before committing. */
 const THREE_CLICK_TOOLS: ReadonlySet<DrawTool> = new Set([
   'parallel-channel',
   'flat-top-bottom',
   'disjoint-channel',
+  'pitchfork',
 ])
 
 export const DRAWING_COLOR = '#f0b90b'
@@ -1010,6 +1013,33 @@ function drawDrawing(
         ctx.lineTo(channel.base[1].x, channel.base[1].y)
         ctx.moveTo(channel.parallel[0].x, channel.parallel[0].y)
         ctx.lineTo(channel.parallel[1].x, channel.parallel[1].y)
+        ctx.stroke()
+        break
+      }
+      case 'pitchfork': {
+        const fork = pitchforkScreens(drawing, context)
+        if (!fork) {
+          // Two clicks so far: the median has no midpoint to aim at yet, so
+          // the line between the anchors is the placement guide. A committed
+          // fork with no direction still keeps the base the user placed.
+          ctx.beginPath()
+          if (drawing.points[2]) {
+            const c = drawingToScreen(drawing.points[2], context)
+            ctx.moveTo(b.x, b.y)
+            ctx.lineTo(c.x, c.y)
+          } else {
+            ctx.moveTo(a.x, a.y)
+            ctx.lineTo(b.x, b.y)
+          }
+          ctx.stroke()
+          break
+        }
+
+        ctx.beginPath()
+        for (const [from, to] of [fork.median, ...fork.tines, fork.base]) {
+          ctx.moveTo(from.x, from.y)
+          ctx.lineTo(to.x, to.y)
+        }
         ctx.stroke()
         break
       }

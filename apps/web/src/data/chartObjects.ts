@@ -28,6 +28,7 @@ const DRAWING_LABELS: Record<DrawingKind, string> = {
   'parallel-channel': 'Parallel channel',
   'flat-top-bottom': 'Flat top/bottom',
   'disjoint-channel': 'Disjoint channel',
+  pitchfork: 'Pitchfork',
   'regression-trend': 'Regression trend',
 }
 

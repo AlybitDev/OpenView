@@ -96,9 +96,25 @@ describe('createDrawingStore', () => {
       ],
       { id: 'dj', color: '#fff' },
     )
+    const pitchfork = createDrawing(
+      'pitchfork',
+      [
+        { index: 1, price: 10 },
+        { index: 4, price: 20 },
+        { index: 6, price: 15 },
+      ],
+      { id: 'pf', color: '#fff' },
+    )
 
-    store.save('A', [rectangle, channel, flat, disjoint, regression])
-    expect(store.load('A')).toEqual([rectangle, channel, flat, disjoint, regression])
+    store.save('A', [rectangle, channel, flat, disjoint, pitchfork, regression])
+    expect(store.load('A')).toEqual([
+      rectangle,
+      channel,
+      flat,
+      disjoint,
+      pitchfork,
+      regression,
+    ])
   })
 
   it('drops entries that are not drawings', () => {

@@ -16,7 +16,7 @@ export function isDrag(start: { x: number; y: number }, current: { x: number; y:
 export type CancelAction = 'discard' | 'keep' | 'commit'
 
 /**
- * Decides a canceled preview's fate: a three-click channel keeps its anchors,
+ * Decides a canceled preview's fate: a three-click tool keeps its anchors,
  * a moved gesture commits what is visible, and a motionless tap is discarded.
  * Only raw pointer travel matters; magnet can snap anchors far apart for a
  * one-pixel move, which must not turn that tap into a commit.
