@@ -86,9 +86,19 @@ describe('createDrawingStore', () => {
       ],
       { id: 'rt', color: '#fff' },
     )
+    const disjoint = createDrawing(
+      'disjoint-channel',
+      [
+        { index: 1, price: 10 },
+        { index: 4, price: 20 },
+        { index: 1, price: 15 },
+        { index: 4, price: 25 },
+      ],
+      { id: 'dj', color: '#fff' },
+    )
 
-    store.save('A', [rectangle, channel, flat, regression])
-    expect(store.load('A')).toEqual([rectangle, channel, flat, regression])
+    store.save('A', [rectangle, channel, flat, disjoint, regression])
+    expect(store.load('A')).toEqual([rectangle, channel, flat, disjoint, regression])
   })
 
   it('drops entries that are not drawings', () => {

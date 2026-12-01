@@ -26,6 +26,7 @@ const KINDS: readonly DrawingKind[] = [
   'fibonacci',
   'parallel-channel',
   'flat-top-bottom',
+  'disjoint-channel',
   'regression-trend',
 ]
 

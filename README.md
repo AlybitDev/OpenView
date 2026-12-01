@@ -94,7 +94,7 @@ Legend: [x] implemented · [ ] planned
 - [x] Parallel channel
 - [x] Regression trend
 - [x] Flat top/bottom
-- [ ] Disjoint channel
+- [x] Disjoint channel
 - [ ] Pitchfork
 - [ ] Schiff pitchfork
 - [ ] Modified Schiff pitchfork

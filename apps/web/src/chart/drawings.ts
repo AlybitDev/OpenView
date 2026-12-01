@@ -32,6 +32,7 @@ export type DrawingKind =
   | 'fibonacci'
   | 'parallel-channel'
   | 'flat-top-bottom'
+  | 'disjoint-channel'
   | 'regression-trend'
 
 export interface Drawing {
@@ -42,8 +43,11 @@ export interface Drawing {
    * horizontal-ray, vertical and crossline: [anchor]; parallel channel:
    * [base start, base end, offset]; flat top/bottom: [trend start, trend end,
    * flat level] (the level's index is ignored, the flat line spans the trend);
-   * regression trend: [range start, range end] (the prices are ignored; the fit
-   * comes from the candles)
+   * disjoint channel: [first start, first end, second start, second end] (the
+   * second line stays parallel to the first, so the fourth anchor's price is
+   * ignored and only its time sets where the second line ends); regression
+   * trend: [range start, range end] (the prices are ignored; the fit comes
+   * from the candles)
    */
   points: DrawingPoint[]
   color: string
@@ -164,14 +168,132 @@ export function flatTopBottomScreens(
   }
 }
 
+/** The two parallel lines of a disjoint channel, in screen space. */
+export interface DisjointChannelScreens {
+  base: [ScreenPoint, ScreenPoint]
+  parallel: [ScreenPoint, ScreenPoint]
+}
+
+/**
+ * Screen-space geometry of a disjoint channel. The first two anchors define
+ * one line; the third starts a second line with the same slope, which ends at
+ * the fourth anchor's time. Both lines are parallel but need not cover the
+ * same bars, so unlike a parallel channel their ends do not line up.
+ *
+ * A drawing still being placed has no fourth anchor: its second line keeps the
+ * first line's bar span. The fourth anchor's price is never read.
+ */
+export function disjointChannelScreens(
+  drawing: Drawing,
+  context: DrawingContext,
+): DisjointChannelScreens | null {
+  const [start, end, second] = drawing.points
+  if (!start || !end || !second) return null
+
+  const a = drawingToScreen(start, context)
+  const b = drawingToScreen(end, context)
+  const c = drawingToScreen(second, context)
+  const dx = b.x - a.x
+
+  if (dx === 0) {
+    // A vertical first line has no slope to copy; shift the second line by the
+    // same vertical extent and keep every horizontal position the same.
+    return { base: [a, b], parallel: [c, { x: c.x, y: c.y + (b.y - a.y) }] }
+  }
+
+  const fourth = drawing.points[3]
+  const endIndex = fourth ? fourth.index : second.index + (end.index - start.index)
+  const endX = indexToX(endIndex, context.from, context.to, context.plot)
+  const slope = (b.y - a.y) / dx
+  return {
+    base: [a, b],
+    parallel: [c, { x: endX, y: c.y + slope * (endX - c.x) }],
+  }
+}
+
+/**
+ * The filled band of a disjoint channel: the area between the two lines, cut
+ * to the bars both of them cover. Returns null when they do not overlap in
+ * time or when the lines are vertical.
+ */
+export function disjointChannelBand(
+  channel: DisjointChannelScreens,
+): [ScreenPoint, ScreenPoint, ScreenPoint, ScreenPoint] | null {
+  const [baseStart, baseEnd] = channel.base
+  const [parallelStart, parallelEnd] = channel.parallel
+
+  const left = Math.max(
+    Math.min(baseStart.x, baseEnd.x),
+    Math.min(parallelStart.x, parallelEnd.x),
+  )
+  const right = Math.min(
+    Math.max(baseStart.x, baseEnd.x),
+    Math.max(parallelStart.x, parallelEnd.x),
+  )
+  if (right <= left) return null
+
+  const baseLeft = lineYAtX(baseStart, baseEnd, left)
+  const baseRight = lineYAtX(baseStart, baseEnd, right)
+  const parallelLeft = lineYAtX(parallelStart, parallelEnd, left)
+  const parallelRight = lineYAtX(parallelStart, parallelEnd, right)
+  if (baseLeft === null || baseRight === null || parallelLeft === null || parallelRight === null) {
+    return null
+  }
+
+  return [
+    { x: left, y: baseLeft },
+    { x: right, y: baseRight },
+    { x: right, y: parallelRight },
+    { x: left, y: parallelLeft },
+  ]
+}
+
+/**
+ * The fourth anchor a newly placed disjoint channel needs: the end of its
+ * second line. The line starts where the third anchor does and spans the same
+ * number of bars as the first, so a fresh channel keeps its second line as
+ * long as the first. Only the returned index is read later; the price keeps
+ * the stored anchors consistent.
+ */
+export function disjointChannelEnd(points: readonly DrawingPoint[]): DrawingPoint | null {
+  const [start, end, second] = points
+  if (!start || !end || !second) return null
+
+  const index = second.index + (end.index - start.index)
+  const span = end.index - start.index
+  const price =
+    span === 0
+      ? second.price + (end.price - start.price)
+      : second.price + ((end.price - start.price) / span) * (index - second.index)
+  return { index, price }
+}
+
 /**
  * Screen positions of a drawing's editable handles. A regression trend's
  * handles sit on its fitted base line, not at the prices that happened to be
  * under the pointer when the range was drawn. A flat top/bottom's level handle
  * is centred on the flat boundary, because its horizontal position is derived
- * from the two trend anchors.
+ * from the two trend anchors. A disjoint channel's end handle sits on the
+ * derived second line, whose price comes from the first.
  */
 export function drawingAnchors(drawing: Drawing, context: DrawingContext): ScreenPoint[] {
+  if (drawing.kind === 'disjoint-channel') {
+    const channel = disjointChannelScreens(drawing, context)
+    if (channel) {
+      // A vertical first line leaves the end handle nowhere meaningful: the
+      // second line keeps its length instead of ending at a time.
+      if (channel.base[0].x === channel.base[1].x) {
+        return [channel.base[0], channel.base[1], channel.parallel[0]]
+      }
+      return [
+        channel.base[0],
+        channel.base[1],
+        channel.parallel[0],
+        channel.parallel[1],
+      ]
+    }
+  }
+
   if (drawing.kind === 'regression-trend') {
     const regression = regressionForDrawing(drawing, context)
     if (regression) {
@@ -314,6 +436,33 @@ export function hitTest(
     const top = Math.min(baseY, flat[0].y)
     const bottom = Math.max(baseY, flat[0].y)
     return point.y >= top && point.y <= bottom
+  }
+
+  if (drawing.kind === 'disjoint-channel') {
+    const channel = disjointChannelScreens(drawing, context)
+    if (!channel) {
+      // Two anchors only: the first line is all there is to select yet.
+      return distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance
+    }
+
+    const [origin, tip] = channel.parallel
+    if (
+      distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance ||
+      distanceToSegment(point.x, point.y, origin.x, origin.y, tip.x, tip.y) <= tolerance
+    ) {
+      return true
+    }
+
+    // The fill only exists where both lines run: the second line may start
+    // after the first or end before it.
+    const left = Math.max(Math.min(a.x, b.x), Math.min(origin.x, tip.x))
+    const right = Math.min(Math.max(a.x, b.x), Math.max(origin.x, tip.x))
+    if (point.x < left || point.x > right) return false
+
+    const baseY = lineYAtX(a, b, point.x)
+    const parallelY = lineYAtX(origin, tip, point.x)
+    if (baseY === null || parallelY === null) return false
+    return point.y >= Math.min(baseY, parallelY) && point.y <= Math.max(baseY, parallelY)
   }
 
   if (drawing.kind === 'regression-trend') {
@@ -567,6 +716,13 @@ function distanceToSegment(
 
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared))
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+}
+
+/** The y of the line through `a` and `b` at `x`, or null when it is vertical. */
+function lineYAtX(a: ScreenPoint, b: ScreenPoint, x: number): number | null {
+  const dx = b.x - a.x
+  if (dx === 0) return null
+  return a.y + ((x - a.x) / dx) * (b.y - a.y)
 }
 
 /** Distance from a point to the infinite line through `a` and `b`. */

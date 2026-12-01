@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   angleBetween,
   createDrawing,
+  disjointChannelBand,
+  disjointChannelEnd,
+  disjointChannelScreens,
   drawingAnchors,
   FIB_LEVELS,
   flatTopBottomScreens,
@@ -318,6 +321,154 @@ describe('flat top/bottom', () => {
     expect(flatTopBottomScreens(partial, context)).toBeNull()
     expect(hitTest(partial, { x: 50, y: 50 }, context)).toBe(true)
     expect(hitTest(partial, { x: 50, y: 100 }, context)).toBe(false)
+  })
+})
+
+const disjoint: Drawing = createDrawing(
+  'disjoint-channel',
+  [
+    { index: 0, price: 180 },
+    { index: 6, price: 140 },
+    { index: 2, price: 120 },
+    // Only the fourth anchor's index is read: index 8 maps to x = 85.
+    { index: 8, price: 100 },
+  ],
+  { id: 'disjoint', color: '#f0b90b' },
+)
+
+describe('disjoint channels', () => {
+  // The anchors map to (5,20), (65,60) and (25,80); the second line runs
+  // parallel from (25,80) to (85,120) at the fourth anchor's time.
+  it('keeps the second line parallel and ends it at the fourth time', () => {
+    const channel = disjointChannelScreens(disjoint, context)
+    expect(channel).not.toBeNull()
+    if (!channel) return
+    expect(channel.base[0].x).toBe(5)
+    expect(channel.base[0].y).toBeCloseTo(20, 6)
+    expect(channel.base[1]).toEqual({ x: 65, y: 60 })
+    expect(channel.parallel[0]).toEqual({ x: 25, y: 80 })
+    expect(channel.parallel[1].x).toBe(85)
+    expect(channel.parallel[1].y).toBeCloseTo(120, 6)
+  })
+
+  it('ignores the fourth anchor price', () => {
+    const moved: Drawing = {
+      ...disjoint,
+      points: disjoint.points.map((point, index) =>
+        index === 3 ? { ...point, price: 999 } : point,
+      ),
+    }
+    expect(disjointChannelScreens(moved, context)).toEqual(
+      disjointChannelScreens(disjoint, context),
+    )
+  })
+
+  it('fills only the bars both lines cover', () => {
+    const channel = disjointChannelScreens(disjoint, context)
+    expect(channel).not.toBeNull()
+    if (!channel) return
+    const band = disjointChannelBand(channel)
+    expect(band).not.toBeNull()
+    if (!band) return
+    expect(band[0].x).toBe(25)
+    expect(band[1].x).toBe(65)
+    expect(band[2].x).toBe(65)
+    expect(band[3].x).toBe(25)
+    expect(band[0].y).toBeCloseTo(20 + 40 / 3, 6)
+    expect(band[1].y).toBeCloseTo(60, 6)
+    expect(band[2].y).toBeCloseTo(80 + (40 * 2) / 3, 6)
+    expect(band[3].y).toBeCloseTo(80, 6)
+  })
+
+  it('has no band when the lines do not overlap in time', () => {
+    const apart: Drawing = {
+      ...disjoint,
+      points: [
+        { index: 0, price: 180 },
+        { index: 2, price: 140 },
+        { index: 6, price: 120 },
+        { index: 8, price: 100 },
+      ],
+    }
+    const channel = disjointChannelScreens(apart, context)
+    expect(channel).not.toBeNull()
+    if (!channel) return
+    expect(disjointChannelBand(channel)).toBeNull()
+  })
+
+  it('hits both lines and the area between them', () => {
+    expect(hitTest(disjoint, { x: 35, y: 40 }, context)).toBe(true)
+    expect(hitTest(disjoint, { x: 55, y: 100 }, context)).toBe(true)
+    expect(hitTest(disjoint, { x: 45, y: 60 }, context)).toBe(true)
+  })
+
+  it('misses outside the overlap and beyond the lines', () => {
+    // x = 15 is on the first line's span but before the second line starts.
+    expect(hitTest(disjoint, { x: 15, y: 50 }, context)).toBe(false)
+    expect(hitTest(disjoint, { x: 45, y: 20 }, context)).toBe(false)
+    expect(hitTest(disjoint, { x: 45, y: 110 }, context)).toBe(false)
+  })
+
+  it('places four handles, with the end handle on the derived line', () => {
+    const anchors = drawingAnchors(disjoint, context)
+    expect(anchors).toHaveLength(4)
+    expect(anchors[0]?.x).toBe(5)
+    expect(anchors[0]?.y).toBeCloseTo(20, 6)
+    expect(anchors[1]).toEqual({ x: 65, y: 60 })
+    expect(anchors[2]).toEqual({ x: 25, y: 80 })
+    expect(anchors[3]?.x).toBe(85)
+    expect(anchors[3]?.y).toBeCloseTo(120, 6)
+    expect(hitTestAnchor(disjoint, { x: 85, y: 120 }, context)).toBe(3)
+  })
+
+  it('lays the second line out with the first span while it is placed', () => {
+    const placing: Drawing = { ...disjoint, points: disjoint.points.slice(0, 3) }
+    const channel = disjointChannelScreens(placing, context)
+    expect(channel?.parallel[1].x).toBe(85)
+  })
+
+  it('keeps the first line selectable before the third anchor', () => {
+    const partial: Drawing = { ...disjoint, points: disjoint.points.slice(0, 2) }
+    expect(disjointChannelScreens(partial, context)).toBeNull()
+    expect(hitTest(partial, { x: 35, y: 40 }, context)).toBe(true)
+    expect(hitTest(partial, { x: 45, y: 60 }, context)).toBe(false)
+  })
+
+  it('keeps a vertical first line vertical', () => {
+    const verticalLine: Drawing = {
+      ...disjoint,
+      points: [
+        { index: 5, price: 180 },
+        { index: 5, price: 120 },
+        { index: 2, price: 100 },
+        { index: 8, price: 100 },
+      ],
+    }
+    const channel = disjointChannelScreens(verticalLine, context)
+    expect(channel).not.toBeNull()
+    if (!channel) return
+    expect(channel.base[0].x).toBe(55)
+    expect(channel.base[0].y).toBeCloseTo(20, 6)
+    expect(channel.base[1]).toEqual({ x: 55, y: 80 })
+    expect(channel.parallel).toEqual([
+      { x: 25, y: 100 },
+      { x: 25, y: 160 },
+    ])
+    // There is no end-time handle to drag on a vertical line.
+    expect(drawingAnchors(verticalLine, context)).toHaveLength(3)
+    expect(hitTest(verticalLine, { x: 55, y: 50 }, context)).toBe(true)
+    expect(hitTest(verticalLine, { x: 25, y: 130 }, context)).toBe(true)
+    expect(hitTest(verticalLine, { x: 40, y: 60 }, context)).toBe(false)
+  })
+})
+
+describe('disjointChannelEnd', () => {
+  it("matches the first line's bar span and price slope", () => {
+    expect(disjointChannelEnd(disjoint.points.slice(0, 3))).toEqual({ index: 8, price: 80 })
+  })
+
+  it('returns null until all three placement anchors exist', () => {
+    expect(disjointChannelEnd(disjoint.points.slice(0, 2))).toBeNull()
   })
 })
 
