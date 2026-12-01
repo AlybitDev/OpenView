@@ -450,6 +450,21 @@ export function DrawingLayer({
         setPreview({ ...preview, anchors, current: point })
         return
       }
+      // The flat boundary ignores its anchor's time, so snap its price to the
+      // candle at the trend midpoint. Snapping to the hovered candle would let
+      // strong magnet set different levels for the same raw price depending on
+      // where the third click landed horizontally.
+      if (preview.kind === 'flat-top-bottom') {
+        const start = anchors[0]
+        const end = anchors[1]
+        if (start && end) {
+          const index = (start.index + end.index) / 2
+          anchors[2] = {
+            index: point.index,
+            price: applyMagnet(raw.price, candles[Math.round(index)]),
+          }
+        }
+      }
       setPreview(null)
       commit([...drawings, newDrawing(preview.kind, anchors)])
       onToolDone()
