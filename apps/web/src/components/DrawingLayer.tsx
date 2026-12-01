@@ -31,7 +31,7 @@ import {
   redoHistory,
   undoHistory,
 } from '../chart/history'
-import { isDrag } from '../chart/gestures'
+import { cancelAction, isDrag } from '../chart/gestures'
 import { plotRect, studyLayout } from '../chart/layout'
 import { priceExtent, scalePriceExtent } from '../chart/scales'
 import type { Viewport } from '../chart/types'
@@ -655,17 +655,13 @@ export function DrawingLayer({
     }
 
     if (preview) {
-      // A three-click channel is never completed by a cancel. Keep whatever
-      // anchors it has (even only the first) so the next click can continue.
-      if (THREE_CLICK_TOOLS.has(preview.kind)) return
-
-      // Raw pointer travel, matching pointer up: magnet can snap two nearby
-      // raw positions far apart in drawing space.
-      const moved = isDrag(
+      const action = cancelAction(
+        THREE_CLICK_TOOLS.has(preview.kind),
         { x: preview.startX, y: preview.startY },
         { x: preview.currentX, y: preview.currentY },
       )
-      if (moved) {
+      if (action === 'keep') return
+      if (action === 'commit') {
         commit([...drawings, newDrawing(preview.kind, [...preview.anchors, preview.current])])
         clearInteraction()
         onToolDone()

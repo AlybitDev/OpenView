@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLICK_SLOP, isDrag } from './gestures.ts'
+import { CLICK_SLOP, cancelAction, isDrag } from './gestures.ts'
 
 describe('isDrag', () => {
   it('treats travel under the slop as a click and the slop itself as a drag', () => {
@@ -22,5 +22,20 @@ describe('isDrag', () => {
       Math.hypot(snappedCurrent.x - snappedStart.x, snappedCurrent.y - snappedStart.y),
     ).toBeGreaterThan(CLICK_SLOP)
     expect(isDrag(rawStart, rawCurrent)).toBe(false)
+  })
+})
+
+describe('cancelAction', () => {
+  it('keeps a three-click channel even after a large drag', () => {
+    expect(cancelAction(true, { x: 0, y: 0 }, { x: 100, y: 0 })).toBe('keep')
+  })
+
+  it('discards a motionless tap, even when magnet snaps the anchors apart', () => {
+    // The raw move is 1 px; the snapped anchors can sit a whole range apart.
+    expect(cancelAction(false, { x: 40, y: 50 }, { x: 41, y: 50 })).toBe('discard')
+  })
+
+  it('commits once the raw travel reaches the slop', () => {
+    expect(cancelAction(false, { x: 0, y: 0 }, { x: 0, y: CLICK_SLOP })).toBe('commit')
   })
 })
