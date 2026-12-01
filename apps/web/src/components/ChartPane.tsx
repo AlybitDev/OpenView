@@ -124,15 +124,17 @@ export function ChartPane({
   onToolDone,
   onToolCancel,
 }: ChartPaneProps) {
-  const { candles, loading, loadingHistory, error, stream, loadOlderUntil, reload } = useCandles({
-    symbol,
-    interval,
-    limit: 500,
-  })
+  const { candles, loading, loadingHistory, error, stream, loadOlderUntil, cancelHistory, reload } =
+    useCandles({
+      symbol,
+      interval,
+      limit: 500,
+    })
   const candlesRef = useRef(candles)
   useEffect(() => {
     candlesRef.current = candles
   }, [candles])
+
   const [storedRange, setStoredRange] = useState<Viewport | null>(null)
   const [preset, setPreset] = useState<RangePreset | null>(null)
   const [hover, setHover] = useState<HoverInfo | null>(null)
@@ -141,6 +143,27 @@ export function ChartPane({
   const [replay, setReplay] = useState<ReplayState | null>(null)
   const [replayCandles, setReplayCandles] = useState<Candle[]>([])
   const [replayView, setReplayView] = useState<ReplayViewport | null>(null)
+
+  // An SSE resync reloads the initial window, replacing an expanded series.
+  // A viewport or preset that pointed at the old indices would otherwise clamp
+  // to an empty range even though candles are present.
+  const previousCandleCountRef = useRef(candles.length)
+  useEffect(() => {
+    // Keep the last non-empty window: a symbol or interval switch passes
+    // through an empty render before the new series arrives.
+    if (candles.length === 0) return
+    const previous = previousCandleCountRef.current
+    previousCandleCountRef.current = candles.length
+    if (previous === 0 || candles.length >= previous) return
+    if (preset) {
+      const next = rangeForPreset(candles, preset)
+      // oxlint-disable-next-line react/set-state-in-effect
+      if (next) setStoredRange(next)
+    } else {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setStoredRange(null)
+    }
+  }, [candles, preset])
 
   // Replay freezes the series at the moment it starts, so live ticks cannot
   // leak past the cursor while the user steps through history.
@@ -325,6 +348,7 @@ export function ChartPane({
     }
 
     let cancelled = false
+    let startedLoad = false
     const apply = (series: Candle[]) => {
       const next = rangeForPreset(series, preset) ?? command.range
       setStoredRange(next)
@@ -343,13 +367,17 @@ export function ChartPane({
 
     // A preset longer than the loaded window fetches older pages before it is
     // applied; without that, 3M and 6M would silently keep the 500-bar tail.
+    startedLoad = true
     void loadOlderUntil(cutoff).then((next) => {
       if (!cancelled) apply(next)
     })
     return () => {
       cancelled = true
+      // A newer command must not inherit the prepend from this load: its
+      // viewport was computed against the current candle window.
+      if (startedLoad) cancelHistory()
     }
-  }, [rangeCommand, paneId, replay, onRangeApplied, loadOlderUntil])
+  }, [rangeCommand, paneId, replay, onRangeApplied, loadOlderUntil, cancelHistory])
 
   const rangeFrom = range.from
   const rangeTo = range.to

@@ -945,6 +945,20 @@ describe('drawing times', () => {
     expect(stamped.points[1]?.time).toBe(BAR_START + 7 * HOUR)
   })
 
+  it('extrapolates times for anchors outside the loaded window', () => {
+    const projected = createDrawing(
+      'trendline',
+      [
+        { index: 12, price: 1 },
+        { index: -2, price: 2 },
+      ],
+      { id: 'projected', color: '#fff' },
+    )
+    const stamped = stampDrawingTimes(projected, bars(10))
+    expect(stamped.points[0]?.time).toBe(BAR_START + 12 * HOUR)
+    expect(stamped.points[1]?.time).toBe(BAR_START - 2 * HOUR)
+  })
+
   it('keeps anchors on their time when older history is prepended', () => {
     const stamped = stampDrawingTimes(drawing, bars(10))
     const expanded = bars(15, BAR_START - 5 * HOUR)

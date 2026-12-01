@@ -101,12 +101,27 @@ export function screenToDrawing(x: number, y: number, context: DrawingContext): 
  * drawing can later be rebased when a range preset prepends older history.
  */
 export function stampDrawingTimes(drawing: Drawing, candles: readonly Candle[]): Drawing {
+  const first = candles[0]
+  const last = candles[candles.length - 1]
+  const interval = first && candles[1] ? candles[1].time - first.time : 0
+
   return {
     ...drawing,
     points: drawing.points.map((point) => {
-      if (point.index < 0 || point.index >= candles.length) return point
-      const candle = candles[Math.round(point.index)]
-      return candle ? { ...point, time: candle.time } : point
+      const index = Math.round(point.index)
+      const candle = candles[index]
+      if (candle) return { ...point, time: candle.time }
+
+      // A projected anchor can sit past the newest loaded candle (for example
+      // a disjoint channel's second end). Extrapolate so it keeps a time too;
+      // otherwise the next history prepend would stamp it with a wrong candle.
+      if (first && last && interval > 0) {
+        if (index < 0) return { ...point, time: first.time + index * interval }
+        if (index >= candles.length) {
+          return { ...point, time: last.time + (index - (candles.length - 1)) * interval }
+        }
+      }
+      return point
     }),
   }
 }

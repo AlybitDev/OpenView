@@ -20,6 +20,8 @@ export interface CandlesState {
   stream: StreamStatus
   /** Loads enough older history to cover `cutoff`; resolves to the new series. */
   loadOlderUntil: (cutoff: number) => Promise<Candle[]>
+  /** Abandons an in-flight history load, e.g. when a newer range wins. */
+  cancelHistory: () => void
   reload: () => void
 }
 
@@ -66,6 +68,12 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
 
   const reload = useCallback(() => setRequestNonce((value) => value + 1), [])
 
+  const cancelHistory = useCallback(() => {
+    historyAbortRef.current?.abort()
+    historyAbortRef.current = null
+    setLoadingHistory(false)
+  }, [])
+
   // Range presets read the series through a ref so a live tick does not
   // restart an in-flight history load.
   useEffect(() => {
@@ -105,9 +113,15 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
 
         const merged = mergeOlderCandles(older, candlesRef.current)
         candlesRef.current = merged
-        setResult((currentResult) =>
-          currentResult.key === key ? { ...currentResult, candles: merged } : currentResult,
-        )
+        setResult((currentResult) => {
+          if (currentResult.key !== key) return currentResult
+          // A live update may be queued ahead of this write. Merge inside the
+          // updater against its candles so that tick is not replaced by the
+          // snapshot taken before the history request finished.
+          const combined = mergeOlderCandles(older, currentResult.candles)
+          candlesRef.current = combined
+          return { ...currentResult, candles: combined }
+        })
         return merged
       } catch {
         // Keep the series that is already visible; the preset falls back to
@@ -169,6 +183,7 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
     error: isCurrent ? result.error : null,
     stream,
     loadOlderUntil,
+    cancelHistory,
     reload,
   }
 }

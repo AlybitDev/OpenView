@@ -31,7 +31,14 @@ export async function fetchOlderCandles(options: OlderCandlesOptions): Promise<C
   let endTime = oldestTime - 1
 
   for (let page = 0; page < maxPages; page += 1) {
-    const batch = await fetchPage(endTime)
+    let batch: readonly Candle[]
+    try {
+      batch = await fetchPage(endTime)
+    } catch {
+      // Keep the pages that already arrived; a later upstream failure must not
+      // throw away usable history.
+      break
+    }
     if (batch.length === 0) break
 
     let oldest = Infinity

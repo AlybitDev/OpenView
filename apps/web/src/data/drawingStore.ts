@@ -109,7 +109,8 @@ function isDrawing(value: unknown): value is Drawing {
         typeof (point as { index?: unknown }).index === 'number' &&
         typeof (point as { price?: unknown }).price === 'number' &&
         ((point as { time?: unknown }).time === undefined ||
-          typeof (point as { time?: unknown }).time === 'number'),
+          (typeof (point as { time?: unknown }).time === 'number' &&
+            Number.isFinite((point as { time?: unknown }).time))),
     )
   )
 }

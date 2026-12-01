@@ -80,6 +80,22 @@ describe('fetchOlderCandles', () => {
     expect(older).toEqual([])
   })
 
+  it('keeps pages that arrived before a later page failed', async () => {
+    const all = hourly(20)
+    let calls = 0
+    const older = await fetchOlderCandles({
+      oldestTime: all[19]?.time ?? START,
+      cutoff: START,
+      fetchPage: (endTime) => {
+        calls += 1
+        if (calls === 2) return Promise.reject(new Error('upstream'))
+        return Promise.resolve(all.filter((entry) => entry.time <= endTime).slice(-2))
+      },
+      maxPages: 5,
+    })
+    expect(older).toHaveLength(2)
+  })
+
   it('does not trust a page that arrives out of order', async () => {
     const all = hourly(6)
     const older = await fetchOlderCandles({
