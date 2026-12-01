@@ -175,6 +175,8 @@ export function DrawingLayer({
   const [history, setHistory] = useState(() =>
     createHistory<Drawing[]>(rebaseDrawings(store.load(seriesKey), candles)),
   )
+  /** A rebase moved indices without a user edit; do not rewrite the series. */
+  const skipNextSaveRef = useRef(false)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [preview, setPreview] = useState<Preview | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -194,6 +196,10 @@ export function DrawingLayer({
   const drawings = history.present
 
   useEffect(() => {
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false
+      return
+    }
     store.save(seriesKey, drawings)
   }, [store, seriesKey, drawings])
 
@@ -311,6 +317,7 @@ export function DrawingLayer({
     if (firstCandleTimeRef.current === firstCandleTime) return
     firstCandleTimeRef.current = firstCandleTime
     clearInteraction()
+    skipNextSaveRef.current = true
     // oxlint-disable-next-line react/set-state-in-effect
     setHistory((current) => ({
       past: current.past.map((entry) => rebaseDrawings(entry, candles)),

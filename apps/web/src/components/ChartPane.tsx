@@ -156,6 +156,24 @@ export function ChartPane({
     const previous = previousCandleCountRef.current
     previousCandleCountRef.current = candles.length
     if (previous === 0 || candles.length >= previous) return
+
+    const generation = rangeGenerationRef.current + 1
+    rangeGenerationRef.current = generation
+    const newest = candles[candles.length - 1]
+    const cutoff = newest && preset ? presetCutoff(preset, newest.time) : null
+    const oldest = candles[0]
+    if (preset && cutoff !== null && oldest && oldest.time > cutoff) {
+      // The preset is still selected but the resync dropped the pages it
+      // needed. Resume paging instead of leaving the label on a shorter chart.
+      void loadOlderUntil(cutoff).then((next) => {
+        if (rangeGenerationRef.current !== generation) return
+        const nextRange = rangeForPreset(next, preset)
+        // oxlint-disable-next-line react/set-state-in-effect
+        if (nextRange) setStoredRange(nextRange)
+      })
+      return
+    }
+
     if (preset) {
       const next = rangeForPreset(candles, preset)
       // oxlint-disable-next-line react/set-state-in-effect
@@ -164,7 +182,7 @@ export function ChartPane({
       // oxlint-disable-next-line react/set-state-in-effect
       setStoredRange(null)
     }
-  }, [candles, preset])
+  }, [candles, preset, loadOlderUntil])
 
   // Replay freezes the series at the moment it starts, so live ticks cannot
   // leak past the cursor while the user steps through history.
