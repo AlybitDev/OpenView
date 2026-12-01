@@ -1,4 +1,10 @@
 import { indexToX, priceToY, yToPrice, type PlotRect, type PriceExtent } from './scales'
+import {
+  linearRegression,
+  regressionValue,
+  type Regression,
+  type RegressionSample,
+} from './regression'
 import type { Candle } from './types'
 
 /** An anchor in data space: a candle index and a price. */
@@ -25,6 +31,7 @@ export type DrawingKind =
   | 'rectangle'
   | 'fibonacci'
   | 'parallel-channel'
+  | 'regression-trend'
 
 export interface Drawing {
   id: string
@@ -32,7 +39,8 @@ export interface Drawing {
   /**
    * trendline, ray, extended and angle: [start, end]; horizontal,
    * horizontal-ray, vertical and crossline: [anchor]; parallel channel:
-   * [base start, base end, offset]
+   * [base start, base end, offset]; regression trend: [range start, range end]
+   * (the prices are ignored; the fit comes from the candles)
    */
   points: DrawingPoint[]
   color: string
@@ -44,6 +52,10 @@ export interface DrawingContext {
   extent: PriceExtent
   from: number
   to: number
+  /** Number of loaded candles; data-driven ranges are clamped to them. */
+  barCount: number
+  /** Closing price at a bar index, or undefined outside the loaded data. */
+  closeAt: (index: number) => number | undefined
 }
 
 export interface ScreenPoint {
@@ -63,6 +75,80 @@ export function screenToDrawing(x: number, y: number, context: DrawingContext): 
   const slot = context.plot.width / count
   const index = context.from + (x - context.plot.x) / slot - 0.5
   return { index: Math.round(index), price: yToPrice(y, context.extent, context.plot) }
+}
+
+/** Deviation multiplier for the upper and lower regression bands. */
+const REGRESSION_DEVIATION = 1
+
+/**
+ * Least-squares fit over the closes between a regression-trend drawing's two
+ * anchors. The anchors set the bar range; their prices do not affect the fit.
+ * Returns null when fewer than two loaded bars fall inside the range.
+ */
+export function regressionForDrawing(
+  drawing: Drawing,
+  context: DrawingContext,
+): Regression | null {
+  const [first, second] = drawing.points
+  if (!first || !second) return null
+
+  const from = Math.max(0, Math.round(Math.min(first.index, second.index)))
+  const to = Math.min(context.barCount - 1, Math.round(Math.max(first.index, second.index)))
+  if (to - from < 1) return null
+
+  const samples: RegressionSample[] = []
+  for (let index = from; index <= to; index += 1) {
+    const price = context.closeAt(index)
+    if (price !== undefined) samples.push({ index, price })
+  }
+  return linearRegression(samples)
+}
+
+/** The base and band lines of a regression trend, in screen space. */
+export interface RegressionChannelScreens {
+  base: [ScreenPoint, ScreenPoint]
+  upper: [ScreenPoint, ScreenPoint]
+  lower: [ScreenPoint, ScreenPoint]
+}
+
+export function regressionChannelScreens(
+  drawing: Drawing,
+  context: DrawingContext,
+): RegressionChannelScreens | null {
+  const regression = regressionForDrawing(drawing, context)
+  if (!regression) return null
+
+  const start = regressionValue(regression, regression.from)
+  const end = regressionValue(regression, regression.to)
+  const band = regression.deviation * REGRESSION_DEVIATION
+  const screen = (index: number, price: number) => drawingToScreen({ index, price }, context)
+
+  return {
+    base: [screen(regression.from, start), screen(regression.to, end)],
+    upper: [screen(regression.from, start + band), screen(regression.to, end + band)],
+    lower: [screen(regression.from, start - band), screen(regression.to, end - band)],
+  }
+}
+
+/**
+ * Screen positions of a drawing's editable handles. A regression trend's
+ * handles sit on its fitted base line, not at the prices that happened to be
+ * under the pointer when the range was drawn.
+ */
+export function drawingAnchors(drawing: Drawing, context: DrawingContext): ScreenPoint[] {
+  if (drawing.kind === 'regression-trend') {
+    const regression = regressionForDrawing(drawing, context)
+    if (regression) {
+      return drawing.points.map((point) =>
+        drawingToScreen(
+          { index: point.index, price: regressionValue(regression, point.index) },
+          context,
+        ),
+      )
+    }
+  }
+
+  return drawing.points.map((point) => drawingToScreen(point, context))
 }
 
 /** True when `point` is within `tolerance` pixels of the drawing. */
@@ -151,6 +237,27 @@ export function hitTest(
     return pointInPolygon(point, [a, b, offsetEnd, offsetStart])
   }
 
+  if (drawing.kind === 'regression-trend') {
+    const channel = regressionChannelScreens(drawing, context)
+    if (!channel) return false
+
+    const lines = [channel.base, channel.upper, channel.lower]
+    if (
+      lines.some(
+        ([from, to]) =>
+          distanceToSegment(point.x, point.y, from.x, from.y, to.x, to.y) <= tolerance,
+      )
+    ) {
+      return true
+    }
+    return pointInPolygon(point, [
+      channel.upper[0],
+      channel.upper[1],
+      channel.lower[1],
+      channel.lower[0],
+    ])
+  }
+
   return distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance
 }
 
@@ -161,11 +268,11 @@ export function hitTestAnchor(
   context: DrawingContext,
   tolerance = 8,
 ): number {
-  for (let i = 0; i < drawing.points.length; i += 1) {
-    const anchor = drawing.points[i]
+  const anchors = drawingAnchors(drawing, context)
+  for (let i = 0; i < anchors.length; i += 1) {
+    const anchor = anchors[i]
     if (!anchor) continue
-    const screen = drawingToScreen(anchor, context)
-    if (Math.hypot(screen.x - point.x, screen.y - point.y) <= tolerance) return i
+    if (Math.hypot(anchor.x - point.x, anchor.y - point.y) <= tolerance) return i
   }
   return -1
 }

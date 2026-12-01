@@ -69,9 +69,17 @@ describe('createDrawingStore', () => {
       ],
       { id: 'ch', color: '#fff' },
     )
+    const regression = createDrawing(
+      'regression-trend',
+      [
+        { index: 1, price: 10 },
+        { index: 4, price: 20 },
+      ],
+      { id: 'rt', color: '#fff' },
+    )
 
-    store.save('A', [rectangle, channel])
-    expect(store.load('A')).toEqual([rectangle, channel])
+    store.save('A', [rectangle, channel, regression])
+    expect(store.load('A')).toEqual([rectangle, channel, regression])
   })
 
   it('drops entries that are not drawings', () => {

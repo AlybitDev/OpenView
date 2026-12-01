@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   angleBetween,
   createDrawing,
+  drawingAnchors,
   drawingToScreen,
   hitTest,
   hitTestAnchor,
@@ -10,6 +11,7 @@ import {
   measureBetween,
   moveAnchor,
   parallelChannelLine,
+  regressionChannelScreens,
   removeDrawing,
   rayEnd,
   snapPrice,
@@ -54,6 +56,7 @@ export type Tool =
   | 'rectangle'
   | 'fibonacci'
   | 'parallel-channel'
+  | 'regression-trend'
 
 /** Tools that create drawings from pointer gestures. */
 type DrawTool = Exclude<Tool, 'cursor' | 'select' | 'measure' | 'eraser'>
@@ -196,6 +199,8 @@ export function DrawingLayer({
       extent: scalePriceExtent(priceExtent(visible), priceZoom),
       from: range.from,
       to: range.to,
+      barCount: candles.length,
+      closeAt: (index) => candles[Math.round(index)]?.close,
     }
   }, [candles, range.from, range.to, size.width, size.height, priceZoom, studyCount])
 
@@ -583,6 +588,21 @@ export function DrawingLayer({
     const deltaIndex = raw.index - drag.startRaw.index
     const deltaPrice = raw.price - drag.startRaw.price
 
+    // A regression trend is defined only by its bar range. Vertical movement
+    // must not create a no-op edit or hint that the fitted line is being moved.
+    if (drag.original.kind === 'regression-trend') {
+      if (deltaIndex === 0) return drag.original
+      if (drag.mode.kind === 'anchor') {
+        const anchor = drag.original.points[drag.mode.anchor]
+        if (!anchor) return drag.original
+        return moveAnchor(drag.original, drag.mode.anchor, {
+          index: anchor.index + deltaIndex,
+          price: anchor.price,
+        })
+      }
+      return translateDrawing(drag.original, deltaIndex, 0)
+    }
+
     if (drag.mode.kind === 'anchor') {
       const anchor = drag.original.points[drag.mode.anchor]
       if (!anchor) return drag.original
@@ -785,6 +805,37 @@ function drawDrawing(
         ctx.stroke()
         break
       }
+      case 'regression-trend': {
+        const channel = regressionChannelScreens(drawing, context)
+        if (!channel) {
+          // Fewer than two loaded bars: keep the selected span visible so the
+          // shape can still be selected and its anchors dragged.
+          ctx.beginPath()
+          ctx.moveTo(a.x, a.y)
+          ctx.lineTo(b.x, b.y)
+          ctx.stroke()
+          break
+        }
+
+        ctx.save()
+        ctx.globalAlpha = 0.08
+        ctx.beginPath()
+        ctx.moveTo(channel.upper[0].x, channel.upper[0].y)
+        ctx.lineTo(channel.upper[1].x, channel.upper[1].y)
+        ctx.lineTo(channel.lower[1].x, channel.lower[1].y)
+        ctx.lineTo(channel.lower[0].x, channel.lower[0].y)
+        ctx.closePath()
+        ctx.fill()
+        ctx.restore()
+
+        for (const [from, to] of [channel.base, channel.upper, channel.lower]) {
+          ctx.beginPath()
+          ctx.moveTo(from.x, from.y)
+          ctx.lineTo(to.x, to.y)
+          ctx.stroke()
+        }
+        break
+      }
       default: {
         ctx.beginPath()
         ctx.moveTo(a.x, a.y)
@@ -805,8 +856,7 @@ function drawDrawing(
     : options.selected
       ? SELECTED_ANCHOR_RADIUS
       : ANCHOR_RADIUS
-  for (const point of drawing.points) {
-    const screen = drawingToScreen(point, context)
+  for (const screen of drawingAnchors(drawing, context)) {
     ctx.beginPath()
     ctx.arc(screen.x, screen.y, radius, 0, Math.PI * 2)
     ctx.fill()

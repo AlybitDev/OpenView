@@ -251,6 +251,8 @@ function objectIcon(object: ChartObject): IconName {
       return 'shapes'
     case 'parallel-channel':
       return 'channel'
+    case 'regression-trend':
+      return 'patterns'
     case 'fibonacci':
     case 'angle':
       return 'fib'
