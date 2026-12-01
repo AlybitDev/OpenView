@@ -17,6 +17,8 @@ interface MenuRow {
   label: string
   icon: IconName
   onSelect: () => void
+  /** Where focus should land after the sheet closes. */
+  focus: 'panel' | 'menu' | 'none'
 }
 
 /**
@@ -33,45 +35,59 @@ export function MobileMenu({
   onDrawings,
   onFullscreen,
 }: MobileMenuProps) {
-  function choose(action: () => void) {
-    action()
+  function choose(row: MenuRow) {
+    row.onSelect()
     onClose()
+    if (row.focus === 'none') return
+
+    const selector = row.focus === 'panel' ? '.side-panel .panel-close' : '[data-mobile-menu]'
+    requestAnimationFrame(() => {
+      const target = document.querySelector<HTMLElement>(selector)
+      const fallback = document.querySelector<HTMLElement>('[data-mobile-menu]')
+      ;(target ?? fallback)?.focus()
+    })
   }
 
   const panels: MenuRow[] = [
-    { label: 'Watchlist', icon: 'candle', onSelect: () => choose(onWatchlist) },
-    { label: 'Alerts', icon: 'bell', onSelect: () => choose(onAlerts) },
-    { label: 'Object tree', icon: 'layers', onSelect: () => choose(onObjects) },
+    { label: 'Watchlist', icon: 'candle', onSelect: onWatchlist, focus: 'panel' },
+    { label: 'Alerts', icon: 'bell', onSelect: onAlerts, focus: 'panel' },
+    { label: 'Object tree', icon: 'layers', onSelect: onObjects, focus: 'panel' },
   ]
   const chart: MenuRow[] = [
-    { label: 'Indicators', icon: 'indicator', onSelect: () => choose(onIndicators) },
-    { label: 'Drawing tools', icon: 'trendline', onSelect: () => choose(onDrawings) },
-    { label: 'Fullscreen', icon: 'fullscreen', onSelect: () => choose(onFullscreen) },
+    { label: 'Indicators', icon: 'indicator', onSelect: onIndicators, focus: 'none' },
+    { label: 'Drawing tools', icon: 'trendline', onSelect: onDrawings, focus: 'none' },
+    { label: 'Fullscreen', icon: 'fullscreen', onSelect: onFullscreen, focus: 'menu' },
   ]
 
   return (
-    <Popover open={open} onClose={onClose} label="Menu" className="mobile-menu">
+    <Popover
+      open={open}
+      onClose={onClose}
+      label="Menu"
+      className="mobile-menu"
+      backdropClassName="mobile-menu-backdrop"
+    >
       <span className="mobile-menu-grabber" aria-hidden="true" />
       <div className="menu-list">
         <h2 className="mobile-menu-title">Menu</h2>
 
         <h3 className="menu-heading">Panels</h3>
         {panels.map((row) => (
-          <MenuRow key={row.label} row={row} />
+          <MenuRow key={row.label} row={row} onChoose={() => choose(row)} />
         ))}
 
         <h3 className="menu-heading">Chart</h3>
         {chart.map((row) => (
-          <MenuRow key={row.label} row={row} />
+          <MenuRow key={row.label} row={row} onChoose={() => choose(row)} />
         ))}
       </div>
     </Popover>
   )
 }
 
-function MenuRow({ row }: { row: MenuRow }) {
+function MenuRow({ row, onChoose }: { row: MenuRow; onChoose: () => void }) {
   return (
-    <button type="button" className="menu-row" onClick={row.onSelect}>
+    <button type="button" className="menu-row" onClick={onChoose}>
       <Icon name={row.icon} size={18} />
       <span>{row.label}</span>
     </button>

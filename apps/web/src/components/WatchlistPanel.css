@@ -339,7 +339,7 @@
     gap: 1px 8px;
     height: auto;
     min-height: 62px;
-    padding: 8px 44px 8px 12px;
+    padding: 8px 56px 8px 12px;
   }
 
   .symbol-cell {
@@ -400,9 +400,10 @@
   }
 
   .row-remove {
-    right: 8px;
-    width: 28px;
-    height: 28px;
+    right: 4px;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
     opacity: 1;
   }
 }
