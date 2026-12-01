@@ -7,6 +7,8 @@ interface PopoverProps {
   children: ReactNode
   /** Extra class for width/padding variants. */
   className?: string
+  /** Extra class for the phone backdrop, so a sheet can clear the bottom nav. */
+  backdropClassName?: string
   label?: string
 }
 
@@ -15,7 +17,14 @@ interface PopoverProps {
  * carries `data-popover-trigger` so the click that opened the menu does not
  * immediately close it again.
  */
-export function Popover({ open, onClose, children, className = '', label }: PopoverProps) {
+export function Popover({
+  open,
+  onClose,
+  children,
+  className = '',
+  backdropClassName = '',
+  label,
+}: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   const sheet = useMediaQuery('(max-width: 760px)')
@@ -61,7 +70,7 @@ export function Popover({ open, onClose, children, className = '', label }: Popo
       {sheet && (
         <button
           type="button"
-          className="popover-backdrop"
+          className={`popover-backdrop ${backdropClassName}`.trim()}
           aria-label="Close menu"
           aria-hidden="true"
           tabIndex={-1}

@@ -16,7 +16,7 @@
   display: flex;
   max-height: min(84vh, 720px);
   flex-direction: column;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   border-top: 1px solid var(--border-strong);
   border-radius: 16px 16px 0 0;
   background: var(--bg-panel);

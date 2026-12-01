@@ -160,6 +160,7 @@ export function WatchlistPanel({
                     {(info.base || symbol).slice(0, 1)}
                   </span>
                   <span className="row-symbol">{symbol}</span>
+                  <span className="row-name">{info.title}</span>
                 </span>
                 <span className="num">{quote ? formatAdaptive(quote.price) : '—'}</span>
                 <span className={`num ${tone}`}>
