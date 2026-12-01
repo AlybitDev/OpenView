@@ -119,6 +119,17 @@ export function MobileDrawingsSheet({
         return
       }
 
+      // Undo/redo belongs to the search field when it has focus; elsewhere it
+      // must not rewrite chart history behind the modal.
+      const modifier = event.ctrlKey || event.metaKey
+      const key = event.key.toLowerCase()
+      if (modifier && (key === 'z' || key === 'y')) {
+        if (isEditableTarget(event.target)) return
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+
       if (event.key !== 'Tab') return
       const sheet = sheetRef.current
       if (!sheet) return
