@@ -59,6 +59,7 @@ export type IconName =
   | 'trendline'
   | 'undo'
   | 'zoom'
+  | 'zoomOut'
 
 const ICONS: Record<IconName, ReactNode> = {
   alert: (
@@ -344,6 +345,12 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <circle cx="11" cy="11" r="6.5" />
       <path d="M16 16l4 4M8.5 11h5M11 8.5v5" />
+    </>
+  ),
+  zoomOut: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4 4M8.5 11h5" />
     </>
   ),
 }

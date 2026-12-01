@@ -75,11 +75,11 @@ Legend: [x] implemented · [ ] planned
 - [x] Measure
 - [x] Eraser
 - [x] Keep drawing (stay in the tool after placing a shape)
-- [ ] Hide all drawings
-- [ ] Lock all drawings
+- [x] Hide all drawings
+- [x] Lock all drawings
 - [x] Magnet mode — off / weak / strong
-- [ ] Remove all objects
-- [ ] Zoom in / zoom out
+- [x] Remove all objects
+- [x] Zoom in / zoom out
 
 #### Trend tools
 

@@ -266,9 +266,19 @@ export function ToolRail({
           type="button"
           className="rail-button"
           title="Zoom in"
+          aria-label="Zoom in"
           onClick={() => onZoom(0.7)}
         >
           <Icon name="zoom" size={21} />
+        </button>
+        <button
+          type="button"
+          className="rail-button"
+          title="Zoom out"
+          aria-label="Zoom out"
+          onClick={() => onZoom(1.4)}
+        >
+          <Icon name="zoomOut" size={21} />
         </button>
         <button
           type="button"
