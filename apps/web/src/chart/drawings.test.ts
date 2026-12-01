@@ -959,6 +959,19 @@ describe('drawing times', () => {
     expect(stamped.points[1]?.time).toBe(BAR_START - 2 * HOUR)
   })
 
+  it('does not restamp an anchor that already has a time', () => {
+    const timed = createDrawing(
+      'trendline',
+      [
+        { index: 2, price: 1, time: 999 },
+        { index: 7, price: 2, time: 888 },
+      ],
+      { id: 'timed', color: '#fff' },
+    )
+    const stamped = stampDrawingTimes(timed, bars(10))
+    expect(stamped.points.map((point) => point.time)).toEqual([999, 888])
+  })
+
   it('keeps anchors on their time when older history is prepended', () => {
     const stamped = stampDrawingTimes(drawing, bars(10))
     const expanded = bars(15, BAR_START - 5 * HOUR)

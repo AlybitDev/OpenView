@@ -108,6 +108,10 @@ export function stampDrawingTimes(drawing: Drawing, candles: readonly Candle[]):
   return {
     ...drawing,
     points: drawing.points.map((point) => {
+      // An existing time is the anchor's source of truth. Only a point that
+      // was just placed or moved (engine moves drop the field) needs stamping.
+      if (point.time !== undefined) return point
+
       const index = Math.round(point.index)
       const candle = candles[index]
       if (candle) return { ...point, time: candle.time }

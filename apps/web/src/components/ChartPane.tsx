@@ -148,6 +148,7 @@ export function ChartPane({
   // A viewport or preset that pointed at the old indices would otherwise clamp
   // to an empty range even though candles are present.
   const previousCandleCountRef = useRef(candles.length)
+  const rangeGenerationRef = useRef(0)
   useEffect(() => {
     // Keep the last non-empty window: a symbol or interval switch passes
     // through an empty render before the new series arrives.
@@ -349,6 +350,8 @@ export function ChartPane({
 
     let cancelled = false
     let startedLoad = false
+    const generation = rangeGenerationRef.current + 1
+    rangeGenerationRef.current = generation
     const apply = (series: Candle[]) => {
       const next = rangeForPreset(series, preset) ?? command.range
       setStoredRange(next)
@@ -369,7 +372,7 @@ export function ChartPane({
     // applied; without that, 3M and 6M would silently keep the 500-bar tail.
     startedLoad = true
     void loadOlderUntil(cutoff).then((next) => {
-      if (!cancelled) apply(next)
+      if (!cancelled && rangeGenerationRef.current === generation) apply(next)
     })
     return () => {
       cancelled = true
@@ -430,6 +433,12 @@ export function ChartPane({
         countdown={countdown}
         priceZoom={priceZoom}
         onRangeChange={(next) => {
+          // A manual pan or zoom wins over a range preset that is still
+          // fetching history. Invalidate its completion, stop the request and
+          // clear the command so it cannot overwrite this viewport.
+          rangeGenerationRef.current += 1
+          cancelHistory()
+          onRangeApplied(paneId)
           if (replay) {
             setReplayView((current) =>
               current ? { ...current, range: next, preset: null, follow: false } : current,
