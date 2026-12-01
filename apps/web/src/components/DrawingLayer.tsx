@@ -75,6 +75,9 @@ const SELECTED_ANCHOR_RADIUS = 4
 const TOUCH_ANCHOR_RADIUS = 6
 const TOUCH_SELECTED_ANCHOR_RADIUS = 8
 
+/** Pointer travel under this many pixels counts as a click, not a drag. */
+const CLICK_SLOP = 5
+
 /** Hit slop in pixels. A fingertip needs far more than a mouse pointer. */
 const ANCHOR_SLOP = 8
 const TOUCH_ANCHOR_SLOP = 20
@@ -345,6 +348,27 @@ export function DrawingLayer({
     setPreview((current) => (current && current.kind !== tool ? null : current))
   }, [tool])
 
+  // iOS Safari can claim a touch drag even with `touch-action: none`, firing
+  // `pointercancel` mid-gesture and dropping the preview. React's synthetic
+  // touch handlers are passive, so a native listener is the only place
+  // preventDefault is honoured. With the cursor tool the canvas is not
+  // pointer-interactive and the chart keeps its own touch gestures.
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas || tool === 'cursor' || hidden || locked) return
+
+    function keepGesture(event: TouchEvent) {
+      event.preventDefault()
+    }
+
+    canvas.addEventListener('touchstart', keepGesture, { passive: false })
+    canvas.addEventListener('touchmove', keepGesture, { passive: false })
+    return () => {
+      canvas.removeEventListener('touchstart', keepGesture)
+      canvas.removeEventListener('touchmove', keepGesture)
+    }
+  }, [tool, hidden, locked])
+
   const deleteSelected = useCallback(() => {
     if (!selectedId) return
     setHistory((current) => {
@@ -439,6 +463,10 @@ export function DrawingLayer({
     const inPlot =
       x >= plot.x && x <= plot.x + plot.width && y >= plot.y && y <= plot.y + plot.height
     if (tool !== 'select' && !inPlot) return
+
+    // Touch gestures on the drawing layer belong to the tool: stop Safari
+    // from reading the drag as a scroll before it fires pointercancel.
+    if (event.pointerType === 'touch') event.preventDefault()
 
     event.currentTarget.setPointerCapture(event.pointerId)
 
@@ -592,12 +620,45 @@ export function DrawingLayer({
 
     const { point, x, y } = toPoint(event)
 
-    const isClick = Math.hypot(x - preview.startX, y - preview.startY) < 5
+    const isClick = Math.hypot(x - preview.startX, y - preview.startY) < CLICK_SLOP
 
     setPreview(null)
     if (isClick) return
     commit([...drawings, newDrawing(preview.kind, [...preview.anchors, point])])
     onToolDone()
+  }
+
+  /**
+   * A cancel is the browser abandoning the gesture, not the user finishing it:
+   * an incoming call, the app switcher, an iOS edge swipe. Keep what the
+   * preview already shows instead of silently dropping visible work. A tap
+   * that never moved is still discarded, and a three-click channel keeps its
+   * collected anchors so the next click can finish it.
+   */
+  function handlePointerCancel() {
+    const drag = dragRef.current
+    if (drag && dragPreview && !sameDrawing(dragPreview, drag.original)) {
+      commit(drawings.map((drawing) => (drawing.id === dragPreview.id ? dragPreview : drawing)))
+      clearInteraction()
+      return
+    }
+
+    if (preview) {
+      if (THREE_CLICK_TOOLS.has(preview.kind) && preview.anchors.length > 1) return
+
+      const anchor = preview.anchors[preview.anchors.length - 1]
+      const from = anchor ? drawingToScreen(anchor, context) : null
+      const to = drawingToScreen(preview.current, context)
+      const moved = from ? Math.hypot(to.x - from.x, to.y - from.y) >= CLICK_SLOP : false
+      if (moved) {
+        commit([...drawings, newDrawing(preview.kind, [...preview.anchors, preview.current])])
+        clearInteraction()
+        onToolDone()
+        return
+      }
+    }
+
+    clearInteraction()
   }
 
   function newDrawing(kind: DrawTool, points: DrawingPoint[]): Drawing {
@@ -677,7 +738,7 @@ export function DrawingLayer({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={clearInteraction}
+        onPointerCancel={handlePointerCancel}
       />
     </div>
   )
