@@ -531,15 +531,13 @@ export function hitTest(
     const fork = pitchforkScreens(drawing, context)
     if (!fork) {
       // Two anchors only: while placing, the line between them is the guide.
-      // A degenerate fork with no median direction still exposes its base.
+      // A complete fork with no median direction draws only its base, so it is
+      // selectable on that base and nowhere else.
       if (!drawing.points[2]) {
         return distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance
       }
       const c = drawingToScreen(drawing.points[2], context)
-      return (
-        distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance ||
-        distanceToSegment(point.x, point.y, b.x, b.y, c.x, c.y) <= tolerance
-      )
+      return distanceToSegment(point.x, point.y, b.x, b.y, c.x, c.y) <= tolerance
     }
 
     const lines: [ScreenPoint, ScreenPoint][] = [fork.median, ...fork.tines, fork.base]
