@@ -31,6 +31,7 @@ import {
   redoHistory,
   undoHistory,
 } from '../chart/history'
+import { isDrag } from '../chart/gestures'
 import { plotRect, studyLayout } from '../chart/layout'
 import { priceExtent, scalePriceExtent } from '../chart/scales'
 import type { Viewport } from '../chart/types'
@@ -74,9 +75,6 @@ const ANCHOR_RADIUS = 3
 const SELECTED_ANCHOR_RADIUS = 4
 const TOUCH_ANCHOR_RADIUS = 6
 const TOUCH_SELECTED_ANCHOR_RADIUS = 8
-
-/** Pointer travel under this many pixels counts as a click, not a drag. */
-const CLICK_SLOP = 5
 
 /** Hit slop in pixels. A fingertip needs far more than a mouse pointer. */
 const ANCHOR_SLOP = 8
@@ -633,7 +631,7 @@ export function DrawingLayer({
 
     const { point, x, y } = toPoint(event)
 
-    const isClick = Math.hypot(x - preview.startX, y - preview.startY) < CLICK_SLOP
+    const isClick = !isDrag({ x: preview.startX, y: preview.startY }, { x, y })
 
     setPreview(null)
     if (isClick) return
@@ -661,11 +659,12 @@ export function DrawingLayer({
       // anchors it has (even only the first) so the next click can continue.
       if (THREE_CLICK_TOOLS.has(preview.kind)) return
 
-      // Measure raw pointer travel, matching pointer up: magnet can snap two
-      // nearby raw positions far apart in drawing space.
-      const moved =
-        Math.hypot(preview.currentX - preview.startX, preview.currentY - preview.startY) >=
-        CLICK_SLOP
+      // Raw pointer travel, matching pointer up: magnet can snap two nearby
+      // raw positions far apart in drawing space.
+      const moved = isDrag(
+        { x: preview.startX, y: preview.startY },
+        { x: preview.currentX, y: preview.currentY },
+      )
       if (moved) {
         commit([...drawings, newDrawing(preview.kind, [...preview.anchors, preview.current])])
         clearInteraction()
