@@ -129,7 +129,7 @@ body.is-resizing-panel {
 @media (max-width: 760px) {
   .side-panel {
     position: fixed;
-    inset: 48px 0 0;
+    inset: 48px 0 var(--mobile-nav-height) 0;
     z-index: 40;
     width: auto;
     min-width: 0;

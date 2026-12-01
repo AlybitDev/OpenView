@@ -17,6 +17,8 @@ import { ChartFooter } from './components/ChartFooter'
 import { ChartPane, type PaneSnapshot, type RangeCommand } from './components/ChartPane'
 import { IndicatorSettingsDialog } from './components/IndicatorSettingsDialog'
 import { MobileDrawingsSheet } from './components/MobileDrawingsSheet'
+import { MobileMenu } from './components/MobileMenu'
+import { MobileNav } from './components/MobileNav'
 import { ObjectTreePanel } from './components/ObjectTreePanel'
 import { PanelResizer } from './components/PanelResizer'
 import { RightRail } from './components/RightRail'
@@ -107,6 +109,7 @@ export default function App() {
   const [drawingsHidden, setDrawingsHidden] = useState(false)
   const [panel, setPanel] = useState<SidePanelId | null>(null)
   const [toolRailOpen, setToolRailOpen] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [exchange, setExchange] = useState(UNKNOWN_EXCHANGE)
   const savedLayoutStorage = useMemo(() => browserSavedLayoutStorage(), [])
@@ -548,7 +551,10 @@ export default function App() {
         onToggleDrawings={() => setDrawingsHidden((current) => !current)}
         onAlerts={() => setPanel('alerts')}
         onPanel={setPanel}
-        onTools={() => setToolRailOpen(true)}
+        onTools={() => {
+          setMobileMenuOpen(false)
+          setToolRailOpen(true)
+        }}
         layout={panes.length as LayoutCount}
         sync={layoutSync}
         savedLayouts={savedLayouts}
@@ -698,6 +704,37 @@ export default function App() {
 
         <RightRail panel={panel} onPanel={setPanel} />
       </div>
+
+      {phone && (
+        <>
+          <MobileNav
+            view={panel === 'watchlist' ? 'watchlist' : 'chart'}
+            menuOpen={mobileMenuOpen}
+            onWatchlist={() => {
+              setMobileMenuOpen(false)
+              setPanel((current) => (current === 'watchlist' ? null : 'watchlist'))
+            }}
+            onChart={() => {
+              setMobileMenuOpen(false)
+              setPanel(null)
+            }}
+            onMenu={() => {
+              setToolRailOpen(false)
+              setMobileMenuOpen((current) => !current)
+            }}
+          />
+          <MobileMenu
+            open={mobileMenuOpen}
+            onClose={() => setMobileMenuOpen(false)}
+            onWatchlist={() => setPanel('watchlist')}
+            onAlerts={() => setPanel('alerts')}
+            onObjects={() => setPanel('objects')}
+            onIndicators={openIndicatorSettings}
+            onDrawings={() => setToolRailOpen(true)}
+            onFullscreen={toggleFullscreen}
+          />
+        </>
+      )}
 
       {indicatorDialog && (
         <IndicatorSettingsDialog

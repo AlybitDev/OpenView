@@ -16,6 +16,9 @@
   --down: #f6465d;
   --focus: #4c8dff;
 
+  /* Room reserved at the bottom of a phone for the primary navigation. */
+  --mobile-nav-height: calc(56px + env(safe-area-inset-bottom, 0px));
+
   color-scheme: dark;
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
