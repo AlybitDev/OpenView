@@ -70,6 +70,7 @@ describe('chartObjects', () => {
   it('names every drawing kind', () => {
     expect(drawingLabel('fibonacci')).toBe('Fib retracement')
     expect(drawingLabel('parallel-channel')).toBe('Parallel channel')
+    expect(drawingLabel('regression-trend')).toBe('Regression trend')
     expect(drawingLabel('horizontal')).toBe('Horizontal line')
     expect(drawingLabel('horizontal-ray')).toBe('Horizontal ray')
     expect(drawingLabel('vertical')).toBe('Vertical line')

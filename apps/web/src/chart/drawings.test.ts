@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   angleBetween,
   createDrawing,
+  drawingAnchors,
   FIB_LEVELS,
   lineSpan,
   rayEnd,
@@ -11,6 +12,7 @@ import {
   measureBetween,
   moveAnchor,
   parallelChannelLine,
+  regressionChannelScreens,
   removeDrawing,
   screenToDrawing,
   snapPrice,
@@ -24,6 +26,8 @@ const context: DrawingContext = {
   extent: { min: 100, max: 200 },
   from: 0,
   to: 10,
+  barCount: 10,
+  closeAt: () => undefined,
 }
 
 const trendline: Drawing = createDrawing(
@@ -229,6 +233,74 @@ describe('parallel channels', () => {
       color: '#fff',
     }
     expect(hitTest(broken, { x: 50, y: 0 }, context)).toBe(false)
+  })
+})
+
+const regressionCloses = [100, 120, 110, 140, 130]
+const regressionContext: DrawingContext = {
+  ...context,
+  barCount: regressionCloses.length,
+  closeAt: (index) => regressionCloses[index],
+}
+const regressionTrend: Drawing = createDrawing(
+  'regression-trend',
+  [
+    { index: 0, price: 999 },
+    { index: 4, price: 0 },
+  ],
+  { id: 'regression', color: '#f0b90b' },
+)
+
+describe('regression trends', () => {
+  // Closes 100, 120, 110, 140, 130 fit y = 104 + 8x with a residual standard
+  // deviation of sqrt(72). The anchors' prices are deliberately wrong.
+  it('fits closes over the selected bars, not the anchor prices', () => {
+    const channel = regressionChannelScreens(regressionTrend, regressionContext)
+    expect(channel).not.toBeNull()
+    if (!channel) return
+    expect(channel.base[0]).toEqual({ x: 5, y: 96 })
+    expect(channel.base[1]).toEqual({ x: 45, y: 64 })
+  })
+
+  it('puts the handles on the fitted base line', () => {
+    expect(drawingAnchors(regressionTrend, regressionContext)).toEqual([
+      { x: 5, y: 96 },
+      { x: 45, y: 64 },
+    ])
+    expect(hitTestAnchor(regressionTrend, { x: 5, y: 96 }, regressionContext)).toBe(0)
+    expect(hitTestAnchor(regressionTrend, { x: 45, y: 64 }, regressionContext)).toBe(1)
+  })
+
+  it('hits the base and both bands', () => {
+    expect(hitTest(regressionTrend, { x: 25, y: 80 }, regressionContext)).toBe(true)
+    expect(hitTest(regressionTrend, { x: 25, y: 80 - Math.sqrt(72) }, regressionContext)).toBe(true)
+    expect(hitTest(regressionTrend, { x: 25, y: 80 + Math.sqrt(72) }, regressionContext)).toBe(true)
+  })
+
+  it('hits the area between the bands', () => {
+    // One pixel of tolerance: y = 76 is four pixels from the base and more
+    // than four from both bands, so only the fill can match.
+    expect(hitTest(regressionTrend, { x: 25, y: 76 }, regressionContext, 1)).toBe(true)
+  })
+
+  it('misses above, below and outside the range', () => {
+    expect(hitTest(regressionTrend, { x: 25, y: 60 }, regressionContext)).toBe(false)
+    expect(hitTest(regressionTrend, { x: 25, y: 100 }, regressionContext)).toBe(false)
+    expect(hitTest(regressionTrend, { x: 55, y: 80 }, regressionContext)).toBe(false)
+  })
+
+  it('cannot be fitted on one bar, but its fallback segment stays selectable', () => {
+    const single: Drawing = {
+      ...regressionTrend,
+      points: [
+        { index: 2, price: 100 },
+        { index: 2, price: 200 },
+      ],
+    }
+    // The fallback is the vertical span x = 25, y = 0..100.
+    expect(regressionChannelScreens(single, regressionContext)).toBeNull()
+    expect(hitTest(single, { x: 25, y: 50 }, regressionContext)).toBe(true)
+    expect(hitTest(single, { x: 60, y: 50 }, regressionContext)).toBe(false)
   })
 })
 
