@@ -253,6 +253,7 @@ function objectIcon(object: ChartObject): IconName {
     case 'disjoint-channel':
       return 'channel'
     case 'pitchfork':
+    case 'schiff-pitchfork':
       return 'pitchfork'
     case 'flat-top-bottom':
       return 'flatTopBottom'

@@ -96,7 +96,7 @@ Legend: [x] implemented · [ ] planned
 - [x] Flat top/bottom
 - [x] Disjoint channel
 - [x] Pitchfork
-- [ ] Schiff pitchfork
+- [x] Schiff pitchfork
 - [ ] Modified Schiff pitchfork
 - [ ] Inside pitchfork
 

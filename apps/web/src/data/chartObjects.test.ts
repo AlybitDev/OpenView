@@ -73,6 +73,7 @@ describe('chartObjects', () => {
     expect(drawingLabel('flat-top-bottom')).toBe('Flat top/bottom')
     expect(drawingLabel('disjoint-channel')).toBe('Disjoint channel')
     expect(drawingLabel('pitchfork')).toBe('Pitchfork')
+    expect(drawingLabel('schiff-pitchfork')).toBe('Schiff pitchfork')
     expect(drawingLabel('regression-trend')).toBe('Regression trend')
     expect(drawingLabel('horizontal')).toBe('Horizontal line')
     expect(drawingLabel('horizontal-ray')).toBe('Horizontal ray')

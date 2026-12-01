@@ -58,7 +58,7 @@ export const TOOL_MENUS: readonly ToolMenu[] = [
         title: 'Pitchforks',
         items: [
           { label: 'Pitchfork', icon: 'pitchfork', tool: 'pitchfork' },
-          { label: 'Schiff pitchfork', icon: 'pitchfork' },
+          { label: 'Schiff pitchfork', icon: 'pitchfork', tool: 'schiff-pitchfork' },
           { label: 'Modified Schiff pitchfork', icon: 'pitchfork' },
           { label: 'Inside pitchfork', icon: 'pitchfork' },
         ],
