@@ -699,10 +699,14 @@ export function translateDrawing(
 ): Drawing {
   return {
     ...drawing,
-    points: drawing.points.map((point) => ({
-      index: point.index + deltaIndex,
-      price: point.price + deltaPrice,
-    })),
+    points: drawing.points.map((point) => {
+      const moved = { index: point.index + deltaIndex, price: point.price + deltaPrice }
+      // A price-only move must not restamp a projected anchor through a nearby
+      // index; its original candle time is still the source of truth.
+      return deltaIndex === 0 && point.time !== undefined
+        ? { ...moved, time: point.time }
+        : moved
+    }),
   }
 }
 
@@ -713,7 +717,17 @@ export function moveAnchor(
 ): Drawing {
   return {
     ...drawing,
-    points: drawing.points.map((current, index) => (index === anchorIndex ? point : current)),
+    points: drawing.points.map((current, index) => {
+      if (index !== anchorIndex) return current
+      if (
+        point.time === undefined &&
+        point.index === current.index &&
+        current.time !== undefined
+      ) {
+        return { ...point, time: current.time }
+      }
+      return point
+    }),
   }
 }
 

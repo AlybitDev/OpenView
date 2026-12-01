@@ -164,7 +164,11 @@ export function ChartPane({
     const oldest = candles[0]
     if (preset && cutoff !== null && oldest && oldest.time > cutoff) {
       // The preset is still selected but the resync dropped the pages it
-      // needed. Resume paging instead of leaving the label on a shorter chart.
+      // needed. Put a valid viewport on the shorter series immediately, then
+      // resume paging for the full range.
+      const immediate = rangeForPreset(candles, preset)
+      // oxlint-disable-next-line react/set-state-in-effect
+      if (immediate) setStoredRange(immediate)
       void loadOlderUntil(cutoff).then((next) => {
         if (rangeGenerationRef.current !== generation) return
         const nextRange = rangeForPreset(next, preset)
@@ -346,6 +350,10 @@ export function ChartPane({
   useEffect(() => {
     if (!rangeCommand || rangeCommand.paneId !== paneId) return
     const command = rangeCommand
+    const generation = rangeGenerationRef.current + 1
+    rangeGenerationRef.current = generation
+    cancelHistory()
+
     if (replay) {
       // oxlint-disable-next-line react/set-state-in-effect
       setReplayView({
@@ -368,8 +376,6 @@ export function ChartPane({
 
     let cancelled = false
     let startedLoad = false
-    const generation = rangeGenerationRef.current + 1
-    rangeGenerationRef.current = generation
     const apply = (series: Candle[]) => {
       const next = rangeForPreset(series, preset) ?? command.range
       setStoredRange(next)
