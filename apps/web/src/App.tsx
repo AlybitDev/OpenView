@@ -16,6 +16,7 @@ import { AlertsPanel } from './components/AlertsPanel'
 import { ChartFooter } from './components/ChartFooter'
 import { ChartPane, type PaneSnapshot, type RangeCommand } from './components/ChartPane'
 import { IndicatorSettingsDialog } from './components/IndicatorSettingsDialog'
+import { MobileDrawingsSheet } from './components/MobileDrawingsSheet'
 import { ObjectTreePanel } from './components/ObjectTreePanel'
 import { PanelResizer } from './components/PanelResizer'
 import { RightRail } from './components/RightRail'
@@ -52,6 +53,7 @@ import {
   type SavedLayout,
 } from './data/savedLayouts'
 import { browserWatchlistStore, normaliseSymbol } from './data/watchlistStore'
+import { useMediaQuery } from './hooks/useMediaQuery'
 import { usePanelWidth } from './hooks/usePanelWidth'
 import { useWatchlistQuotes } from './hooks/useWatchlistQuotes'
 import { isEditableTarget } from './lib/dom'
@@ -92,6 +94,7 @@ export default function App() {
   const rangeNonce = useRef(0)
 
   const [tool, setTool] = useState<Tool>('cursor')
+  const phone = useMediaQuery('(max-width: 760px)')
   const indicatorStorage = useMemo(() => browserIndicatorStorage(), [])
   const [indicators, setIndicators] = useState(() =>
     indicatorStorage ? loadIndicatorSettings(indicatorStorage) : defaultIndicatorSettings(),
@@ -443,6 +446,31 @@ export default function App() {
     })
   }
 
+  function handleDrawingTool(next: Tool) {
+    setTool(next)
+    setToolRailOpen(false)
+  }
+
+  function cycleMagnet() {
+    setMagnet((current) => (current === 'off' ? 'weak' : current === 'weak' ? 'strong' : 'off'))
+  }
+
+  function toggleKeepDrawing() {
+    setKeepDrawing((current) => !current)
+  }
+
+  function toggleDrawingsLocked() {
+    setLocked((current) => !current)
+  }
+
+  function toggleDrawingsHidden() {
+    setDrawingsHidden((current) => !current)
+  }
+
+  function clearDrawings() {
+    sendDrawingCommand({ type: 'clearAll', paneId: activePane.id })
+  }
+
   const handleRangeApplied = useCallback((paneId: string) => {
     setRangeCommand((current) => (current && current.paneId === paneId ? null : current))
   }, [])
@@ -503,7 +531,7 @@ export default function App() {
   const layout = layoutForCount(panes.length as LayoutCount)
 
   return (
-    <div className="app">
+    <div className="app" inert={phone && toolRailOpen ? true : undefined}>
       <TopBar
         symbol={symbol}
         interval={timeframe}
@@ -538,23 +566,32 @@ export default function App() {
           keepDrawing={keepDrawing}
           locked={locked}
           hidden={drawingsHidden}
-          open={toolRailOpen}
-          onClose={() => setToolRailOpen(false)}
-          onTool={(next) => {
-            setTool(next)
-            setToolRailOpen(false)
-          }}
-          onCycleMagnet={() =>
-            setMagnet((current) =>
-              current === 'off' ? 'weak' : current === 'weak' ? 'strong' : 'off',
-            )
-          }
-          onToggleKeep={() => setKeepDrawing((current) => !current)}
-          onToggleLock={() => setLocked((current) => !current)}
-          onToggleHidden={() => setDrawingsHidden((current) => !current)}
+          onTool={handleDrawingTool}
+          onCycleMagnet={cycleMagnet}
+          onToggleKeep={toggleKeepDrawing}
+          onToggleLock={toggleDrawingsLocked}
+          onToggleHidden={toggleDrawingsHidden}
           onZoom={handleZoom}
-          onClearAll={() => sendDrawingCommand({ type: 'clearAll', paneId: activePane.id })}
+          onClearAll={clearDrawings}
         />
+
+        {phone && toolRailOpen && (
+          <MobileDrawingsSheet
+            tool={tool}
+            magnet={magnet}
+            keepDrawing={keepDrawing}
+            locked={locked}
+            hidden={drawingsHidden}
+            onClose={() => setToolRailOpen(false)}
+            onTool={handleDrawingTool}
+            onCycleMagnet={cycleMagnet}
+            onToggleKeep={toggleKeepDrawing}
+            onToggleLock={toggleDrawingsLocked}
+            onToggleHidden={toggleDrawingsHidden}
+            onZoom={handleZoom}
+            onClearAll={clearDrawings}
+          />
+        )}
 
         <div className="chart-column">
           <div

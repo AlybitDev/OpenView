@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   TOOL_MENUS,
+  allToolEntries,
   allToolItems,
   implementedTools,
   matchesShortcut,
+  searchToolEntries,
   toolForShortcut,
 } from './toolbox.ts'
 
@@ -40,6 +42,27 @@ describe('tool catalogue', () => {
         expect(section.items.length).toBeGreaterThan(0)
       }
     }
+  })
+
+  it('keeps every item attached to its menu', () => {
+    expect(allToolEntries()).toHaveLength(allToolItems().length)
+  })
+})
+
+describe('searchToolEntries', () => {
+  it('matches labels case-insensitively', () => {
+    const labels = searchToolEntries('CHANNEL').map((entry) => entry.item.label)
+    expect(labels).toContain('Parallel channel')
+    expect(labels).toContain('Disjoint channel')
+    expect(labels).toContain('Fib channel')
+  })
+
+  it('returns nothing for an empty query', () => {
+    expect(searchToolEntries('   ')).toEqual([])
+  })
+
+  it('returns no entries when nothing matches', () => {
+    expect(searchToolEntries('no such tool')).toEqual([])
   })
 })
 
