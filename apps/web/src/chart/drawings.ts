@@ -33,6 +33,7 @@ export type DrawingKind =
   | 'parallel-channel'
   | 'flat-top-bottom'
   | 'disjoint-channel'
+  | 'pitchfork'
   | 'regression-trend'
 
 export interface Drawing {
@@ -45,7 +46,9 @@ export interface Drawing {
    * flat level] (the level's index is ignored, the flat line spans the trend);
    * disjoint channel: [first start, first end, second start, second end] (the
    * second line stays parallel to the first, so the fourth anchor's price is
-   * ignored and only its time sets where the second line ends); regression
+   * ignored and only its time sets where the second line ends); pitchfork:
+   * [median start, base start, base end] (the median runs through the base's
+   * midpoint, the other two tines through the base ends); regression
    * trend: [range start, range end] (the prices are ignored; the fit comes
    * from the candles)
    */
@@ -269,6 +272,52 @@ export function disjointChannelEnd(points: readonly DrawingPoint[]): DrawingPoin
 }
 
 /**
+ * Screen-space geometry of a pitchfork. The first anchor starts the median,
+ * which runs through the midpoint of the base set by the other two anchors.
+ * The two tines start at the base ends, stay parallel to the median and extend
+ * with it to the plot edge, which is what makes the fork usable for the bars
+ * that have not printed yet.
+ *
+ * Returns null until all three anchors exist, and when the median has no
+ * direction. A drawing still being placed has only its first guide line.
+ */
+export interface PitchforkScreens {
+  median: [ScreenPoint, ScreenPoint]
+  tines: [[ScreenPoint, ScreenPoint], [ScreenPoint, ScreenPoint]]
+  base: [ScreenPoint, ScreenPoint]
+}
+
+export function pitchforkScreens(
+  drawing: Drawing,
+  context: DrawingContext,
+): PitchforkScreens | null {
+  const [origin, first, second] = drawing.points
+  if (!origin || !first || !second) return null
+
+  const pivot = drawingToScreen(origin, context)
+  const a = drawingToScreen(first, context)
+  const b = drawingToScreen(second, context)
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+  const dx = mid.x - pivot.x
+  const dy = mid.y - pivot.y
+  if (Math.hypot(dx, dy) < 1e-6) return null
+
+  // A prong's direction is the median's: that is what keeps the three lines
+  // parallel however the base is tilted.
+  const prong = (start: ScreenPoint) =>
+    rayToPlotEdge(start, { x: start.x + dx, y: start.y + dy }, context.plot)
+
+  return {
+    median: [pivot, rayToPlotEdge(pivot, mid, context.plot)],
+    tines: [
+      [a, prong(a)],
+      [b, prong(b)],
+    ],
+    base: [a, b],
+  }
+}
+
+/**
  * Screen positions of a drawing's editable handles. A regression trend's
  * handles sit on its fitted base line, not at the prices that happened to be
  * under the pointer when the range was drawn. A flat top/bottom's level handle
@@ -466,6 +515,28 @@ export function hitTest(
     return point.y >= Math.min(baseY, parallelY) && point.y <= Math.max(baseY, parallelY)
   }
 
+  if (drawing.kind === 'pitchfork') {
+    const fork = pitchforkScreens(drawing, context)
+    if (!fork) {
+      // Two anchors only: while placing, the line between them is the guide.
+      // A degenerate fork with no median direction still exposes its base.
+      if (!drawing.points[2]) {
+        return distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance
+      }
+      const c = drawingToScreen(drawing.points[2], context)
+      return (
+        distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance ||
+        distanceToSegment(point.x, point.y, b.x, b.y, c.x, c.y) <= tolerance
+      )
+    }
+
+    const lines: [ScreenPoint, ScreenPoint][] = [fork.median, ...fork.tines, fork.base]
+    return lines.some(
+      ([from, to]) =>
+        distanceToSegment(point.x, point.y, from.x, from.y, to.x, to.y) <= tolerance,
+    )
+  }
+
   if (drawing.kind === 'regression-trend') {
     const channel = regressionChannelScreens(drawing, context)
     if (!channel) {
@@ -594,6 +665,22 @@ export function rayEnd(a: ScreenPoint, b: ScreenPoint, plot: PlotRect): ScreenPo
   const positive = candidates.filter((value) => value > 0)
   const t = positive.length > 0 ? Math.max(1, Math.min(...positive)) : 1
   return { x: a.x + dx * t, y: a.y + dy * t }
+}
+
+/**
+ * The point where the ray from `a` towards `b` leaves the plot. Unlike
+ * `lineSpan`, the line is not extended backwards: a pitchfork's lines start at
+ * their anchors and forecast forward only. Starts outside the plot are
+ * tolerated, so panning an anchor off-screen still leaves a ray across the
+ * visible chart.
+ */
+function rayToPlotEdge(a: ScreenPoint, b: ScreenPoint, plot: PlotRect): ScreenPoint {
+  const [first, last] = lineSpan(a, b, plot)
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const ahead = (point: ScreenPoint) => (point.x - a.x) * dx + (point.y - a.y) * dy
+  if (ahead(first) <= 0 && ahead(last) <= 0) return a
+  return ahead(first) >= ahead(last) ? first : last
 }
 
 /**

@@ -44,6 +44,7 @@ export type IconName =
   | 'patterns'
   | 'pause'
   | 'pencil'
+  | 'pitchfork'
   | 'play'
   | 'plus'
   | 'redo'
@@ -268,6 +269,14 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <path d="M4 20l1.2-4.2L16.5 4.5l3 3L8.2 18.8z" />
       <path d="M14.5 6.5l3 3M4 20h5" />
+    </>
+  ),
+  pitchfork: (
+    <>
+      <path d="M3 17 21 13.6" />
+      <path d="M8 21 21 18.6" />
+      <path d="M14 10 21 8.7" />
+      <path d="M8 21 14 10" />
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,

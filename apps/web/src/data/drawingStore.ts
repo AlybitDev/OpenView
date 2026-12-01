@@ -27,6 +27,7 @@ const KINDS: readonly DrawingKind[] = [
   'parallel-channel',
   'flat-top-bottom',
   'disjoint-channel',
+  'pitchfork',
   'regression-trend',
 ]
 

@@ -252,6 +252,8 @@ function objectIcon(object: ChartObject): IconName {
     case 'parallel-channel':
     case 'disjoint-channel':
       return 'channel'
+    case 'pitchfork':
+      return 'pitchfork'
     case 'flat-top-bottom':
       return 'flatTopBottom'
     case 'regression-trend':

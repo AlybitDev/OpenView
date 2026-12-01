@@ -16,6 +16,7 @@ import {
   measureBetween,
   moveAnchor,
   parallelChannelLine,
+  pitchforkScreens,
   regressionChannelScreens,
   removeDrawing,
   screenToDrawing,
@@ -492,6 +493,142 @@ describe('disjointChannelEnd', () => {
 
   it('returns null until all three placement anchors exist', () => {
     expect(disjointChannelEnd(disjoint.points.slice(0, 2))).toBeNull()
+  })
+})
+
+describe('pitchforks', () => {
+  // The anchors map to (5,20), (25,30) and (65,10); that base's midpoint is
+  // (45,20), level with the first anchor, so the median runs horizontally to
+  // the right edge at y = 20.
+  const fork: Drawing = createDrawing(
+    'pitchfork',
+    [
+      { index: 0, price: 180 },
+      { index: 2, price: 170 },
+      { index: 6, price: 190 },
+    ],
+    { id: 'fork', color: '#f0b90b' },
+  )
+
+  it('runs the median through the base midpoint', () => {
+    const geometry = pitchforkScreens(fork, context)
+    expect(geometry).not.toBeNull()
+    if (!geometry) return
+    expect(geometry.median[0].x).toBe(5)
+    expect(geometry.median[0].y).toBeCloseTo(20, 6)
+    expect(geometry.median[1].x).toBe(100)
+    expect(geometry.median[1].y).toBeCloseTo(20, 6)
+    expect(geometry.base[0].x).toBe(25)
+    expect(geometry.base[0].y).toBeCloseTo(30, 6)
+    expect(geometry.base[1].x).toBe(65)
+    expect(geometry.base[1].y).toBeCloseTo(10, 6)
+  })
+
+  it('draws both tines parallel through the base ends', () => {
+    const geometry = pitchforkScreens(fork, context)
+    expect(geometry).not.toBeNull()
+    if (!geometry) return
+    expect(geometry.tines[0][0].x).toBe(25)
+    expect(geometry.tines[0][0].y).toBeCloseTo(30, 6)
+    expect(geometry.tines[0][1].x).toBe(100)
+    expect(geometry.tines[0][1].y).toBeCloseTo(30, 6)
+    expect(geometry.tines[1][0].x).toBe(65)
+    expect(geometry.tines[1][0].y).toBeCloseTo(10, 6)
+    expect(geometry.tines[1][1].x).toBe(100)
+    expect(geometry.tines[1][1].y).toBeCloseTo(10, 6)
+  })
+
+  it('keeps the tines parallel when the median is sloped', () => {
+    const sloped: Drawing = {
+      ...fork,
+      points: [
+        { index: 0, price: 200 },
+        { index: 2, price: 170 },
+        { index: 6, price: 190 },
+      ],
+    }
+    const geometry = pitchforkScreens(sloped, context)
+    expect(geometry).not.toBeNull()
+    if (!geometry) return
+
+    const slope = ([from, to]: [{ x: number; y: number }, { x: number; y: number }]) =>
+      (to.y - from.y) / (to.x - from.x)
+    expect(slope(geometry.median)).toBeCloseTo(0.5, 6)
+    expect(slope(geometry.tines[0])).toBeCloseTo(0.5, 6)
+    expect(slope(geometry.tines[1])).toBeCloseTo(0.5, 6)
+    // The median still passes exactly through the base midpoint.
+    expect(geometry.median[1].y).toBeCloseTo(47.5, 6)
+    expect(geometry.tines[0][1].y).toBeCloseTo(67.5, 6)
+    expect(geometry.tines[1][1].y).toBeCloseTo(27.5, 6)
+  })
+
+  it('extends the rays across the plot even when an anchor is off-screen', () => {
+    const panned: Drawing = {
+      ...fork,
+      points: [
+        { index: -5, price: 180 },
+        { index: 2, price: 170 },
+        { index: 6, price: 190 },
+      ],
+    }
+    const geometry = pitchforkScreens(panned, context)
+    expect(geometry).not.toBeNull()
+    if (!geometry) return
+    expect(geometry.median[0].x).toBe(-45)
+    expect(geometry.median[1].x).toBe(100)
+    expect(geometry.median[1].y).toBeCloseTo(20, 6)
+    expect(geometry.tines[0][1].x).toBe(100)
+    expect(geometry.tines[0][1].y).toBeCloseTo(30, 6)
+    expect(geometry.tines[1][1].x).toBe(100)
+    expect(geometry.tines[1][1].y).toBeCloseTo(10, 6)
+  })
+
+  it('hits the median, both tines and the base', () => {
+    expect(hitTest(fork, { x: 50, y: 20 }, context)).toBe(true)
+    expect(hitTest(fork, { x: 50, y: 30 }, context)).toBe(true)
+    expect(hitTest(fork, { x: 70, y: 10 }, context)).toBe(true)
+    expect(hitTest(fork, { x: 35, y: 25 }, context)).toBe(true)
+  })
+
+  it('does not select the empty area between the lines', () => {
+    expect(hitTest(fork, { x: 55, y: 22 }, context, 1)).toBe(false)
+    expect(hitTest(fork, { x: 90, y: 50 }, context)).toBe(false)
+    expect(hitTest(fork, { x: -20, y: 20 }, context)).toBe(false)
+  })
+
+  it('places handles on the three anchors', () => {
+    const anchors = drawingAnchors(fork, context)
+    expect(anchors).toHaveLength(3)
+    expect(anchors[0]?.x).toBe(5)
+    expect(anchors[0]?.y).toBeCloseTo(20, 6)
+    expect(anchors[1]?.x).toBe(25)
+    expect(anchors[1]?.y).toBeCloseTo(30, 6)
+    expect(anchors[2]?.x).toBe(65)
+    expect(anchors[2]?.y).toBeCloseTo(10, 6)
+    expect(hitTestAnchor(fork, { x: 65, y: 10 }, context)).toBe(2)
+  })
+
+  it('has no geometry until all three anchors exist', () => {
+    const partial: Drawing = { ...fork, points: fork.points.slice(0, 2) }
+    expect(pitchforkScreens(partial, context)).toBeNull()
+    expect(hitTest(partial, { x: 15, y: 25 }, context)).toBe(true)
+    expect(hitTest(partial, { x: 50, y: 20 }, context)).toBe(false)
+  })
+
+  it('keeps the base selectable when the median has no direction', () => {
+    // The first anchor sits exactly on the base midpoint: there is no median
+    // slope to extend, but the base the user placed must stay selectable.
+    const degenerate: Drawing = {
+      ...fork,
+      points: [
+        { index: 4, price: 180 },
+        { index: 2, price: 170 },
+        { index: 6, price: 190 },
+      ],
+    }
+    expect(pitchforkScreens(degenerate, context)).toBeNull()
+    expect(hitTest(degenerate, { x: 45, y: 20 }, context)).toBe(true)
+    expect(hitTest(degenerate, { x: 80, y: 20 }, context)).toBe(false)
   })
 })
 
