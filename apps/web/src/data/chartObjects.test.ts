@@ -71,6 +71,7 @@ describe('chartObjects', () => {
     expect(drawingLabel('fibonacci')).toBe('Fib retracement')
     expect(drawingLabel('parallel-channel')).toBe('Parallel channel')
     expect(drawingLabel('flat-top-bottom')).toBe('Flat top/bottom')
+    expect(drawingLabel('disjoint-channel')).toBe('Disjoint channel')
     expect(drawingLabel('regression-trend')).toBe('Regression trend')
     expect(drawingLabel('horizontal')).toBe('Horizontal line')
     expect(drawingLabel('horizontal-ray')).toBe('Horizontal ray')

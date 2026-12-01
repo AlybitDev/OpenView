@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   angleBetween,
   createDrawing,
+  disjointChannelBand,
+  disjointChannelEnd,
+  disjointChannelScreens,
   drawingAnchors,
   drawingToScreen,
   flatTopBottomScreens,
@@ -59,13 +62,18 @@ export type Tool =
   | 'fibonacci'
   | 'parallel-channel'
   | 'flat-top-bottom'
+  | 'disjoint-channel'
   | 'regression-trend'
 
 /** Tools that create drawings from pointer gestures. */
 type DrawTool = Exclude<Tool, 'cursor' | 'select' | 'measure' | 'eraser'>
 
-/** Tools that collect three clicks: a primary line, then a channel width. */
-const THREE_CLICK_TOOLS: ReadonlySet<DrawTool> = new Set(['parallel-channel', 'flat-top-bottom'])
+/** Tools that collect three clicks: a primary line, then the opposite side. */
+const THREE_CLICK_TOOLS: ReadonlySet<DrawTool> = new Set([
+  'parallel-channel',
+  'flat-top-bottom',
+  'disjoint-channel',
+])
 
 export const DRAWING_COLOR = '#f0b90b'
 const SELECTED_COLOR = '#e6edf3'
@@ -680,7 +688,15 @@ export function DrawingLayer({
   }
 
   function newDrawing(kind: DrawTool, points: DrawingPoint[]): Drawing {
-    return createDrawing(kind, points, { id: crypto.randomUUID(), color: DRAWING_COLOR })
+    // A disjoint channel is placed with three clicks; its second line starts
+    // at the third anchor and keeps the first line's bar span until the end
+    // handle is dragged.
+    let anchors = points
+    if (kind === 'disjoint-channel' && points.length === 3) {
+      const end = disjointChannelEnd(points)
+      if (end) anchors = [...points, end]
+    }
+    return createDrawing(kind, anchors, { id: crypto.randomUUID(), color: DRAWING_COLOR })
   }
 
   function resolveDrag(drag: Drag, raw: DrawingPoint): Drawing {
@@ -700,6 +716,19 @@ export function DrawingLayer({
         })
       }
       return translateDrawing(drag.original, deltaIndex, 0)
+    }
+
+    // A disjoint channel's last handle only sets where the second line ends.
+    // The line stays parallel to the first, so vertical movement is a no-op.
+    if (
+      drag.original.kind === 'disjoint-channel' &&
+      drag.mode.kind === 'anchor' &&
+      drag.mode.anchor === 3
+    ) {
+      if (deltaIndex === 0) return drag.original
+      const end = drag.original.points[3]
+      if (!end) return drag.original
+      return moveAnchor(drag.original, 3, { index: end.index + deltaIndex, price: end.price })
     }
 
     // A flat top/bottom's level handle only sets the flat price. The line spans
@@ -946,6 +975,41 @@ function drawDrawing(
         ctx.lineTo(channel.base[1].x, channel.base[1].y)
         ctx.moveTo(channel.flat[0].x, channel.flat[0].y)
         ctx.lineTo(channel.flat[1].x, channel.flat[1].y)
+        ctx.stroke()
+        break
+      }
+      case 'disjoint-channel': {
+        const channel = disjointChannelScreens(drawing, context)
+        if (!channel) {
+          // Two clicks so far: only the first line exists yet.
+          ctx.beginPath()
+          ctx.moveTo(a.x, a.y)
+          ctx.lineTo(b.x, b.y)
+          ctx.stroke()
+          break
+        }
+
+        const band = disjointChannelBand(channel)
+        if (band) {
+          ctx.save()
+          ctx.globalAlpha = 0.1
+          ctx.beginPath()
+          ctx.moveTo(band[0].x, band[0].y)
+          ctx.lineTo(band[1].x, band[1].y)
+          ctx.lineTo(band[2].x, band[2].y)
+          ctx.lineTo(band[3].x, band[3].y)
+          ctx.closePath()
+          ctx.fill()
+          ctx.restore()
+        }
+
+        // The lines can start and end at different times, so they never get
+        // the connector strokes a parallel channel would have.
+        ctx.beginPath()
+        ctx.moveTo(channel.base[0].x, channel.base[0].y)
+        ctx.lineTo(channel.base[1].x, channel.base[1].y)
+        ctx.moveTo(channel.parallel[0].x, channel.parallel[0].y)
+        ctx.lineTo(channel.parallel[1].x, channel.parallel[1].y)
         ctx.stroke()
         break
       }

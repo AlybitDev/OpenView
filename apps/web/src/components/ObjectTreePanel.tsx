@@ -250,6 +250,7 @@ function objectIcon(object: ChartObject): IconName {
     case 'rectangle':
       return 'shapes'
     case 'parallel-channel':
+    case 'disjoint-channel':
       return 'channel'
     case 'flat-top-bottom':
       return 'flatTopBottom'
