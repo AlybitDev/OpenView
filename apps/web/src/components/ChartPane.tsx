@@ -174,6 +174,8 @@ export function ChartPane({
         const nextRange = rangeForPreset(next, preset)
         // oxlint-disable-next-line react/set-state-in-effect
         if (nextRange) setStoredRange(nextRange)
+        // oxlint-disable-next-line react/set-state-in-effect
+        setPreset(presetCovered(next, preset) ? preset : null)
       })
       return
     }
