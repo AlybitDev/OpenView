@@ -471,6 +471,7 @@ export function DrawingLayer({
   }
 
   function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!event.isPrimary) return
     if (tool === 'cursor' || candles.length === 0 || hidden || locked) return
 
     const { point, raw, x, y } = toPoint(event)
@@ -606,6 +607,7 @@ export function DrawingLayer({
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!event.isPrimary) return
     if (hidden || locked) return
 
     if (erasingRef.current) {
@@ -635,6 +637,7 @@ export function DrawingLayer({
   }
 
   function handlePointerUp(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!event.isPrimary) return
     if (erasingRef.current) {
       erasingRef.current = false
       return
@@ -665,6 +668,11 @@ export function DrawingLayer({
 
     if (!preview) return
 
+    // An armed preview waits for a press; a release must not finish it. That
+    // matters when the press was rejected outside the price area (for example
+    // on a study pane) and the pointer then travelled back into the plot.
+    if (awaitingSecondClickRef.current) return
+
     // Channels commit on the third press, not on release.
     if (THREE_CLICK_TOOLS.has(preview.kind)) return
 
@@ -691,7 +699,8 @@ export function DrawingLayer({
    * that never moved is still discarded, and a three-click channel keeps its
    * collected anchors so the next click can finish it.
    */
-  function handlePointerCancel() {
+  function handlePointerCancel(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!event.isPrimary) return
     const drag = dragRef.current
     if (drag && dragPreview && !sameDrawing(dragPreview, drag.original)) {
       commit(drawings.map((drawing) => (drawing.id === dragPreview.id ? dragPreview : drawing)))
