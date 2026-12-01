@@ -1,3 +1,5 @@
+import type { DrawingPoint } from './drawings'
+
 /** Pointer travel under this many pixels counts as a click, not a drag. */
 export const CLICK_SLOP = 5
 
@@ -26,4 +28,20 @@ export function cancelAction(
 ): CancelAction {
   if (channel) return 'keep'
   return isDrag(start, current) ? 'commit' : 'discard'
+}
+
+/** The anchors collected so far for a three-click channel. */
+export interface ChannelStep {
+  anchors: DrawingPoint[]
+  /** True once the third anchor is present. */
+  complete: boolean
+}
+
+/** Adds one click to a three-click channel, completing it on the third. */
+export function channelAnchor(
+  anchors: readonly DrawingPoint[],
+  point: DrawingPoint,
+): ChannelStep {
+  const next = [...anchors, point]
+  return { anchors: next, complete: next.length >= 3 }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLICK_SLOP, cancelAction, isDrag } from './gestures.ts'
+import { CLICK_SLOP, cancelAction, channelAnchor, isDrag } from './gestures.ts'
 
 describe('isDrag', () => {
   it('treats travel under the slop as a click and the slop itself as a drag', () => {
@@ -37,5 +37,34 @@ describe('cancelAction', () => {
 
   it('commits once the raw travel reaches the slop', () => {
     expect(cancelAction(false, { x: 0, y: 0 }, { x: 0, y: CLICK_SLOP })).toBe('commit')
+  })
+})
+
+describe('channelAnchor', () => {
+  const first = { index: 0, price: 100 }
+  const second = { index: 4, price: 120 }
+  const level = { index: 2, price: 110 }
+
+  it('completes only on the third click', () => {
+    const one = channelAnchor([], first)
+    expect(one).toEqual({ anchors: [first], complete: false })
+
+    const two = channelAnchor(one.anchors, second)
+    expect(two).toEqual({ anchors: [first, second], complete: false })
+
+    const three = channelAnchor(two.anchors, level)
+    expect(three).toEqual({ anchors: [first, second, level], complete: true })
+  })
+
+  it('survives a cancel after the first drag and completes on the next two clicks', () => {
+    const anchors = [first]
+    expect(cancelAction(true, { x: 10, y: 10 }, { x: 80, y: 80 })).toBe('keep')
+
+    const secondStep = channelAnchor(anchors, second)
+    expect(secondStep.complete).toBe(false)
+
+    const thirdStep = channelAnchor(secondStep.anchors, level)
+    expect(thirdStep.complete).toBe(true)
+    expect(thirdStep.anchors).toEqual([first, second, level])
   })
 })

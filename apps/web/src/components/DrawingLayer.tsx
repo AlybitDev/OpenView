@@ -31,7 +31,7 @@ import {
   redoHistory,
   undoHistory,
 } from '../chart/history'
-import { cancelAction, isDrag } from '../chart/gestures'
+import { cancelAction, channelAnchor, isDrag } from '../chart/gestures'
 import { plotRect, studyLayout } from '../chart/layout'
 import { priceExtent, scalePriceExtent } from '../chart/scales'
 import type { Viewport } from '../chart/types'
@@ -474,11 +474,18 @@ export function DrawingLayer({
     if (preview && THREE_CLICK_TOOLS.has(preview.kind)) {
       // Multi-click tool: each press adds the next anchor, and the third one
       // commits. No click-threshold logic, so a drag-and-release also works.
-      const anchors = [...preview.anchors, point]
-      if (anchors.length < 3) {
-        setPreview({ ...preview, anchors, current: point, currentX: x, currentY: y })
+      const step = channelAnchor(preview.anchors, point)
+      if (!step.complete) {
+        setPreview({
+          ...preview,
+          anchors: step.anchors,
+          current: point,
+          currentX: x,
+          currentY: y,
+        })
         return
       }
+      const anchors = step.anchors
       // The flat boundary ignores its anchor's time, so snap its price to the
       // candle at the trend midpoint. Snapping to the hovered candle would let
       // strong magnet set different levels for the same raw price depending on
