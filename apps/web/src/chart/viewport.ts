@@ -65,6 +65,19 @@ export function zoomViewportAround(
   return { from, to: from + nextCount }
 }
 
+/** Pixels of horizontal time-axis drag that double or halve the visible bars. */
+const AXIS_DOUBLE_PIXELS = 160
+
+/**
+ * Zoom factor for a horizontal drag on the time axis. Dragging right widens the
+ * visible range (zoom out, factor > 1); dragging left tightens it (zoom in,
+ * factor < 1). The axis behaves like a rubber band: pulling it away from the
+ * chart shows more time.
+ */
+export function timeAxisZoomFactor(deltaX: number): number {
+  return Math.exp((deltaX * Math.LN2) / AXIS_DOUBLE_PIXELS)
+}
+
 /** The last `bars` candles, clamped to the data. */
 export function tailViewport(total: number, bars: number): Viewport {
   if (total <= 0) return { from: 0, to: 0 }

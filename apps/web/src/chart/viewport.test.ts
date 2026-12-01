@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   panViewport,
   pinchFactor,
+  timeAxisZoomFactor,
   tailViewport,
   visibleBars,
   zoomViewport,
@@ -106,6 +107,14 @@ describe('pinchFactor', () => {
     expect(pinchFactor(0, 120)).toBe(1)
     expect(pinchFactor(120, 0)).toBe(1)
     expect(pinchFactor(Number.NaN, 120)).toBe(1)
+  })
+})
+
+describe('timeAxisZoomFactor', () => {
+  it('zooms out when the axis is dragged right and in when dragged left', () => {
+    expect(timeAxisZoomFactor(0)).toBe(1)
+    expect(timeAxisZoomFactor(160)).toBeCloseTo(2, 6)
+    expect(timeAxisZoomFactor(-160)).toBeCloseTo(0.5, 6)
   })
 })
 

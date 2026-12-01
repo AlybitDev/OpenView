@@ -4,7 +4,14 @@ import { plotRect } from '../chart/layout'
 import { niceTicks, priceExtent, scalePriceExtent, clampPriceZoom, visibleRange, xToIndex, type PlotRect } from '../chart/scales'
 import type { Candle, Viewport } from '../chart/types'
 import type { StudyPane } from '../chart/studies'
-import { panViewport, pinchFactor, visibleBars, zoomViewport, zoomViewportAround } from '../chart/viewport'
+import {
+  panViewport,
+  pinchFactor,
+  timeAxisZoomFactor,
+  visibleBars,
+  zoomViewport,
+  zoomViewportAround,
+} from '../chart/viewport'
 import { formatAxisTime } from '../lib/format'
 import './CandlestickChart.css'
 
@@ -281,8 +288,9 @@ export function CandlestickChart({
     const axis = axisRef.current
     if (axis && axis.pointerId === event.pointerId) {
       if (axis.axis === 'time') {
-        // Pulling the time axis to the right stretches time, i.e. zooms in.
-        const factor = Math.exp(-(event.clientX - axis.startX) * AXIS_ZOOM_PER_PIXEL)
+        // Pulling the time axis to the right widens the visible range, i.e.
+        // zooms out; pulling it left zooms in.
+        const factor = timeAxisZoomFactor(event.clientX - axis.startX)
         emitRange(zoomViewport(axis.timeStart, factor, axis.anchor, candles.length))
       } else {
         // Pulling the price axis down stretches price, i.e. zooms in.
