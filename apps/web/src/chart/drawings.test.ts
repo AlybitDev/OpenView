@@ -289,7 +289,7 @@ describe('regression trends', () => {
     expect(hitTest(regressionTrend, { x: 55, y: 80 }, regressionContext)).toBe(false)
   })
 
-  it('cannot be hit when the range holds fewer than two bars', () => {
+  it('cannot be fitted on one bar, but its fallback segment stays selectable', () => {
     const single: Drawing = {
       ...regressionTrend,
       points: [
@@ -297,8 +297,10 @@ describe('regression trends', () => {
         { index: 2, price: 200 },
       ],
     }
-    expect(hitTest(single, { x: 25, y: 80 }, regressionContext)).toBe(false)
+    // The fallback is the vertical span x = 25, y = 0..100.
     expect(regressionChannelScreens(single, regressionContext)).toBeNull()
+    expect(hitTest(single, { x: 25, y: 50 }, regressionContext)).toBe(true)
+    expect(hitTest(single, { x: 60, y: 50 }, regressionContext)).toBe(false)
   })
 })
 

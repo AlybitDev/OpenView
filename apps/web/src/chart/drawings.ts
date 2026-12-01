@@ -239,7 +239,11 @@ export function hitTest(
 
   if (drawing.kind === 'regression-trend') {
     const channel = regressionChannelScreens(drawing, context)
-    if (!channel) return false
+    if (!channel) {
+      // A range with fewer than two loaded bars cannot be fitted; the renderer
+      // still draws the stored span, so it must stay selectable.
+      return distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance
+    }
 
     const lines = [channel.base, channel.upper, channel.lower]
     if (
