@@ -28,6 +28,7 @@ describe('tool catalogue', () => {
     expect(tools).toContain('rectangle')
     expect(tools).toContain('fibonacci')
     expect(tools).toContain('parallel-channel')
+    expect(tools).toContain('flat-top-bottom')
     expect(tools).toContain('regression-trend')
   })
 

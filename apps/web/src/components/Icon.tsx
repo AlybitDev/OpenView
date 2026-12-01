@@ -25,6 +25,7 @@ export type IconName =
   | 'eye'
   | 'eyeOff'
   | 'fib'
+  | 'flatTopBottom'
   | 'forecast'
   | 'fullscreen'
   | 'globe'
@@ -153,6 +154,12 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <path d="M4 6h16M4 12h16M4 18h16" />
       <path d="M6.5 4.5v3M6.5 10.5v3M6.5 16.5v3" />
+    </>
+  ),
+  flatTopBottom: (
+    <>
+      <path d="M4 6h16" />
+      <path d="M4 19 16 6" />
     </>
   ),
   forecast: (

@@ -4,6 +4,7 @@ import {
   createDrawing,
   drawingAnchors,
   FIB_LEVELS,
+  flatTopBottomScreens,
   lineSpan,
   rayEnd,
   drawingToScreen,
@@ -233,6 +234,90 @@ describe('parallel channels', () => {
       color: '#fff',
     }
     expect(hitTest(broken, { x: 50, y: 0 }, context)).toBe(false)
+  })
+})
+
+const flatTopBottom: Drawing = createDrawing(
+  'flat-top-bottom',
+  [
+    { index: 0, price: 175 },
+    { index: 9, price: 125 },
+    // The third anchor's index is ignored: the flat line spans the trend range,
+    // so it cannot be used to slide the boundary sideways.
+    { index: 3, price: 100 },
+  ],
+  { id: 'flat', color: '#f0b90b' },
+)
+
+describe('flat top/bottom', () => {
+  // The anchors map to (5,25) and (95,75); price 100 maps to y = 100, so the
+  // flat boundary runs from (5,100) to (95,100).
+  it('spans the trend line range at the third anchor price', () => {
+    const channel = flatTopBottomScreens(flatTopBottom, context)
+    expect(channel).not.toBeNull()
+    if (!channel) return
+    expect(channel.base).toEqual([
+      { x: 5, y: 25 },
+      { x: 95, y: 75 },
+    ])
+    expect(channel.flat).toEqual([
+      { x: 5, y: 100 },
+      { x: 95, y: 100 },
+    ])
+  })
+
+  it('centres the level handle on the flat boundary', () => {
+    expect(drawingAnchors(flatTopBottom, context)).toEqual([
+      { x: 5, y: 25 },
+      { x: 95, y: 75 },
+      { x: 50, y: 100 },
+    ])
+    expect(hitTestAnchor(flatTopBottom, { x: 50, y: 100 }, context)).toBe(2)
+  })
+
+  it('hits both lines and the area between them', () => {
+    expect(hitTest(flatTopBottom, { x: 50, y: 50 }, context)).toBe(true)
+    expect(hitTest(flatTopBottom, { x: 90, y: 100 }, context)).toBe(true)
+    expect(hitTest(flatTopBottom, { x: 50, y: 75 }, context)).toBe(true)
+  })
+
+  it('misses outside the shape', () => {
+    expect(hitTest(flatTopBottom, { x: 50, y: 36 }, context)).toBe(false)
+    expect(hitTest(flatTopBottom, { x: 50, y: 120 }, context)).toBe(false)
+    expect(hitTest(flatTopBottom, { x: 2, y: 75 }, context)).toBe(false)
+  })
+
+  it('respects the tolerance above the sloped line', () => {
+    expect(hitTest(flatTopBottom, { x: 50, y: 36 }, context, 20)).toBe(true)
+    expect(hitTest(flatTopBottom, { x: 50, y: 36 }, context, 6)).toBe(false)
+  })
+
+  it('fills both lobes when the flat level crosses the trend line', () => {
+    // Price 150 maps to y = 50, halfway between the anchors' y = 25 and 75, so
+    // the boundaries cross in the middle and the outline is a bowtie.
+    const crossing: Drawing = {
+      ...flatTopBottom,
+      points: [
+        { index: 0, price: 175 },
+        { index: 9, price: 125 },
+        { index: 4, price: 150 },
+      ],
+    }
+    const channel = flatTopBottomScreens(crossing, context)
+    expect(channel?.flat[0].y).toBe(50)
+    expect(hitTest(crossing, { x: 20, y: 45 }, context)).toBe(true)
+    expect(hitTest(crossing, { x: 80, y: 55 }, context)).toBe(true)
+    expect(hitTest(crossing, { x: 20, y: 60 }, context)).toBe(false)
+  })
+
+  it('keeps the sloped line selectable before the level is placed', () => {
+    const partial: Drawing = {
+      ...flatTopBottom,
+      points: flatTopBottom.points.slice(0, 2),
+    }
+    expect(flatTopBottomScreens(partial, context)).toBeNull()
+    expect(hitTest(partial, { x: 50, y: 50 }, context)).toBe(true)
+    expect(hitTest(partial, { x: 50, y: 100 }, context)).toBe(false)
   })
 })
 

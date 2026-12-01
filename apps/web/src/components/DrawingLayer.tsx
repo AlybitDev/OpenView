@@ -5,6 +5,7 @@ import {
   createDrawing,
   drawingAnchors,
   drawingToScreen,
+  flatTopBottomScreens,
   hitTest,
   hitTestAnchor,
   lineSpan,
@@ -56,10 +57,14 @@ export type Tool =
   | 'rectangle'
   | 'fibonacci'
   | 'parallel-channel'
+  | 'flat-top-bottom'
   | 'regression-trend'
 
 /** Tools that create drawings from pointer gestures. */
 type DrawTool = Exclude<Tool, 'cursor' | 'select' | 'measure' | 'eraser'>
+
+/** Tools that collect three clicks: a primary line, then a channel width. */
+const THREE_CLICK_TOOLS: ReadonlySet<DrawTool> = new Set(['parallel-channel', 'flat-top-bottom'])
 
 export const DRAWING_COLOR = '#f0b90b'
 const SELECTED_COLOR = '#e6edf3'
@@ -437,7 +442,7 @@ export function DrawingLayer({
 
     event.currentTarget.setPointerCapture(event.pointerId)
 
-    if (preview?.kind === 'parallel-channel') {
+    if (preview && THREE_CLICK_TOOLS.has(preview.kind)) {
       // Multi-click tool: each press adds the next anchor, and the third one
       // commits. No click-threshold logic, so a drag-and-release also works.
       const anchors = [...preview.anchors, point]
@@ -568,7 +573,7 @@ export function DrawingLayer({
     if (!preview) return
 
     // Channels commit on the third press, not on release.
-    if (preview.kind === 'parallel-channel') return
+    if (THREE_CLICK_TOOLS.has(preview.kind)) return
 
     const { point, x, y } = toPoint(event)
 
@@ -601,6 +606,21 @@ export function DrawingLayer({
         })
       }
       return translateDrawing(drag.original, deltaIndex, 0)
+    }
+
+    // A flat top/bottom's level handle only sets the flat price. The line spans
+    // the trend anchors' time range, so horizontal movement is a no-op edit.
+    if (
+      drag.original.kind === 'flat-top-bottom' &&
+      drag.mode.kind === 'anchor' &&
+      drag.mode.anchor === 2
+    ) {
+      if (deltaPrice === 0) return drag.original
+      const [start, end, level] = drag.original.points
+      if (!start || !end || !level) return drag.original
+      const index = (start.index + end.index) / 2
+      const price = applyMagnet(level.price + deltaPrice, candles[Math.round(index)])
+      return moveAnchor(drag.original, 2, { index: level.index, price })
     }
 
     if (drag.mode.kind === 'anchor') {
@@ -802,6 +822,36 @@ function drawDrawing(
         ctx.lineTo(b.x, b.y)
         ctx.moveTo(offsetStart.x, offsetStart.y)
         ctx.lineTo(offsetEnd.x, offsetEnd.y)
+        ctx.stroke()
+        break
+      }
+      case 'flat-top-bottom': {
+        const channel = flatTopBottomScreens(drawing, context)
+        if (!channel) {
+          // Two clicks so far: only the sloped line exists yet.
+          ctx.beginPath()
+          ctx.moveTo(a.x, a.y)
+          ctx.lineTo(b.x, b.y)
+          ctx.stroke()
+          break
+        }
+
+        ctx.save()
+        ctx.globalAlpha = 0.1
+        ctx.beginPath()
+        ctx.moveTo(channel.base[0].x, channel.base[0].y)
+        ctx.lineTo(channel.base[1].x, channel.base[1].y)
+        ctx.lineTo(channel.flat[1].x, channel.flat[1].y)
+        ctx.lineTo(channel.flat[0].x, channel.flat[0].y)
+        ctx.closePath()
+        ctx.fill()
+        ctx.restore()
+
+        ctx.beginPath()
+        ctx.moveTo(channel.base[0].x, channel.base[0].y)
+        ctx.lineTo(channel.base[1].x, channel.base[1].y)
+        ctx.moveTo(channel.flat[0].x, channel.flat[0].y)
+        ctx.lineTo(channel.flat[1].x, channel.flat[1].y)
         ctx.stroke()
         break
       }

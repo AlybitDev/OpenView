@@ -69,6 +69,15 @@ describe('createDrawingStore', () => {
       ],
       { id: 'ch', color: '#fff' },
     )
+    const flat = createDrawing(
+      'flat-top-bottom',
+      [
+        { index: 1, price: 10 },
+        { index: 4, price: 20 },
+        { index: 2, price: 15 },
+      ],
+      { id: 'ft', color: '#fff' },
+    )
     const regression = createDrawing(
       'regression-trend',
       [
@@ -78,8 +87,8 @@ describe('createDrawingStore', () => {
       { id: 'rt', color: '#fff' },
     )
 
-    store.save('A', [rectangle, channel, regression])
-    expect(store.load('A')).toEqual([rectangle, channel, regression])
+    store.save('A', [rectangle, channel, flat, regression])
+    expect(store.load('A')).toEqual([rectangle, channel, flat, regression])
   })
 
   it('drops entries that are not drawings', () => {

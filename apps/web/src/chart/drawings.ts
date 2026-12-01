@@ -31,6 +31,7 @@ export type DrawingKind =
   | 'rectangle'
   | 'fibonacci'
   | 'parallel-channel'
+  | 'flat-top-bottom'
   | 'regression-trend'
 
 export interface Drawing {
@@ -39,8 +40,10 @@ export interface Drawing {
   /**
    * trendline, ray, extended and angle: [start, end]; horizontal,
    * horizontal-ray, vertical and crossline: [anchor]; parallel channel:
-   * [base start, base end, offset]; regression trend: [range start, range end]
-   * (the prices are ignored; the fit comes from the candles)
+   * [base start, base end, offset]; flat top/bottom: [trend start, trend end,
+   * flat level] (the level's index is ignored, the flat line spans the trend);
+   * regression trend: [range start, range end] (the prices are ignored; the fit
+   * comes from the candles)
    */
   points: DrawingPoint[]
   color: string
@@ -130,10 +133,43 @@ export function regressionChannelScreens(
   }
 }
 
+/** The sloped line and the flat boundary of a flat top/bottom, in screen space. */
+export interface FlatTopBottomScreens {
+  base: [ScreenPoint, ScreenPoint]
+  flat: [ScreenPoint, ScreenPoint]
+}
+
+/**
+ * Screen-space geometry of a flat top/bottom. The first two anchors define the
+ * sloped line and its time range; the third sets the price of the horizontal
+ * boundary, which spans that same range. Returns null until all three anchors
+ * exist, so the two-click preview can still draw the sloped line alone.
+ */
+export function flatTopBottomScreens(
+  drawing: Drawing,
+  context: DrawingContext,
+): FlatTopBottomScreens | null {
+  const [start, end, level] = drawing.points
+  if (!start || !end || !level) return null
+
+  const a = drawingToScreen(start, context)
+  const b = drawingToScreen(end, context)
+  const y = priceToY(level.price, context.extent, context.plot)
+  return {
+    base: [a, b],
+    flat: [
+      { x: a.x, y },
+      { x: b.x, y },
+    ],
+  }
+}
+
 /**
  * Screen positions of a drawing's editable handles. A regression trend's
  * handles sit on its fitted base line, not at the prices that happened to be
- * under the pointer when the range was drawn.
+ * under the pointer when the range was drawn. A flat top/bottom's level handle
+ * is centred on the flat boundary, because its horizontal position is derived
+ * from the two trend anchors.
  */
 export function drawingAnchors(drawing: Drawing, context: DrawingContext): ScreenPoint[] {
   if (drawing.kind === 'regression-trend') {
@@ -145,6 +181,17 @@ export function drawingAnchors(drawing: Drawing, context: DrawingContext): Scree
           context,
         ),
       )
+    }
+  }
+
+  if (drawing.kind === 'flat-top-bottom') {
+    const [start, end, level] = drawing.points
+    if (start && end && level) {
+      return [
+        drawingToScreen(start, context),
+        drawingToScreen(end, context),
+        drawingToScreen({ index: (start.index + end.index) / 2, price: level.price }, context),
+      ]
     }
   }
 
@@ -235,6 +282,38 @@ export function hitTest(
       return true
     }
     return pointInPolygon(point, [a, b, offsetEnd, offsetStart])
+  }
+
+  if (drawing.kind === 'flat-top-bottom') {
+    const channel = flatTopBottomScreens(drawing, context)
+    if (!channel) {
+      // Two anchors only: the sloped line is all there is to select yet.
+      return distanceToSegment(point.x, point.y, a.x, a.y, b.x, b.y) <= tolerance
+    }
+
+    const { base, flat } = channel
+    if (
+      distanceToSegment(point.x, point.y, base[0].x, base[0].y, base[1].x, base[1].y) <=
+        tolerance ||
+      distanceToSegment(point.x, point.y, flat[0].x, flat[0].y, flat[1].x, flat[1].y) <=
+        tolerance
+    ) {
+      return true
+    }
+
+    // Between the two boundaries, tested as a vertical band rather than as a
+    // polygon: when the flat level crosses the sloped line the outline is a
+    // bowtie, and ray casting would disagree with the canvas fill about which
+    // lobe is inside.
+    const dx = base[1].x - base[0].x
+    const left = Math.min(base[0].x, base[1].x)
+    const right = Math.max(base[0].x, base[1].x)
+    if (dx === 0 || point.x < left || point.x > right) return false
+
+    const baseY = base[0].y + ((point.x - base[0].x) / dx) * (base[1].y - base[0].y)
+    const top = Math.min(baseY, flat[0].y)
+    const bottom = Math.max(baseY, flat[0].y)
+    return point.y >= top && point.y <= bottom
   }
 
   if (drawing.kind === 'regression-trend') {
