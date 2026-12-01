@@ -454,10 +454,11 @@ export function hitTest(
     }
 
     // The fill only exists where both lines run: the second line may start
-    // after the first or end before it.
+    // after the first or end before it. A span that only touches has no width
+    // and must not become an invisible connector.
     const left = Math.max(Math.min(a.x, b.x), Math.min(origin.x, tip.x))
     const right = Math.min(Math.max(a.x, b.x), Math.max(origin.x, tip.x))
-    if (point.x < left || point.x > right) return false
+    if (right <= left || point.x < left || point.x > right) return false
 
     const baseY = lineYAtX(a, b, point.x)
     const parallelY = lineYAtX(origin, tip, point.x)

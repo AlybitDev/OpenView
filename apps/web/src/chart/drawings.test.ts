@@ -409,6 +409,29 @@ describe('disjoint channels', () => {
     expect(hitTest(disjoint, { x: 45, y: 110 }, context)).toBe(false)
   })
 
+  it('does not select an invisible connector when the spans only touch', () => {
+    // The first line ends at the second line's start, so there is no fill at
+    // all: x = 25 holds the two endpoints but nothing between them.
+    const touching: Drawing = createDrawing(
+      'disjoint-channel',
+      [
+        { index: 0, price: 180 },
+        { index: 2, price: 180 },
+        { index: 2, price: 120 },
+        { index: 4, price: 120 },
+      ],
+      { id: 'touching', color: '#f0b90b' },
+    )
+    const channel = disjointChannelScreens(touching, context)
+    expect(channel).not.toBeNull()
+    if (!channel) return
+    expect(disjointChannelBand(channel)).toBeNull()
+    expect(hitTest(touching, { x: 25, y: 50 }, context)).toBe(false)
+    // The visible endpoints at the touching time stay selectable.
+    expect(hitTest(touching, { x: 25, y: 20 }, context)).toBe(true)
+    expect(hitTest(touching, { x: 25, y: 80 }, context)).toBe(true)
+  })
+
   it('places four handles, with the end handle on the derived line', () => {
     const anchors = drawingAnchors(disjoint, context)
     expect(anchors).toHaveLength(4)
