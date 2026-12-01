@@ -149,6 +149,7 @@ export function ChartPane({
   // to an empty range even though candles are present.
   const previousCandleCountRef = useRef(candles.length)
   const rangeGenerationRef = useRef(0)
+  const recoveryRef = useRef(false)
   useEffect(() => {
     // Keep the last non-empty window: a symbol or interval switch passes
     // through an empty render before the new series arrives.
@@ -157,29 +158,8 @@ export function ChartPane({
     previousCandleCountRef.current = candles.length
     if (previous === 0 || candles.length >= previous) return
 
-    const generation = rangeGenerationRef.current + 1
-    rangeGenerationRef.current = generation
-    const newest = candles[candles.length - 1]
-    const cutoff = newest && preset ? presetCutoff(preset, newest.time) : null
-    const oldest = candles[0]
-    if (preset && cutoff !== null && oldest && oldest.time > cutoff) {
-      // The preset is still selected but the resync dropped the pages it
-      // needed. Put a valid viewport on the shorter series immediately, then
-      // resume paging for the full range.
-      const immediate = rangeForPreset(candles, preset)
-      // oxlint-disable-next-line react/set-state-in-effect
-      if (immediate) setStoredRange(immediate)
-      void loadOlderUntil(cutoff).then((next) => {
-        if (rangeGenerationRef.current !== generation) return
-        const nextRange = rangeForPreset(next, preset)
-        // oxlint-disable-next-line react/set-state-in-effect
-        if (nextRange) setStoredRange(nextRange)
-        // oxlint-disable-next-line react/set-state-in-effect
-        setPreset(presetCovered(next, preset) ? preset : null)
-      })
-      return
-    }
-
+    // The resync replaced the series. Put a valid viewport on the shorter
+    // window immediately; the coverage effect below restarts paging.
     if (preset) {
       const next = rangeForPreset(candles, preset)
       // oxlint-disable-next-line react/set-state-in-effect
@@ -188,6 +168,45 @@ export function ChartPane({
       // oxlint-disable-next-line react/set-state-in-effect
       setStoredRange(null)
     }
+  }, [candles, preset])
+
+  // A selected preset must not sit on a series that cannot cover it. This
+  // catches a resync that dropped history, an aborted load, and the first
+  // window arriving after either.
+  useEffect(() => {
+    if (preset === 'All' || !preset || candles.length === 0 || recoveryRef.current) return
+    if (presetCovered(candles, preset)) return
+
+    const newest = candles[candles.length - 1]
+    const cutoff = newest ? presetCutoff(preset, newest.time) : null
+    if (cutoff === null) return
+
+    const immediate = rangeForPreset(candles, preset)
+    // oxlint-disable-next-line react/set-state-in-effect
+    if (immediate) setStoredRange(immediate)
+
+    const generation = rangeGenerationRef.current + 1
+    rangeGenerationRef.current = generation
+    recoveryRef.current = true
+    void loadOlderUntil(cutoff).then((result) => {
+      if (rangeGenerationRef.current !== generation) {
+        recoveryRef.current = false
+        return
+      }
+      recoveryRef.current = false
+      if (result.aborted) {
+        // A newer replacement window may still arrive; keep the intent and
+        // retry when it does.
+        // oxlint-disable-next-line react/set-state-in-effect
+        setPreset(preset)
+        return
+      }
+      const nextRange = rangeForPreset(result.candles, preset)
+      // oxlint-disable-next-line react/set-state-in-effect
+      if (nextRange) setStoredRange(nextRange)
+      // oxlint-disable-next-line react/set-state-in-effect
+      setPreset(presetCovered(result.candles, preset) ? preset : null)
+    })
   }, [candles, preset, loadOlderUntil])
 
   // Replay freezes the series at the moment it starts, so live ticks cannot
@@ -388,13 +407,13 @@ export function ChartPane({
     }
 
     const series = candlesRef.current
-    if (presetCovered(series, preset)) {
+    if (preset !== 'All' && presetCovered(series, preset)) {
       apply(series)
       return
     }
 
     const newest = series[series.length - 1]
-    const cutoff = newest ? presetCutoff(preset, newest.time) : null
+    const cutoff = preset === 'All' ? 0 : newest ? presetCutoff(preset, newest.time) : null
     const oldest = series[0]
     if (cutoff === null || !oldest || oldest.time <= cutoff) {
       apply(series)
@@ -403,9 +422,20 @@ export function ChartPane({
 
     // A preset longer than the loaded window fetches older pages before it is
     // applied; without that, 3M and 6M would silently keep the 500-bar tail.
+    // All has no cutoff, so it pages until the exchange or the budget stops it.
     startedLoad = true
-    void loadOlderUntil(cutoff).then((next) => {
-      if (!cancelled && rangeGenerationRef.current === generation) apply(next)
+    void loadOlderUntil(cutoff).then((result) => {
+      if (cancelled || rangeGenerationRef.current !== generation) return
+      if (result.aborted) {
+        // Keep the requested preset so the coverage effect resumes paging
+        // when the replacement series arrives.
+        const fallback = rangeForPreset(series, preset)
+        if (fallback) setStoredRange(fallback)
+        setPreset(preset)
+        onRangeApplied(paneId)
+        return
+      }
+      apply(result.candles)
     })
     return () => {
       cancelled = true
@@ -470,6 +500,7 @@ export function ChartPane({
           // fetching history. Invalidate its completion, stop the request and
           // clear the command so it cannot overwrite this viewport.
           rangeGenerationRef.current += 1
+          recoveryRef.current = false
           cancelHistory()
           onRangeApplied(paneId)
           if (replay) {

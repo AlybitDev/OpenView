@@ -10,6 +10,12 @@ export interface UseCandlesOptions {
   limit?: number
 }
 
+export interface HistoryLoad {
+  candles: Candle[]
+  /** True when a newer request or range command abandoned this load. */
+  aborted: boolean
+}
+
 export interface CandlesState {
   candles: Candle[]
   loading: boolean
@@ -19,7 +25,7 @@ export interface CandlesState {
   /** State of the live SSE connection, for the chart header badge. */
   stream: StreamStatus
   /** Loads enough older history to cover `cutoff`; resolves to the new series. */
-  loadOlderUntil: (cutoff: number) => Promise<Candle[]>
+  loadOlderUntil: (cutoff: number) => Promise<HistoryLoad>
   /** Abandons an in-flight history load, e.g. when a newer range wins. */
   cancelHistory: () => void
   reload: () => void
@@ -81,9 +87,11 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
   }, [isCurrent, result.candles])
 
   const loadOlderUntil = useCallback(
-    async (cutoff: number): Promise<Candle[]> => {
+    async (cutoff: number): Promise<HistoryLoad> => {
       const oldest = candlesRef.current[0]
-      if (!oldest || oldest.time <= cutoff) return candlesRef.current
+      if (!oldest || oldest.time <= cutoff) {
+        return { candles: candlesRef.current, aborted: false }
+      }
 
       const key = requestKeyRef.current
       const controller = new AbortController()
@@ -107,9 +115,11 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
           },
         })
         if (controller.signal.aborted || requestKeyRef.current !== key) {
-          return candlesRef.current
+          return { candles: candlesRef.current, aborted: true }
         }
-        if (older.length === 0) return candlesRef.current
+        if (older.length === 0) {
+          return { candles: candlesRef.current, aborted: false }
+        }
 
         const merged = mergeOlderCandles(older, candlesRef.current)
         candlesRef.current = merged
@@ -122,11 +132,14 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
           candlesRef.current = combined
           return { ...currentResult, candles: combined }
         })
-        return merged
+        return { candles: merged, aborted: false }
       } catch {
         // Keep the series that is already visible; the preset falls back to
         // covering the history that did load.
-        return candlesRef.current
+        return {
+          candles: candlesRef.current,
+          aborted: controller.signal.aborted,
+        }
       } finally {
         if (historyAbortRef.current === controller) {
           historyAbortRef.current = null
