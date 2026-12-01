@@ -839,7 +839,11 @@ export function DrawingLayer({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
         onLostPointerCapture={(event) => {
-          if (activePointerRef.current === event.pointerId) activePointerRef.current = null
+          if (activePointerRef.current !== event.pointerId) return
+          // Capture can vanish before a release (an OS gesture, a browser
+          // hand-off). Drop the whole gesture rather than leaving the eraser
+          // armed or a drag preview attached to a pointer that is gone.
+          clearInteraction()
         }}
       />
     </div>
