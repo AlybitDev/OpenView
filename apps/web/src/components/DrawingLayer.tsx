@@ -31,6 +31,7 @@ import {
   redoHistory,
   undoHistory,
 } from '../chart/history'
+import { cancelAction, channelAnchor, isDrag } from '../chart/gestures'
 import { plotRect, studyLayout } from '../chart/layout'
 import { priceExtent, scalePriceExtent } from '../chart/scales'
 import type { Viewport } from '../chart/types'
@@ -114,6 +115,9 @@ interface Preview {
    *  rounded anchor, which can be half a slot away. */
   startX: number
   startY: number
+  /** Latest pointer position in pixels, for the same raw click threshold. */
+  currentX: number
+  currentY: number
   current: DrawingPoint
 }
 
@@ -345,6 +349,27 @@ export function DrawingLayer({
     setPreview((current) => (current && current.kind !== tool ? null : current))
   }, [tool])
 
+  // iOS Safari can claim a touch drag even with `touch-action: none`, firing
+  // `pointercancel` mid-gesture and dropping the preview. React's synthetic
+  // touch handlers are passive, so a native listener is the only place
+  // preventDefault is honoured. With the cursor tool the canvas is not
+  // pointer-interactive and the chart keeps its own touch gestures.
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas || tool === 'cursor' || hidden || locked) return
+
+    function keepGesture(event: TouchEvent) {
+      event.preventDefault()
+    }
+
+    canvas.addEventListener('touchstart', keepGesture, { passive: false })
+    canvas.addEventListener('touchmove', keepGesture, { passive: false })
+    return () => {
+      canvas.removeEventListener('touchstart', keepGesture)
+      canvas.removeEventListener('touchmove', keepGesture)
+    }
+  }, [tool, hidden, locked])
+
   const deleteSelected = useCallback(() => {
     if (!selectedId) return
     setHistory((current) => {
@@ -440,16 +465,27 @@ export function DrawingLayer({
       x >= plot.x && x <= plot.x + plot.width && y >= plot.y && y <= plot.y + plot.height
     if (tool !== 'select' && !inPlot) return
 
+    // Touch gestures on the drawing layer belong to the tool: stop Safari
+    // from reading the drag as a scroll before it fires pointercancel.
+    if (event.pointerType === 'touch') event.preventDefault()
+
     event.currentTarget.setPointerCapture(event.pointerId)
 
     if (preview && THREE_CLICK_TOOLS.has(preview.kind)) {
       // Multi-click tool: each press adds the next anchor, and the third one
       // commits. No click-threshold logic, so a drag-and-release also works.
-      const anchors = [...preview.anchors, point]
-      if (anchors.length < 3) {
-        setPreview({ ...preview, anchors, current: point })
+      const step = channelAnchor(preview.anchors, point)
+      if (!step.complete) {
+        setPreview({
+          ...preview,
+          anchors: step.anchors,
+          current: point,
+          currentX: x,
+          currentY: y,
+        })
         return
       }
+      const anchors = step.anchors
       // The flat boundary ignores its anchor's time, so snap its price to the
       // candle at the trend midpoint. Snapping to the hovered candle would let
       // strong magnet set different levels for the same raw price depending on
@@ -526,7 +562,15 @@ export function DrawingLayer({
       return
     }
 
-    setPreview({ kind: tool as DrawTool, anchors: [point], startX: x, startY: y, current: point })
+    setPreview({
+      kind: tool as DrawTool,
+      anchors: [point],
+      startX: x,
+      startY: y,
+      currentX: x,
+      currentY: y,
+      current: point,
+    })
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
@@ -552,8 +596,10 @@ export function DrawingLayer({
     }
     if (!preview) return
 
-    const { point } = toPoint(event)
-    setPreview((current) => (current ? { ...current, current: point } : current))
+    const { point, x, y } = toPoint(event)
+    setPreview((current) =>
+      current ? { ...current, current: point, currentX: x, currentY: y } : current,
+    )
   }
 
   function handlePointerUp(event: React.PointerEvent<HTMLCanvasElement>) {
@@ -592,12 +638,45 @@ export function DrawingLayer({
 
     const { point, x, y } = toPoint(event)
 
-    const isClick = Math.hypot(x - preview.startX, y - preview.startY) < 5
+    const isClick = !isDrag({ x: preview.startX, y: preview.startY }, { x, y })
 
     setPreview(null)
     if (isClick) return
     commit([...drawings, newDrawing(preview.kind, [...preview.anchors, point])])
     onToolDone()
+  }
+
+  /**
+   * A cancel is the browser abandoning the gesture, not the user finishing it:
+   * an incoming call, the app switcher, an iOS edge swipe. Keep what the
+   * preview already shows instead of silently dropping visible work. A tap
+   * that never moved is still discarded, and a three-click channel keeps its
+   * collected anchors so the next click can finish it.
+   */
+  function handlePointerCancel() {
+    const drag = dragRef.current
+    if (drag && dragPreview && !sameDrawing(dragPreview, drag.original)) {
+      commit(drawings.map((drawing) => (drawing.id === dragPreview.id ? dragPreview : drawing)))
+      clearInteraction()
+      return
+    }
+
+    if (preview) {
+      const action = cancelAction(
+        THREE_CLICK_TOOLS.has(preview.kind),
+        { x: preview.startX, y: preview.startY },
+        { x: preview.currentX, y: preview.currentY },
+      )
+      if (action === 'keep') return
+      if (action === 'commit') {
+        commit([...drawings, newDrawing(preview.kind, [...preview.anchors, preview.current])])
+        clearInteraction()
+        onToolDone()
+        return
+      }
+    }
+
+    clearInteraction()
   }
 
   function newDrawing(kind: DrawTool, points: DrawingPoint[]): Drawing {
@@ -677,7 +756,7 @@ export function DrawingLayer({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={clearInteraction}
+        onPointerCancel={handlePointerCancel}
       />
     </div>
   )
