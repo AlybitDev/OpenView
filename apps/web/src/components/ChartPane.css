@@ -134,3 +134,19 @@
 .chart-pane.is-compact .replay-position {
   display: none;
 }
+
+.chart-history {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 4;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: 11px;
+  pointer-events: none;
+  transform: translateX(-50%);
+}

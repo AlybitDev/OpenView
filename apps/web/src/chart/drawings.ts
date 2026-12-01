@@ -11,6 +11,12 @@ import type { Candle } from './types'
 export interface DrawingPoint {
   index: number
   price: number
+  /**
+   * Candle open time under the anchor, stamped when the drawing is committed.
+   * It is the stable coordinate when older history is prepended: indices move,
+   * timestamps do not.
+   */
+  time?: number
 }
 
 /** How strongly anchors stick to the nearest OHLC value. */
@@ -88,6 +94,79 @@ export function screenToDrawing(x: number, y: number, context: DrawingContext): 
   const slot = context.plot.width / count
   const index = context.from + (x - context.plot.x) / slot - 0.5
   return { index: Math.round(index), price: yToPrice(y, context.extent, context.plot) }
+}
+
+/**
+ * Records the candle time under each anchor. Commit paths call this so a
+ * drawing can later be rebased when a range preset prepends older history.
+ */
+export function stampDrawingTimes(drawing: Drawing, candles: readonly Candle[]): Drawing {
+  return {
+    ...drawing,
+    points: drawing.points.map((point) => {
+      if (point.index < 0 || point.index >= candles.length) return point
+      const candle = candles[Math.round(point.index)]
+      return candle ? { ...point, time: candle.time } : point
+    }),
+  }
+}
+
+/**
+ * Rebases drawings onto the current candle window. Anchors that carry a time
+ * follow that time exactly (or sit off-screen when the window does not cover
+ * it); legacy anchors without a time are stamped from their current index.
+ * This runs when a symbol or range change swaps the loaded history.
+ */
+export function rebaseDrawings(
+  drawings: readonly Drawing[],
+  candles: readonly Candle[],
+): Drawing[] {
+  return drawings.map((drawing) => ({
+    ...drawing,
+    points: drawing.points.map((point) => {
+      if (point.time === undefined) {
+        if (point.index < 0 || point.index >= candles.length) return point
+        const candle = candles[Math.round(point.index)]
+        return candle ? { ...point, time: candle.time } : point
+      }
+      const index = candleIndexAt(point.time, candles)
+      return index === null ? point : { ...point, index }
+    }),
+  }))
+}
+
+/**
+ * Index of the candle closest to `time`. Times outside the window project
+ * off-screen by whole intervals, so a drawing created against a longer series
+ * stays attached to the right bar when that history is loaded again.
+ */
+function candleIndexAt(time: number, candles: readonly Candle[]): number | null {
+  const first = candles[0]
+  const last = candles[candles.length - 1]
+  if (!first || !last) return null
+
+  if (time < first.time || time > last.time) {
+    const next = candles[1]
+    const interval = next ? next.time - first.time : 0
+    if (interval <= 0) return null
+    if (time < first.time) return Math.floor((time - first.time) / interval)
+    return candles.length - 1 + Math.ceil((time - last.time) / interval)
+  }
+
+  let low = 0
+  let high = candles.length - 1
+  while (low < high) {
+    const mid = (low + high) >> 1
+    const candle = candles[mid]
+    if (candle && candle.time < time) low = mid + 1
+    else high = mid
+  }
+
+  const after = candles[low]
+  const before = candles[low - 1]
+  if (!after) return before ? low - 1 : null
+  if (!before) return low
+  return Math.abs(before.time - time) <= Math.abs(after.time - time) ? low - 1 : low
 }
 
 /** Deviation multiplier for the upper and lower regression bands. */

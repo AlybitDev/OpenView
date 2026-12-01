@@ -2,7 +2,7 @@ import type { Candle, Interval } from '@openview/shared'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type { Drawing, MagnetMode } from '../chart/drawings'
 import { ema, macd, rsi, sma } from '../chart/indicators'
-import type { RangePreset } from '../chart/ranges'
+import { presetCutoff, rangeForPreset, type RangePreset } from '../chart/ranges'
 import {
   advanceReplay,
   followWindow,
@@ -124,11 +124,15 @@ export function ChartPane({
   onToolDone,
   onToolCancel,
 }: ChartPaneProps) {
-  const { candles, loading, error, stream, reload } = useCandles({
+  const { candles, loading, loadingHistory, error, stream, loadOlderUntil, reload } = useCandles({
     symbol,
     interval,
     limit: 500,
   })
+  const candlesRef = useRef(candles)
+  useEffect(() => {
+    candlesRef.current = candles
+  }, [candles])
   const [storedRange, setStoredRange] = useState<Viewport | null>(null)
   const [preset, setPreset] = useState<RangePreset | null>(null)
   const [hover, setHover] = useState<HoverInfo | null>(null)
@@ -299,21 +303,53 @@ export function ChartPane({
 
   useEffect(() => {
     if (!rangeCommand || rangeCommand.paneId !== paneId) return
+    const command = rangeCommand
     if (replay) {
       // oxlint-disable-next-line react/set-state-in-effect
       setReplayView({
-        range: rangeCommand.range,
-        preset: rangeCommand.preset,
+        range: command.range,
+        preset: command.preset,
         follow: false,
       })
-    } else {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setStoredRange(rangeCommand.range)
-      // oxlint-disable-next-line react/set-state-in-effect
-      setPreset(rangeCommand.preset)
+      onRangeApplied(paneId)
+      return
     }
-    onRangeApplied(paneId)
-  }, [rangeCommand, paneId, replay, onRangeApplied])
+
+    const preset = command.preset
+    if (!preset) {
+      // A zoom command carries an already-computed viewport.
+      setStoredRange(command.range)
+      setPreset(null)
+      onRangeApplied(paneId)
+      return
+    }
+
+    let cancelled = false
+    const apply = (series: Candle[]) => {
+      const next = rangeForPreset(series, preset) ?? command.range
+      setStoredRange(next)
+      setPreset(preset)
+      onRangeApplied(paneId)
+    }
+
+    const series = candlesRef.current
+    const newest = series[series.length - 1]
+    const cutoff = newest ? presetCutoff(preset, newest.time) : null
+    const oldest = series[0]
+    if (cutoff === null || !oldest || oldest.time <= cutoff) {
+      apply(series)
+      return
+    }
+
+    // A preset longer than the loaded window fetches older pages before it is
+    // applied; without that, 3M and 6M would silently keep the 500-bar tail.
+    void loadOlderUntil(cutoff).then((next) => {
+      if (!cancelled) apply(next)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [rangeCommand, paneId, replay, onRangeApplied, loadOlderUntil])
 
   const rangeFrom = range.from
   const rangeTo = range.to
@@ -489,6 +525,12 @@ export function ChartPane({
             Retry
           </button>
         </div>
+      )}
+
+      {loadingHistory && (
+        <p className="chart-history" role="status">
+          Loading history…
+        </p>
       )}
 
       {loading && candles.length === 0 && (

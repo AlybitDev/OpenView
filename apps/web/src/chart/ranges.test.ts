@@ -1,6 +1,6 @@
 import type { Candle } from '@openview/shared'
 import { describe, expect, it } from 'vitest'
-import { rangeForPreset } from './ranges.ts'
+import { presetCutoff, rangeForPreset } from './ranges.ts'
 
 const HOUR = 60 * 60 * 1000
 const START = Date.UTC(2026, 10, 1)
@@ -15,6 +15,21 @@ function hourly(count: number, start = START): Candle[] {
     volume: 1,
   }))
 }
+
+describe('presetCutoff', () => {
+  it('measures fixed spans back from the newest candle', () => {
+    const newest = Date.UTC(2026, 10, 30, 12)
+    expect(presetCutoff('1D', newest)).toBe(newest - 24 * HOUR)
+    expect(presetCutoff('5D', newest)).toBe(newest - 5 * 24 * HOUR)
+    expect(presetCutoff('3M', newest)).toBe(newest - 90 * 24 * HOUR)
+  })
+
+  it('starts YTD at 1 January UTC and has no cutoff for All', () => {
+    const newest = Date.UTC(2026, 10, 30, 12)
+    expect(presetCutoff('YTD', newest)).toBe(Date.UTC(2026, 0, 1))
+    expect(presetCutoff('All', newest)).toBeNull()
+  })
+})
 
 describe('rangeForPreset', () => {
   it('returns null without data', () => {
