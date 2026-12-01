@@ -150,6 +150,7 @@ export function ChartPane({
   const previousCandleCountRef = useRef(candles.length)
   const rangeGenerationRef = useRef(0)
   const recoveryRef = useRef(false)
+  const allRecoveryPendingRef = useRef(false)
   useEffect(() => {
     // Keep the last non-empty window: a symbol or interval switch passes
     // through an empty render before the new series arrives.
@@ -160,6 +161,7 @@ export function ChartPane({
 
     // The resync replaced the series. Put a valid viewport on the shorter
     // window immediately; the coverage effect below restarts paging.
+    if (preset === 'All') allRecoveryPendingRef.current = true
     if (preset) {
       const next = rangeForPreset(candles, preset)
       // oxlint-disable-next-line react/set-state-in-effect
@@ -174,11 +176,15 @@ export function ChartPane({
   // catches a resync that dropped history, an aborted load, and the first
   // window arriving after either.
   useEffect(() => {
-    if (preset === 'All' || !preset || candles.length === 0 || recoveryRef.current) return
-    if (presetCovered(candles, preset)) return
+    if (!preset || candles.length === 0 || recoveryRef.current) return
+    if (preset === 'All') {
+      if (!allRecoveryPendingRef.current) return
+    } else if (presetCovered(candles, preset)) {
+      return
+    }
 
     const newest = candles[candles.length - 1]
-    const cutoff = newest ? presetCutoff(preset, newest.time) : null
+    const cutoff = preset === 'All' ? 0 : newest ? presetCutoff(preset, newest.time) : null
     if (cutoff === null) return
 
     const immediate = rangeForPreset(candles, preset)
@@ -188,6 +194,7 @@ export function ChartPane({
     const generation = rangeGenerationRef.current + 1
     rangeGenerationRef.current = generation
     recoveryRef.current = true
+    if (preset === 'All') allRecoveryPendingRef.current = false
     void loadOlderUntil(cutoff).then((result) => {
       if (rangeGenerationRef.current !== generation) {
         recoveryRef.current = false
@@ -197,6 +204,7 @@ export function ChartPane({
       if (result.aborted) {
         // A newer replacement window may still arrive; keep the intent and
         // retry when it does.
+        if (preset === 'All') allRecoveryPendingRef.current = true
         // oxlint-disable-next-line react/set-state-in-effect
         setPreset(preset)
         return
@@ -205,7 +213,7 @@ export function ChartPane({
       // oxlint-disable-next-line react/set-state-in-effect
       if (nextRange) setStoredRange(nextRange)
       // oxlint-disable-next-line react/set-state-in-effect
-      setPreset(presetCovered(result.candles, preset) ? preset : null)
+      setPreset(preset === 'All' || presetCovered(result.candles, preset) ? preset : null)
     })
   }, [candles, preset, loadOlderUntil])
 
@@ -429,6 +437,7 @@ export function ChartPane({
       if (result.aborted) {
         // Keep the requested preset so the coverage effect resumes paging
         // when the replacement series arrives.
+        if (preset === 'All') allRecoveryPendingRef.current = true
         const fallback = rangeForPreset(series, preset)
         if (fallback) setStoredRange(fallback)
         setPreset(preset)
@@ -501,6 +510,7 @@ export function ChartPane({
           // clear the command so it cannot overwrite this viewport.
           rangeGenerationRef.current += 1
           recoveryRef.current = false
+          allRecoveryPendingRef.current = false
           cancelHistory()
           onRangeApplied(paneId)
           if (replay) {
