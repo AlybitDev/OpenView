@@ -26,6 +26,7 @@ const DRAWING_LABELS: Record<DrawingKind, string> = {
   rectangle: 'Rectangle',
   fibonacci: 'Fib retracement',
   'parallel-channel': 'Parallel channel',
+  'flat-top-bottom': 'Flat top/bottom',
   'regression-trend': 'Regression trend',
 }
 

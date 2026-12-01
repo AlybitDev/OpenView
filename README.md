@@ -93,7 +93,7 @@ Legend: [x] implemented · [ ] planned
 - [x] Cross line
 - [x] Parallel channel
 - [x] Regression trend
-- [ ] Flat top/bottom
+- [x] Flat top/bottom
 - [ ] Disjoint channel
 - [ ] Pitchfork
 - [ ] Schiff pitchfork

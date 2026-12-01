@@ -50,7 +50,7 @@ export const TOOL_MENUS: readonly ToolMenu[] = [
         items: [
           { label: 'Parallel channel', icon: 'channel', tool: 'parallel-channel' },
           { label: 'Regression trend', icon: 'patterns', tool: 'regression-trend' },
-          { label: 'Flat top/bottom', icon: 'fib' },
+          { label: 'Flat top/bottom', icon: 'flatTopBottom', tool: 'flat-top-bottom' },
           { label: 'Disjoint channel', icon: 'fib' },
         ],
       },
