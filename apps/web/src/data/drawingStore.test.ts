@@ -60,9 +60,18 @@ describe('createDrawingStore', () => {
       ],
       { id: 'r', color: '#fff' },
     )
+    const channel = createDrawing(
+      'parallel-channel',
+      [
+        { index: 1, price: 10 },
+        { index: 4, price: 20 },
+        { index: 1, price: 15 },
+      ],
+      { id: 'ch', color: '#fff' },
+    )
 
-    store.save('A', [rectangle])
-    expect(store.load('A')).toEqual([rectangle])
+    store.save('A', [rectangle, channel])
+    expect(store.load('A')).toEqual([rectangle, channel])
   })
 
   it('drops entries that are not drawings', () => {

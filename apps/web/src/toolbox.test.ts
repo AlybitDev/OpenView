@@ -27,6 +27,7 @@ describe('tool catalogue', () => {
     expect(tools).toContain('crossline')
     expect(tools).toContain('rectangle')
     expect(tools).toContain('fibonacci')
+    expect(tools).toContain('parallel-channel')
   })
 
   it('every section has a title and at least one item', () => {
