@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Icon, type IconName } from './Icon'
 import { Popover } from './Popover'
 import './MobileMenu.css'
@@ -35,6 +36,14 @@ export function MobileMenu({
   onDrawings,
   onFullscreen,
 }: MobileMenuProps) {
+  const listRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    // The Menu is a non-modal sheet: move focus into it, but do not trap it.
+    listRef.current?.querySelector<HTMLButtonElement>('.menu-row')?.focus()
+  }, [open])
+
   function choose(row: MenuRow) {
     row.onSelect()
     onClose()
@@ -68,7 +77,7 @@ export function MobileMenu({
       backdropClassName="mobile-menu-backdrop"
     >
       <span className="mobile-menu-grabber" aria-hidden="true" />
-      <div className="menu-list">
+      <div className="menu-list" ref={listRef}>
         <h2 className="mobile-menu-title">Menu</h2>
 
         <h3 className="menu-heading">Panels</h3>
