@@ -53,7 +53,8 @@ export function MobileNav({ view, menuOpen, onWatchlist, onChart, onMenu }: Mobi
           key={item.id}
           type="button"
           className={`mobile-nav-item${item.active ? ' is-active' : ''}`}
-          aria-current={item.active ? 'page' : undefined}
+          aria-current={item.id !== 'menu' && item.active ? 'page' : undefined}
+          aria-haspopup={item.id === 'menu' ? 'dialog' : undefined}
           aria-expanded={item.id === 'menu' ? menuOpen : undefined}
           aria-disabled={item.planned ? true : undefined}
           data-popover-trigger={item.id === 'menu' ? true : undefined}
