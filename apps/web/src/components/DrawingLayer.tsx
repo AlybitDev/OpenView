@@ -179,6 +179,8 @@ export function DrawingLayer({
   const dragRef = useRef<Drag | null>(null)
   const erasingRef = useRef(false)
   const measuringRef = useRef(false)
+  /** The pointer that owns the current gesture; other pointers are ignored. */
+  const activePointerRef = useRef<number | null>(null)
   /** A two-point preview is waiting for its second click, not a held drag. */
   const awaitingSecondClickRef = useRef(false)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -288,6 +290,7 @@ export function DrawingLayer({
     dragRef.current = null
     erasingRef.current = false
     measuringRef.current = false
+    activePointerRef.current = null
     awaitingSecondClickRef.current = false
     setDragPreview(null)
     setPreview(null)
@@ -471,7 +474,11 @@ export function DrawingLayer({
   }
 
   function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
+    // Placement is a primary mouse/pen/touch action; a right-click or a
+    // second pointer must not start or finish a shape.
+    if (event.button !== 0) return
     if (!event.isPrimary) return
+    if (activePointerRef.current !== null) return
     if (tool === 'cursor' || candles.length === 0 || hidden || locked) return
 
     const { point, raw, x, y } = toPoint(event)
@@ -488,6 +495,7 @@ export function DrawingLayer({
     if (event.pointerType === 'touch') event.preventDefault()
 
     event.currentTarget.setPointerCapture(event.pointerId)
+    activePointerRef.current = event.pointerId
 
     if (preview && THREE_CLICK_TOOLS.has(preview.kind)) {
       // Multi-click tool: each press adds the next anchor, and the third one
@@ -608,6 +616,7 @@ export function DrawingLayer({
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
     if (!event.isPrimary) return
+    if (activePointerRef.current !== null && event.pointerId !== activePointerRef.current) return
     if (hidden || locked) return
 
     if (erasingRef.current) {
@@ -637,7 +646,8 @@ export function DrawingLayer({
   }
 
   function handlePointerUp(event: React.PointerEvent<HTMLCanvasElement>) {
-    if (!event.isPrimary) return
+    if (event.pointerId !== activePointerRef.current) return
+    activePointerRef.current = null
     if (erasingRef.current) {
       erasingRef.current = false
       return
@@ -700,7 +710,8 @@ export function DrawingLayer({
    * collected anchors so the next click can finish it.
    */
   function handlePointerCancel(event: React.PointerEvent<HTMLCanvasElement>) {
-    if (!event.isPrimary) return
+    if (event.pointerId !== activePointerRef.current) return
+    activePointerRef.current = null
     const drag = dragRef.current
     if (drag && dragPreview && !sameDrawing(dragPreview, drag.original)) {
       commit(drawings.map((drawing) => (drawing.id === dragPreview.id ? dragPreview : drawing)))
@@ -827,6 +838,9 @@ export function DrawingLayer({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
+        onLostPointerCapture={(event) => {
+          if (activePointerRef.current === event.pointerId) activePointerRef.current = null
+        }}
       />
     </div>
   )
