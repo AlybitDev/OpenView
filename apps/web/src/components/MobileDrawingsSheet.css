@@ -88,7 +88,8 @@
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 14px;
+  /* iOS zooms the page when a focused input is smaller than 16px. */
+  font-size: 16px;
   outline: none;
 }
 

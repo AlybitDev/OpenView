@@ -531,7 +531,7 @@ export default function App() {
   const layout = layoutForCount(panes.length as LayoutCount)
 
   return (
-    <div className="app">
+    <div className="app" inert={phone && toolRailOpen ? true : undefined}>
       <TopBar
         symbol={symbol}
         interval={timeframe}

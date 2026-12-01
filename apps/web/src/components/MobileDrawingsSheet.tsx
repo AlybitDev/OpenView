@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { MagnetMode } from '../chart/drawings'
+import { isEditableTarget } from '../lib/dom'
 import {
   TOOL_MENUS,
   allToolEntries,
@@ -55,6 +57,13 @@ const TABS = [
 
 const TOOL_ENTRIES = allToolEntries()
 
+/** Return focus to the top-bar trigger once the sheet has unmounted. */
+function restoreToolsFocus() {
+  requestAnimationFrame(() => {
+    document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+  })
+}
+
 /**
  * Phone-sized drawing catalogue. The desktop rail is a column with fly-out
  * menus; a thumb needs the same tools in a bottom sheet with large cards,
@@ -77,6 +86,7 @@ export function MobileDrawingsSheet({
 }: MobileDrawingsSheetProps) {
   const [tab, setTab] = useState('tools')
   const [query, setQuery] = useState('')
+  const sheetRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const onCloseRef = useRef(onClose)
 
@@ -92,11 +102,47 @@ export function MobileDrawingsSheet({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      onCloseRef.current()
-      document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        onCloseRef.current()
+        restoreToolsFocus()
+        return
+      }
+
+      // The chart listens on window for Delete/Backspace. A press aimed at the
+      // sheet must not remove a drawing behind it.
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        if (isEditableTarget(event.target)) return
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+
+      if (event.key !== 'Tab') return
+      const sheet = sheetRef.current
+      if (!sheet) return
+      const focusable = Array.from(
+        sheet.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex="-1"])',
+        ),
+      )
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (!first || !last) return
+
+      if (!sheet.contains(document.activeElement)) {
+        event.preventDefault()
+        first.focus()
+        return
+      }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
     }
 
     document.addEventListener('keydown', handleKeyDown, true)
@@ -105,16 +151,12 @@ export function MobileDrawingsSheet({
 
   function close() {
     onClose()
-    requestAnimationFrame(() => {
-      document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
-    })
+    restoreToolsFocus()
   }
 
   function chooseTool(next: Tool) {
     onTool(next)
-    requestAnimationFrame(() => {
-      document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
-    })
+    restoreToolsFocus()
   }
 
   function toCard(entry: { menu: ToolMenu; item: ToolItem }): SheetCard {
@@ -249,7 +291,7 @@ export function MobileDrawingsSheet({
     )
   }
 
-  return (
+  return createPortal(
     <>
       <button
         type="button"
@@ -258,7 +300,13 @@ export function MobileDrawingsSheet({
         tabIndex={-1}
         onClick={close}
       />
-      <div className="mobile-sheet" role="dialog" aria-modal="true" aria-label="Drawing tools">
+      <div
+        className="mobile-sheet"
+        ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Drawing tools"
+      >
         <div className="mobile-sheet-head">
           <span className="mobile-sheet-grabber" aria-hidden="true" />
           <div className="mobile-sheet-title-row">
@@ -344,6 +392,7 @@ export function MobileDrawingsSheet({
           )}
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   )
 }
