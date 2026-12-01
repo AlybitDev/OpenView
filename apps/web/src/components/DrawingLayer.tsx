@@ -117,6 +117,9 @@ interface Preview {
    *  rounded anchor, which can be half a slot away. */
   startX: number
   startY: number
+  /** Latest pointer position in pixels, for the same raw click threshold. */
+  currentX: number
+  currentY: number
   current: DrawingPoint
 }
 
@@ -475,7 +478,7 @@ export function DrawingLayer({
       // commits. No click-threshold logic, so a drag-and-release also works.
       const anchors = [...preview.anchors, point]
       if (anchors.length < 3) {
-        setPreview({ ...preview, anchors, current: point })
+        setPreview({ ...preview, anchors, current: point, currentX: x, currentY: y })
         return
       }
       // The flat boundary ignores its anchor's time, so snap its price to the
@@ -554,7 +557,15 @@ export function DrawingLayer({
       return
     }
 
-    setPreview({ kind: tool as DrawTool, anchors: [point], startX: x, startY: y, current: point })
+    setPreview({
+      kind: tool as DrawTool,
+      anchors: [point],
+      startX: x,
+      startY: y,
+      currentX: x,
+      currentY: y,
+      current: point,
+    })
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
@@ -580,8 +591,10 @@ export function DrawingLayer({
     }
     if (!preview) return
 
-    const { point } = toPoint(event)
-    setPreview((current) => (current ? { ...current, current: point } : current))
+    const { point, x, y } = toPoint(event)
+    setPreview((current) =>
+      current ? { ...current, current: point, currentX: x, currentY: y } : current,
+    )
   }
 
   function handlePointerUp(event: React.PointerEvent<HTMLCanvasElement>) {
@@ -644,12 +657,15 @@ export function DrawingLayer({
     }
 
     if (preview) {
-      if (THREE_CLICK_TOOLS.has(preview.kind) && preview.anchors.length > 1) return
+      // A three-click channel is never completed by a cancel. Keep whatever
+      // anchors it has (even only the first) so the next click can continue.
+      if (THREE_CLICK_TOOLS.has(preview.kind)) return
 
-      const anchor = preview.anchors[preview.anchors.length - 1]
-      const from = anchor ? drawingToScreen(anchor, context) : null
-      const to = drawingToScreen(preview.current, context)
-      const moved = from ? Math.hypot(to.x - from.x, to.y - from.y) >= CLICK_SLOP : false
+      // Measure raw pointer travel, matching pointer up: magnet can snap two
+      // nearby raw positions far apart in drawing space.
+      const moved =
+        Math.hypot(preview.currentX - preview.startX, preview.currentY - preview.startY) >=
+        CLICK_SLOP
       if (moved) {
         commit([...drawings, newDrawing(preview.kind, [...preview.anchors, preview.current])])
         clearInteraction()
