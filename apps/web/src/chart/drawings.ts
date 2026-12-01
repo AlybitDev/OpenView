@@ -11,6 +11,12 @@ import type { Candle } from './types'
 export interface DrawingPoint {
   index: number
   price: number
+  /**
+   * Candle open time under the anchor, stamped when the drawing is committed.
+   * It is the stable coordinate when older history is prepended: indices move,
+   * timestamps do not.
+   */
+  time?: number
 }
 
 /** How strongly anchors stick to the nearest OHLC value. */
@@ -88,6 +94,101 @@ export function screenToDrawing(x: number, y: number, context: DrawingContext): 
   const slot = context.plot.width / count
   const index = context.from + (x - context.plot.x) / slot - 0.5
   return { index: Math.round(index), price: yToPrice(y, context.extent, context.plot) }
+}
+
+/**
+ * Records the candle time under each anchor. Commit paths call this so a
+ * drawing can later be rebased when a range preset prepends older history.
+ */
+export function stampDrawingTimes(drawing: Drawing, candles: readonly Candle[]): Drawing {
+  return {
+    ...drawing,
+    points: drawing.points.map((point) => {
+      // An existing time is the anchor's source of truth. Only a point that
+      // was just placed or moved (engine moves drop the field) needs stamping.
+      if (point.time !== undefined) return point
+      const time = timeForIndex(point.index, candles)
+      return time === null ? point : { ...point, time }
+    }),
+  }
+}
+
+/**
+ * Rebases drawings onto the current candle window. Anchors that carry a time
+ * follow that time exactly (or sit off-screen when the window does not cover
+ * it); legacy anchors without a time are stamped from their current index.
+ * This runs when a symbol or range change swaps the loaded history.
+ */
+export function rebaseDrawings(
+  drawings: readonly Drawing[],
+  candles: readonly Candle[],
+): Drawing[] {
+  return drawings.map((drawing) => ({
+    ...drawing,
+    points: drawing.points.map((point) => {
+      if (point.time === undefined) {
+        const time = timeForIndex(point.index, candles)
+        return time === null ? point : { ...point, time }
+      }
+      const index = candleIndexAt(point.time, candles)
+      return index === null ? point : { ...point, index }
+    }),
+  }))
+}
+
+/**
+ * Candle time for an index, extrapolating past either end at the bar interval.
+ * Projected anchors (a disjoint channel's far end, for example) need a time
+ * even when they sit beyond the loaded window.
+ */
+function timeForIndex(index: number, candles: readonly Candle[]): number | null {
+  const first = candles[0]
+  const last = candles[candles.length - 1]
+  if (!first || !last) return null
+
+  const rounded = Math.round(index)
+  const candle = candles[rounded]
+  if (candle) return candle.time
+
+  const next = candles[1]
+  const interval = next ? next.time - first.time : 0
+  if (interval <= 0) return null
+  if (rounded < 0) return first.time + rounded * interval
+  return last.time + (rounded - (candles.length - 1)) * interval
+}
+
+/**
+ * Index of the candle closest to `time`. Times outside the window project
+ * off-screen by whole intervals, so a drawing created against a longer series
+ * stays attached to the right bar when that history is loaded again.
+ */
+function candleIndexAt(time: number, candles: readonly Candle[]): number | null {
+  const first = candles[0]
+  const last = candles[candles.length - 1]
+  if (!first || !last) return null
+
+  if (time < first.time || time > last.time) {
+    const next = candles[1]
+    const interval = next ? next.time - first.time : 0
+    if (interval <= 0) return null
+    if (time < first.time) return Math.floor((time - first.time) / interval)
+    return candles.length - 1 + Math.ceil((time - last.time) / interval)
+  }
+
+  let low = 0
+  let high = candles.length - 1
+  while (low < high) {
+    const mid = (low + high) >> 1
+    const candle = candles[mid]
+    if (candle && candle.time < time) low = mid + 1
+    else high = mid
+  }
+
+  const after = candles[low]
+  const before = candles[low - 1]
+  if (!after) return before ? low - 1 : null
+  if (!before) return low
+  return Math.abs(before.time - time) <= Math.abs(after.time - time) ? low - 1 : low
 }
 
 /** Deviation multiplier for the upper and lower regression bands. */
@@ -598,10 +699,14 @@ export function translateDrawing(
 ): Drawing {
   return {
     ...drawing,
-    points: drawing.points.map((point) => ({
-      index: point.index + deltaIndex,
-      price: point.price + deltaPrice,
-    })),
+    points: drawing.points.map((point) => {
+      const moved = { index: point.index + deltaIndex, price: point.price + deltaPrice }
+      // A price-only move must not restamp a projected anchor through a nearby
+      // index; its original candle time is still the source of truth.
+      return deltaIndex === 0 && point.time !== undefined
+        ? { ...moved, time: point.time }
+        : moved
+    }),
   }
 }
 
@@ -612,7 +717,17 @@ export function moveAnchor(
 ): Drawing {
   return {
     ...drawing,
-    points: drawing.points.map((current, index) => (index === anchorIndex ? point : current)),
+    points: drawing.points.map((current, index) => {
+      if (index !== anchorIndex) return current
+      if (
+        point.time === undefined &&
+        point.index === current.index &&
+        current.time !== undefined
+      ) {
+        return { ...point, time: current.time }
+      }
+      return point
+    }),
   }
 }
 

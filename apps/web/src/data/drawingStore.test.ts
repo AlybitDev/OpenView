@@ -137,6 +137,32 @@ describe('createDrawingStore', () => {
     expect(createDrawingStore(storage).load('BTCUSDT|15m')).toEqual([trendline])
   })
 
+  it('keeps anchor times but rejects a malformed one', () => {
+    const timed = {
+      ...trendline,
+      points: trendline.points.map((point, index) => ({ ...point, time: 1_000 + index })),
+    }
+    const malformed = {
+      ...trendline,
+      id: 'bad-time',
+      points: [{ index: 1, price: 2, time: 'yesterday' }],
+    }
+    const storage = memoryStorage({
+      'openview:drawings': JSON.stringify({ 'BTCUSDT|15m': [timed, malformed] }),
+    })
+
+    expect(createDrawingStore(storage).load('BTCUSDT|15m')).toEqual([timed])
+  })
+
+  it('rejects an infinite anchor time from raw JSON', () => {
+    const storage = memoryStorage({
+      'openview:drawings':
+        '{"BTCUSDT|15m":[{"id":"bad","kind":"trendline","color":"#fff","points":[{"index":1,"price":2,"time":1e400}]}]}',
+    })
+
+    expect(createDrawingStore(storage).load('BTCUSDT|15m')).toEqual([])
+  })
+
   it('ignores a non-object bucket', () => {
     const store = createDrawingStore(memoryStorage({ 'openview:drawings': '[1,2,3]' }))
     expect(store.load('any')).toEqual([])

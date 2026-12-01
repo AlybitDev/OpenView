@@ -17,14 +17,17 @@ import {
   moveAnchor,
   parallelChannelLine,
   pitchforkScreens,
+  rebaseDrawings,
   regressionChannelScreens,
   removeDrawing,
   screenToDrawing,
   snapPrice,
+  stampDrawingTimes,
   translateDrawing,
   type Drawing,
   type DrawingContext,
 } from './drawings.ts'
+import type { Candle } from './types.ts'
 
 const context: DrawingContext = {
   plot: { x: 0, y: 0, width: 100, height: 100 },
@@ -909,5 +912,118 @@ describe('measureBetween', () => {
 
   it('does not divide by zero when the start price is zero', () => {
     expect(measureBetween({ index: 0, price: 0 }, { index: 3, price: 10 }).percent).toBe(0)
+  })
+})
+
+const HOUR = 60 * 60 * 1000
+const BAR_START = Date.UTC(2026, 0, 1)
+
+function bars(count: number, start = BAR_START): Candle[] {
+  return Array.from({ length: count }, (_, index) => ({
+    time: start + index * HOUR,
+    open: 100,
+    high: 101,
+    low: 99,
+    close: 100,
+    volume: 1,
+  }))
+}
+
+describe('drawing times', () => {
+  const drawing = createDrawing(
+    'trendline',
+    [
+      { index: 2, price: 10 },
+      { index: 7, price: 20 },
+    ],
+    { id: 'timed', color: '#fff' },
+  )
+
+  it('stamps each anchor with the candle time under it', () => {
+    const stamped = stampDrawingTimes(drawing, bars(10))
+    expect(stamped.points[0]?.time).toBe(BAR_START + 2 * HOUR)
+    expect(stamped.points[1]?.time).toBe(BAR_START + 7 * HOUR)
+  })
+
+  it('extrapolates times for anchors outside the loaded window', () => {
+    const projected = createDrawing(
+      'trendline',
+      [
+        { index: 12, price: 1 },
+        { index: -2, price: 2 },
+      ],
+      { id: 'projected', color: '#fff' },
+    )
+    const stamped = stampDrawingTimes(projected, bars(10))
+    expect(stamped.points[0]?.time).toBe(BAR_START + 12 * HOUR)
+    expect(stamped.points[1]?.time).toBe(BAR_START - 2 * HOUR)
+  })
+
+  it('does not restamp an anchor that already has a time', () => {
+    const timed = createDrawing(
+      'trendline',
+      [
+        { index: 2, price: 1, time: 999 },
+        { index: 7, price: 2, time: 888 },
+      ],
+      { id: 'timed', color: '#fff' },
+    )
+    const stamped = stampDrawingTimes(timed, bars(10))
+    expect(stamped.points.map((point) => point.time)).toEqual([999, 888])
+  })
+
+  it('keeps anchor times through price-only moves and drops them on time moves', () => {
+    const timed = createDrawing(
+      'trendline',
+      [
+        { index: 2, price: 1, time: 999 },
+        { index: 7, price: 2, time: 888 },
+      ],
+      { id: 'timed', color: '#fff' },
+    )
+    expect(translateDrawing(timed, 0, 5).points.map((point) => point.time)).toEqual([999, 888])
+    expect(translateDrawing(timed, 1, 0).points[0]?.time).toBeUndefined()
+
+    const nudged = moveAnchor(timed, 0, { index: 2, price: 3 })
+    expect(nudged.points[0]?.time).toBe(999)
+  })
+
+  it('keeps anchors on their time when older history is prepended', () => {
+    const stamped = stampDrawingTimes(drawing, bars(10))
+    const expanded = bars(15, BAR_START - 5 * HOUR)
+    const rebased = rebaseDrawings([stamped], expanded)
+    expect(rebased[0]?.points[0]?.index).toBe(7)
+    expect(rebased[0]?.points[1]?.index).toBe(12)
+  })
+
+  it('projects anchors off-screen when the window is shorter', () => {
+    const stamped = stampDrawingTimes(drawing, bars(10))
+    const tail = bars(3, BAR_START + 7 * HOUR)
+    const rebased = rebaseDrawings([stamped], tail)
+    // The first anchor predates the window; the second sits on its first bar.
+    expect(rebased[0]?.points[0]?.index).toBeLessThan(0)
+    expect(rebased[0]?.points[1]?.index).toBe(0)
+  })
+
+  it('stamps legacy anchors that have no time', () => {
+    const widened = rebaseDrawings([drawing], bars(10))
+    expect(widened[0]?.points[0]?.time).toBe(BAR_START + 2 * HOUR)
+    expect(widened[0]?.points[1]?.time).toBe(BAR_START + 7 * HOUR)
+  })
+
+  it('stamps a legacy projected endpoint before history catches up', () => {
+    const projected = createDrawing(
+      'trendline',
+      [
+        { index: 2, price: 1 },
+        { index: 12, price: 2 },
+      ],
+      { id: 'legacy-projected', color: '#fff' },
+    )
+    const stamped = rebaseDrawings([projected], bars(10))
+    expect(stamped[0]?.points[1]?.time).toBe(BAR_START + 12 * HOUR)
+
+    const expanded = rebaseDrawings(stamped, bars(20))
+    expect(expanded[0]?.points[1]?.index).toBe(12)
   })
 })

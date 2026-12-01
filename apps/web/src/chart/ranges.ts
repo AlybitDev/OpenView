@@ -18,6 +18,31 @@ const PRESET_SPAN: Record<Exclude<RangePreset, 'YTD' | 'All'>, number> = {
 }
 
 /**
+ * The oldest timestamp a preset needs, measured from the newest candle rather
+ * than the wall clock. `null` means the preset has no time cutoff.
+ */
+export function presetCutoff(preset: RangePreset, newestTime: number): number | null {
+  if (preset === 'All') return null
+  if (preset === 'YTD') return Date.UTC(new Date(newestTime).getUTCFullYear(), 0, 1)
+  return newestTime - PRESET_SPAN[preset]
+}
+
+/**
+ * Whether the loaded series reaches back to a preset's cutoff. A preset must
+ * not stay selected on a series that cannot show the span it names.
+ */
+export function presetCovered(candles: readonly Candle[], preset: RangePreset): boolean {
+  if (candles.length === 0) return false
+  if (preset === 'All') return true
+
+  const newest = candles[candles.length - 1]
+  const oldest = candles[0]
+  if (!newest || !oldest) return false
+  const cutoff = presetCutoff(preset, newest.time)
+  return cutoff === null || oldest.time <= cutoff
+}
+
+/**
  * Viewport covering a calendar span, anchored on the newest candle rather than
  * the wall clock: on a quiet pair the last bar can be hours old, and "1D" should
  * still show a day of data. Returns `null` when there is nothing to show.
@@ -29,10 +54,8 @@ export function rangeForPreset(candles: readonly Candle[], preset: RangePreset):
   const newest = candles[candles.length - 1]
   if (!newest) return null
 
-  const cutoff =
-    preset === 'YTD'
-      ? Date.UTC(new Date(newest.time).getUTCFullYear(), 0, 1)
-      : newest.time - PRESET_SPAN[preset]
+  const cutoff = presetCutoff(preset, newest.time)
+  if (cutoff === null) return { from: 0, to: candles.length }
 
   const first = candles.findIndex((candle) => candle.time >= cutoff)
   const from = first === -1 ? 0 : first

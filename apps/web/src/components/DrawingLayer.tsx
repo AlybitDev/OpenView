@@ -16,10 +16,12 @@ import {
   moveAnchor,
   parallelChannelLine,
   pitchforkScreens,
+  rebaseDrawings,
   regressionChannelScreens,
   removeDrawing,
   rayEnd,
   snapPrice,
+  stampDrawingTimes,
   FIB_LEVELS,
   screenToDrawing,
   translateDrawing,
@@ -170,7 +172,11 @@ export function DrawingLayer({
   onToolCancel,
 }: DrawingLayerProps) {
   const store = useMemo(() => browserDrawingStore(), [])
-  const [history, setHistory] = useState(() => createHistory<Drawing[]>(store.load(seriesKey)))
+  const [history, setHistory] = useState(() =>
+    createHistory<Drawing[]>(rebaseDrawings(store.load(seriesKey), candles)),
+  )
+  /** A rebase moved indices without a user edit; do not rewrite the series. */
+  const skipNextSaveRef = useRef(false)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [preview, setPreview] = useState<Preview | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -190,6 +196,10 @@ export function DrawingLayer({
   const drawings = history.present
 
   useEffect(() => {
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false
+      return
+    }
     store.save(seriesKey, drawings)
   }, [store, seriesKey, drawings])
 
@@ -283,7 +293,8 @@ export function DrawingLayer({
   }, [drawings, preview, dragPreview, selectedId, context, size, hidden, coarsePointer, measure])
 
   const commit = (next: Drawing[]) => {
-    setHistory((current) => pushHistory(current, next))
+    const stamped = next.map((drawing) => stampDrawingTimes(drawing, candles))
+    setHistory((current) => pushHistory(current, stamped))
   }
 
   const clearInteraction = useCallback(() => {
@@ -296,6 +307,24 @@ export function DrawingLayer({
     setPreview(null)
     setMeasure(null)
   }, [])
+
+  // A range preset can prepend months of candles. Anchors keep their candle
+  // times, so the whole undo stack is rebased instead of drifting with the
+  // shifted indices. New bars appended live keep the first time unchanged.
+  const firstCandleTime = candles[0]?.time
+  const firstCandleTimeRef = useRef(firstCandleTime)
+  useEffect(() => {
+    if (firstCandleTimeRef.current === firstCandleTime) return
+    firstCandleTimeRef.current = firstCandleTime
+    clearInteraction()
+    skipNextSaveRef.current = true
+    // oxlint-disable-next-line react/set-state-in-effect
+    setHistory((current) => ({
+      past: current.past.map((entry) => rebaseDrawings(entry, candles)),
+      present: rebaseDrawings(current.present, candles),
+      future: current.future.map((entry) => rebaseDrawings(entry, candles)),
+    }))
+  }, [firstCandleTime, candles, clearInteraction])
 
   const undo = useCallback(() => {
     clearInteraction()
