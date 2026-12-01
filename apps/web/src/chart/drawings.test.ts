@@ -994,4 +994,20 @@ describe('drawing times', () => {
     expect(widened[0]?.points[0]?.time).toBe(BAR_START + 2 * HOUR)
     expect(widened[0]?.points[1]?.time).toBe(BAR_START + 7 * HOUR)
   })
+
+  it('stamps a legacy projected endpoint before history catches up', () => {
+    const projected = createDrawing(
+      'trendline',
+      [
+        { index: 2, price: 1 },
+        { index: 12, price: 2 },
+      ],
+      { id: 'legacy-projected', color: '#fff' },
+    )
+    const stamped = rebaseDrawings([projected], bars(10))
+    expect(stamped[0]?.points[1]?.time).toBe(BAR_START + 12 * HOUR)
+
+    const expanded = rebaseDrawings(stamped, bars(20))
+    expect(expanded[0]?.points[1]?.index).toBe(12)
+  })
 })

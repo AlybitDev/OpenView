@@ -101,31 +101,14 @@ export function screenToDrawing(x: number, y: number, context: DrawingContext): 
  * drawing can later be rebased when a range preset prepends older history.
  */
 export function stampDrawingTimes(drawing: Drawing, candles: readonly Candle[]): Drawing {
-  const first = candles[0]
-  const last = candles[candles.length - 1]
-  const interval = first && candles[1] ? candles[1].time - first.time : 0
-
   return {
     ...drawing,
     points: drawing.points.map((point) => {
       // An existing time is the anchor's source of truth. Only a point that
       // was just placed or moved (engine moves drop the field) needs stamping.
       if (point.time !== undefined) return point
-
-      const index = Math.round(point.index)
-      const candle = candles[index]
-      if (candle) return { ...point, time: candle.time }
-
-      // A projected anchor can sit past the newest loaded candle (for example
-      // a disjoint channel's second end). Extrapolate so it keeps a time too;
-      // otherwise the next history prepend would stamp it with a wrong candle.
-      if (first && last && interval > 0) {
-        if (index < 0) return { ...point, time: first.time + index * interval }
-        if (index >= candles.length) {
-          return { ...point, time: last.time + (index - (candles.length - 1)) * interval }
-        }
-      }
-      return point
+      const time = timeForIndex(point.index, candles)
+      return time === null ? point : { ...point, time }
     }),
   }
 }
@@ -144,14 +127,34 @@ export function rebaseDrawings(
     ...drawing,
     points: drawing.points.map((point) => {
       if (point.time === undefined) {
-        if (point.index < 0 || point.index >= candles.length) return point
-        const candle = candles[Math.round(point.index)]
-        return candle ? { ...point, time: candle.time } : point
+        const time = timeForIndex(point.index, candles)
+        return time === null ? point : { ...point, time }
       }
       const index = candleIndexAt(point.time, candles)
       return index === null ? point : { ...point, index }
     }),
   }))
+}
+
+/**
+ * Candle time for an index, extrapolating past either end at the bar interval.
+ * Projected anchors (a disjoint channel's far end, for example) need a time
+ * even when they sit beyond the loaded window.
+ */
+function timeForIndex(index: number, candles: readonly Candle[]): number | null {
+  const first = candles[0]
+  const last = candles[candles.length - 1]
+  if (!first || !last) return null
+
+  const rounded = Math.round(index)
+  const candle = candles[rounded]
+  if (candle) return candle.time
+
+  const next = candles[1]
+  const interval = next ? next.time - first.time : 0
+  if (interval <= 0) return null
+  if (rounded < 0) return first.time + rounded * interval
+  return last.time + (rounded - (candles.length - 1)) * interval
 }
 
 /**
