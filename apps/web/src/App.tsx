@@ -297,7 +297,17 @@ export default function App() {
       const next = toolForShortcut(event)
       if (!next) return
       event.preventDefault()
+      const sheetOpen = document.querySelector('.mobile-sheet') !== null
       setTool(next)
+      setToolRailOpen(false)
+      // Shortcut selection must clear the same hidden/locked state as the
+      // rail and sheet; otherwise the tool is selected but every tap is
+      // ignored by a layer with no pointer events.
+      setDrawingsHidden(false)
+      setLocked(false)
+      if (sheetOpen) {
+        document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown)
@@ -452,6 +462,13 @@ export default function App() {
   function handleDrawingTool(next: Tool) {
     setTool(next)
     setToolRailOpen(false)
+    // Hidden or locked drawings make the layer ignore pointer events. Choosing
+    // a tool is a request to work on them, so clear the state that would make
+    // every tap look broken.
+    if (next !== 'cursor') {
+      setDrawingsHidden(false)
+      setLocked(false)
+    }
   }
 
   function cycleMagnet() {
@@ -463,11 +480,15 @@ export default function App() {
   }
 
   function toggleDrawingsLocked() {
-    setLocked((current) => !current)
+    const next = !locked
+    setLocked(next)
+    if (next) setTool('cursor')
   }
 
   function toggleDrawingsHidden() {
-    setDrawingsHidden((current) => !current)
+    const next = !drawingsHidden
+    setDrawingsHidden(next)
+    if (next) setTool('cursor')
   }
 
   function clearDrawings() {
@@ -548,7 +569,7 @@ export default function App() {
         onUndo={() => sendDrawingCommand({ type: 'undo', paneId: activePane.id })}
         onRedo={() => sendDrawingCommand({ type: 'redo', paneId: activePane.id })}
         onFullscreen={toggleFullscreen}
-        onToggleDrawings={() => setDrawingsHidden((current) => !current)}
+        onToggleDrawings={toggleDrawingsHidden}
         onAlerts={() => setPanel('alerts')}
         onPanel={setPanel}
         onTools={() => {
