@@ -297,6 +297,7 @@ export default function App() {
       const next = toolForShortcut(event)
       if (!next) return
       event.preventDefault()
+      const sheetOpen = document.querySelector('.mobile-sheet') !== null
       setTool(next)
       setToolRailOpen(false)
       // Shortcut selection must clear the same hidden/locked state as the
@@ -304,6 +305,9 @@ export default function App() {
       // ignored by a layer with no pointer events.
       setDrawingsHidden(false)
       setLocked(false)
+      if (sheetOpen) {
+        document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown)
