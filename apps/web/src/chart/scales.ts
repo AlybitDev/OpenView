@@ -11,6 +11,8 @@ export interface PlotRect {
 export interface PriceExtent {
   min: number
   max: number
+  /** Map prices logarithmically; ignored unless the whole range is positive. */
+  log?: boolean
 }
 
 export function clamp(value: number, min: number, max: number): number {
@@ -40,6 +42,9 @@ export function linearScale(
 export function priceToY(price: number, extent: PriceExtent, plot: PlotRect): number {
   const span = extent.max - extent.min
   if (span === 0) return plot.y + plot.height / 2
+  if (extent.log && extent.min > 0 && price > 0) {
+    return plot.y + (1 - Math.log(price / extent.min) / Math.log(extent.max / extent.min)) * plot.height
+  }
   return plot.y + (1 - (price - extent.min) / span) * plot.height
 }
 
@@ -47,6 +52,9 @@ export function priceToY(price: number, extent: PriceExtent, plot: PlotRect): nu
 export function yToPrice(y: number, extent: PriceExtent, plot: PlotRect): number {
   const span = extent.max - extent.min
   if (span === 0) return extent.min
+  if (extent.log && extent.min > 0) {
+    return extent.min * (extent.max / extent.min) ** (1 - (y - plot.y) / plot.height)
+  }
   return extent.min + (1 - (y - plot.y) / plot.height) * span
 }
 
@@ -73,16 +81,6 @@ export function candleWidth(plot: PlotRect, count: number): number {
   return Math.min(24, Math.max(1, (plot.width / count) * 0.7))
 }
 
-/** Clamp a viewport to the available data. */
-export function visibleRange(total: number, viewport: { from: number; to: number }): {
-  from: number
-  to: number
-} {
-  const from = clamp(Math.floor(viewport.from), 0, Math.max(0, total))
-  const to = clamp(Math.ceil(viewport.to), from, total)
-  return { from, to }
-}
-
 /** High/low range of the given candles, padded so wicks never touch the plot edges. */
 export function priceExtent(candles: readonly Candle[], padding = 0.08): PriceExtent {
   if (candles.length === 0) {
@@ -103,31 +101,6 @@ export function priceExtent(candles: readonly Candle[], padding = 0.08): PriceEx
 
   const pad = (max - min) * padding
   return { min: min - pad, max: max + pad }
-}
-
-/**
- * How far the price axis can be scaled away from the auto-fit range. `1` is the
- * range that exactly fits the visible candles; larger values zoom in.
- */
-export const MIN_PRICE_ZOOM = 0.25
-export const MAX_PRICE_ZOOM = 4
-
-export function clampPriceZoom(zoom: number): number {
-  if (!Number.isFinite(zoom)) return 1
-  return clamp(zoom, MIN_PRICE_ZOOM, MAX_PRICE_ZOOM)
-}
-
-/**
- * Scales a price extent around its midpoint. `zoom > 1` shows a narrower price
- * range (zoom in vertically); `zoom < 1` shows more of it.
- */
-export function scalePriceExtent(extent: PriceExtent, zoom: number): PriceExtent {
-  const value = clampPriceZoom(zoom)
-  if (value === 1) return extent
-
-  const center = (extent.min + extent.max) / 2
-  const half = (extent.max - extent.min) / 2 / value
-  return { min: center - half, max: center + half }
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { Candle } from './types'
 import { describe, expect, it } from 'vitest'
-import { dayBoundaries, lastCloseVisible, volumeBars } from './render.ts'
+import { barsIn, volumeBars } from './render.ts'
 
 const plot = { x: 0, y: 0, width: 100, height: 100 }
 
@@ -47,33 +47,9 @@ describe('volumeBars', () => {
   })
 })
 
-describe('lastCloseVisible', () => {
-  it('is true only while the newest candle is in the window', () => {
-    expect(lastCloseVisible(0, 3, 3)).toBe(true)
-    expect(lastCloseVisible(0, 2, 3)).toBe(false)
-    expect(lastCloseVisible(2, 3, 3)).toBe(true)
-    expect(lastCloseVisible(0, 0, 0)).toBe(false)
-  })
-})
-
-describe('dayBoundaries', () => {
-  it('finds the midnight that crosses a two-day window', () => {
-    const start = new Date(2026, 0, 1, 0, 0, 0, 0).getTime()
-    const candles = Array.from({ length: 30 }, (_, index) =>
-      candle({ time: start + index * 60 * 60 * 1000 }),
-    )
-
-    const xs = dayBoundaries(candles, 0, candles.length, plot)
-    expect(xs).toHaveLength(1)
-    // Candle 24 is the first bar of the second day, centred in its slot.
-    expect(xs[0]).toBeCloseTo(24.5 * (100 / 30), 6)
-  })
-
-  it('finds nothing inside a single day', () => {
-    const start = new Date(2026, 0, 1, 1, 0, 0, 0).getTime()
-    const candles = Array.from({ length: 10 }, (_, index) =>
-      candle({ time: start + index * 60 * 60 * 1000 }),
-    )
-    expect(dayBoundaries(candles, 0, candles.length, plot)).toEqual([])
+describe('barsIn', () => {
+  it('covers partly visible bars and stays inside the data', () => {
+    expect(barsIn(-3.5, 2.2, 10)).toEqual({ first: 0, end: 3 })
+    expect(barsIn(7.6, 14, 10)).toEqual({ first: 7, end: 10 })
   })
 })

@@ -1,0 +1,45 @@
+.chart-surface {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.chart-surface canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.scale-toggles {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+}
+
+.scale-toggles button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.scale-toggles button:hover {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.scale-toggles button[aria-pressed='true'] {
+  color: var(--focus);
+}

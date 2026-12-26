@@ -1,5 +1,6 @@
 import type { Candle } from './types'
-import { candleWidth, clamp, indexToX, priceToY, yToPrice, type PlotRect, type PriceExtent } from './scales'
+import { candleWidth, clamp, indexToX, priceToY, type PlotRect, type PriceExtent } from './scales'
+import type { TimeTick } from './timeAxis'
 import { studyLayout } from './layout'
 import { studyExtent, type StudyPane } from './studies'
 import { formatCompact, formatPrice } from '../lib/format'
@@ -45,14 +46,12 @@ export interface RenderInput {
   to: number
   extent: PriceExtent
   priceTicks: readonly number[]
-  /** Formats a candle timestamp for the time axis. */
-  timeLabel: (time: number) => string
+  /** Calendar-aligned labels for the time axis. */
+  timeTicks: readonly TimeTick[]
   /** Indicator lines drawn above the candles. */
   overlays?: readonly OverlaySeries[]
   /** Lower panes drawn beneath the price chart. */
   studies?: readonly StudyPane[]
-  /** Pointer position in CSS pixels, or null when the pointer is outside the plot. */
-  hover: { x: number; y: number } | null
   /** Time left in the current candle, drawn under the live price tag. */
   countdown?: string
   theme: ChartTheme
@@ -77,8 +76,7 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
     priceTicks,
     overlays = [],
     studies = [],
-    timeLabel,
-    hover,
+    timeTicks,
     countdown,
     theme,
   } = input
@@ -92,7 +90,7 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
   ctx.lineWidth = 1
 
   drawPriceGrid(ctx, main, extent, priceTicks, theme)
-  drawTimeAxis(ctx, plot, candles, from, to, timeLabel, theme)
+  drawTimeAxis(ctx, plot, from, to, timeTicks, theme)
   drawCandles(ctx, main, candles, from, to, extent, theme)
   if (overlays.length > 0) drawOverlays(ctx, main, overlays, extent, from, to)
   drawAxisBorder(ctx, main, theme)
@@ -105,10 +103,7 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
     drawAxisBorder(ctx, pane, theme)
   }
 
-  if (lastCloseVisible(from, to, candles.length)) {
-    drawLastPrice(ctx, width, main, candles, extent, countdown, theme)
-  }
-  if (hover) drawCrosshair(ctx, width, plot, main, extent, hover, theme)
+  drawLastPrice(ctx, width, main, candles, extent, countdown, theme)
 
   ctx.restore()
 }
@@ -141,59 +136,29 @@ function drawPriceGrid(
 function drawTimeAxis(
   ctx: CanvasRenderingContext2D,
   plot: PlotRect,
-  candles: readonly Candle[],
   from: number,
   to: number,
-  timeLabel: (time: number) => string,
+  ticks: readonly TimeTick[],
   theme: ChartTheme,
 ): void {
-  const count = to - from
-  const step = Math.max(1, Math.ceil(count / 6))
-
-  ctx.strokeStyle = theme.grid
-  ctx.beginPath()
-  for (let index = from; index < to; index += step) {
-    const x = Math.round(indexToX(index, from, to, plot)) + 0.5
-    ctx.moveTo(x, plot.y)
-    ctx.lineTo(x, plot.y + plot.height)
-  }
-  ctx.stroke()
-
-  ctx.fillStyle = theme.text
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
-
-  // Day boundaries separate sessions more strongly than the regular grid.
-  const boundaries = dayBoundaries(candles, from, to, plot)
-  if (boundaries.length > 0) {
-    ctx.strokeStyle = theme.border
+  for (const tick of ticks) {
+    const x = Math.round(indexToX(tick.index, from, to, plot)) + 0.5
+    if (x < plot.x || x > plot.x + plot.width) continue
+    ctx.strokeStyle = tick.major ? theme.border : theme.grid
     ctx.beginPath()
-    for (const boundary of boundaries) {
-      const x = Math.round(boundary) + 0.5
-      ctx.moveTo(x, plot.y)
-      ctx.lineTo(x, plot.y + plot.height)
-    }
+    ctx.moveTo(x, plot.y)
+    ctx.lineTo(x, plot.y + plot.height)
     ctx.stroke()
+    ctx.fillStyle = tick.major ? theme.label : theme.text
+    ctx.fillText(tick.label, x, plot.y + plot.height + 7)
   }
+}
 
-  ctx.fillStyle = theme.text
-
-  // Labels are skipped when they would clip on the plot edges or repeat the
-  // previous one (daily labels on intraday bars repeat for hours at a time).
-  const edge = 24
-  let previous = ''
-  for (let index = from; index < to; index += step) {
-    const candle = candles[index]
-    if (!candle) continue
-
-    const x = indexToX(index, from, to, plot)
-    if (x < plot.x + edge || x > plot.x + plot.width - edge) continue
-
-    const label = timeLabel(candle.time)
-    if (label === previous) continue
-    previous = label
-    ctx.fillText(label, x, plot.y + plot.height + 7)
-  }
+/** The whole candles touched by a fractional window. */
+export function barsIn(from: number, to: number, total: number): { first: number; end: number } {
+  return { first: Math.max(0, Math.floor(from)), end: Math.min(total, Math.ceil(to)) }
 }
 
 /** One volume bar in screen space, computed independently of the canvas. */
@@ -216,8 +181,9 @@ export function volumeBars(
   plot: PlotRect,
   paneHeight: number,
 ): VolumeBar[] {
+  const { first, end } = barsIn(from, to, candles.length)
   let max = 0
-  for (let index = from; index < to; index += 1) {
+  for (let index = first; index < end; index += 1) {
     const volume = candles[index]?.volume ?? 0
     if (volume > max) max = volume
   }
@@ -228,7 +194,7 @@ export function volumeBars(
   const width = Math.max(1, Math.round(Math.min(6, slot * 0.62)))
   const bars: VolumeBar[] = []
 
-  for (let index = from; index < to; index += 1) {
+  for (let index = first; index < end; index += 1) {
     const candle = candles[index]
     if (!candle) continue
     const height = Math.max(1, Math.round((candle.volume / max) * (paneHeight - 2)))
@@ -244,36 +210,6 @@ export function volumeBars(
   return bars
 }
 
-/** True when the newest candle is inside the drawn window. */
-export function lastCloseVisible(from: number, to: number, total: number): boolean {
-  const last = total - 1
-  return total > 0 && last >= from && last < to
-}
-
-/** Local midnights in the window, as x positions, for the stronger day lines. */
-export function dayBoundaries(
-  candles: readonly Candle[],
-  from: number,
-  to: number,
-  plot: PlotRect,
-): number[] {
-  const xs: number[] = []
-  let previousDay = -1
-
-  for (let index = from; index < to; index += 1) {
-    const candle = candles[index]
-    if (!candle) continue
-    const date = new Date(candle.time)
-    const day = date.getFullYear() * 10_000 + date.getMonth() * 100 + date.getDate()
-    if (previousDay !== -1 && day !== previousDay) {
-      xs.push(indexToX(index, from, to, plot))
-    }
-    previousDay = day
-  }
-
-  return xs
-}
-
 function drawStudy(
   ctx: CanvasRenderingContext2D,
   pane: PlotRect,
@@ -283,7 +219,7 @@ function drawStudy(
   to: number,
   theme: ChartTheme,
 ): void {
-  const extent = studyExtent(study, from, to)
+  const extent = studyExtent(study, Math.floor(from), Math.ceil(to))
   const guides = study.guides ?? (study.histogram ? [0] : [])
 
   ctx.save()
@@ -315,7 +251,7 @@ function drawStudy(
     const width = Math.max(1, Math.round(candleWidth(pane, to - from) * 0.6))
 
     if (study.histogram) {
-      for (let index = from; index < to; index += 1) {
+      for (let index = Math.floor(from); index < to; index += 1) {
         const value = study.histogram[index]
         if (value === null || value === undefined) continue
         const y = priceToY(value, extent, pane)
@@ -376,7 +312,7 @@ function drawStudyLine(
   ctx.beginPath()
 
   let started = false
-  for (let index = from; index < to; index += 1) {
+  for (let index = Math.floor(from); index < to; index += 1) {
     const value = values[index]
     if (value === null || value === undefined) {
       started = false
@@ -466,7 +402,8 @@ function drawCandles(
   ctx.rect(plot.x, plot.y, plot.width, plot.height)
   ctx.clip()
 
-  for (let index = from; index < to; index += 1) {
+  const { first, end } = barsIn(from, to, candles.length)
+  for (let index = first; index < end; index += 1) {
     const candle = candles[index]
     if (!candle) continue
 
@@ -514,7 +451,7 @@ function drawOverlays(
     ctx.beginPath()
 
     let started = false
-    for (let index = from; index < to; index += 1) {
+    for (let index = Math.floor(from); index < to; index += 1) {
       const value = overlay.values[index]
       if (value === null || value === undefined) {
         started = false
@@ -545,49 +482,4 @@ function drawAxisBorder(ctx: CanvasRenderingContext2D, plot: PlotRect, theme: Ch
   ctx.moveTo(plot.x, bottom)
   ctx.lineTo(plot.x + plot.width, bottom)
   ctx.stroke()
-}
-
-function drawCrosshair(
-  ctx: CanvasRenderingContext2D,
-  canvasWidth: number,
-  plot: PlotRect,
-  main: PlotRect,
-  extent: PriceExtent,
-  hover: { x: number; y: number },
-  theme: ChartTheme,
-): void {
-  const x = Math.round(hover.x) + 0.5
-  const y = Math.round(hover.y) + 0.5
-  const inMain = hover.y >= main.y && hover.y <= main.y + main.height
-
-  ctx.save()
-  ctx.strokeStyle = theme.crosshair
-  ctx.setLineDash([4, 4])
-  ctx.beginPath()
-  if (inMain) {
-    ctx.moveTo(main.x, y)
-    ctx.lineTo(main.x + main.width, y)
-  }
-  ctx.moveTo(x, plot.y)
-  ctx.lineTo(x, plot.y + plot.height)
-  ctx.stroke()
-  ctx.restore()
-
-  // The price chip only makes sense while the pointer is over the price pane;
-  // a crosshair over a study pane is just the vertical guide.
-  if (!inMain) return
-
-  // Price chip in the right-hand gutter, clamped inside the plot vertically.
-  const price = clamp(yToPrice(y, extent, main), extent.min, extent.max)
-  const label = formatPrice(price)
-  const chipWidth = Math.max(0, canvasWidth - (main.x + main.width))
-  const chipHeight = 18
-  const chipTop = Math.min(Math.max(main.y, y - chipHeight / 2), main.y + main.height - chipHeight)
-
-  ctx.fillStyle = theme.labelBackground
-  ctx.fillRect(main.x + main.width, chipTop, chipWidth, chipHeight)
-  ctx.fillStyle = theme.label
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(label, main.x + main.width + 8, chipTop + chipHeight / 2 + 0.5)
 }

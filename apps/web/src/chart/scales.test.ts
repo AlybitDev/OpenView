@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   candleWidth,
-  clampPriceZoom,
   indexToX,
   linearScale,
-  MAX_PRICE_ZOOM,
   niceTicks,
   priceExtent,
   priceToY,
-  scalePriceExtent,
-  visibleRange,
   xToIndex,
   yToPrice,
   type PlotRect,
@@ -100,18 +96,6 @@ describe('candleWidth', () => {
   })
 })
 
-describe('visibleRange', () => {
-  it('clamps to the available data', () => {
-    expect(visibleRange(100, { from: -10, to: 250 })).toEqual({ from: 0, to: 100 })
-    expect(visibleRange(100, { from: 20, to: 40 })).toEqual({ from: 20, to: 40 })
-  })
-
-  it('never produces to < from', () => {
-    const range = visibleRange(100, { from: 80, to: 10 })
-    expect(range.to).toBeGreaterThanOrEqual(range.from)
-  })
-})
-
 describe('priceExtent', () => {
   it('pads the high/low range', () => {
     expect(priceExtent([candle(10, 20)], 0.1)).toEqual({ min: 9, max: 21 })
@@ -129,33 +113,6 @@ describe('priceExtent', () => {
   it('gives a flat series some vertical space', () => {
     const extent = priceExtent([candle(50, 50)])
     expect(extent.max).toBeGreaterThan(extent.min)
-  })
-})
-
-describe('scalePriceExtent', () => {
-  it('returns the same extent at 1x', () => {
-    const extent = { min: 100, max: 200 }
-    expect(scalePriceExtent(extent, 1)).toBe(extent)
-  })
-
-  it('zooms in around the midpoint', () => {
-    expect(scalePriceExtent({ min: 100, max: 200 }, 2)).toEqual({ min: 125, max: 175 })
-  })
-
-  it('zooms out around the midpoint', () => {
-    expect(scalePriceExtent({ min: 100, max: 200 }, 0.5)).toEqual({ min: 50, max: 250 })
-  })
-
-  it('clamps the zoom instead of inverting the extent', () => {
-    const extent = scalePriceExtent({ min: 100, max: 200 }, 1_000)
-    expect(extent.min).toBeLessThan(extent.max)
-    expect(extent).toEqual(scalePriceExtent({ min: 100, max: 200 }, MAX_PRICE_ZOOM))
-  })
-
-  it('falls back to the fit range for invalid input', () => {
-    const extent = { min: 100, max: 200 }
-    expect(scalePriceExtent(extent, Number.NaN)).toEqual(extent)
-    expect(clampPriceZoom(Number.NaN)).toBe(1)
   })
 })
 
@@ -199,5 +156,14 @@ describe('niceTicks', () => {
     for (let i = 1; i < large.length; i += 1) {
       expect(large[i]).toBeGreaterThan(large[i - 1])
     }
+  })
+})
+
+describe('log price scale', () => {
+  const extent = { min: 10, max: 1000, log: true }
+
+  it('puts the geometric middle halfway', () => {
+    expect(priceToY(100, extent, plot)).toBeCloseTo(50)
+    expect(yToPrice(50, extent, plot)).toBeCloseTo(100)
   })
 })

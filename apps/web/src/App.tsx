@@ -1,5 +1,5 @@
 import type { Candle, Interval } from '@openview/shared'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   DEFAULT_LAYOUT_SYNC,
   layoutForCount,
@@ -8,10 +8,7 @@ import {
   type LayoutSyncKey,
 } from './chart/layouts'
 import type { RangePreset } from './chart/ranges'
-import type { MagnetMode } from './chart/drawings'
-import type { Viewport } from './chart/types'
-import { zoomViewport } from './chart/viewport'
-import { sendDrawingCommand } from './commands'
+import type { ChartController, MagnetMode, Tool } from './chart/controller'
 import { AlertsPanel } from './components/AlertsPanel'
 import { ChartFooter } from './components/ChartFooter'
 import { ChartPane, type PaneSnapshot, type RangeCommand } from './components/ChartPane'
@@ -25,7 +22,6 @@ import { RightRail } from './components/RightRail'
 import { ToolRail } from './components/ToolRail'
 import { TopBar } from './components/TopBar'
 import { WatchlistPanel } from './components/WatchlistPanel'
-import type { Tool } from './components/DrawingLayer'
 import { browserAlertStore } from './data/alertStore'
 import {
   checkAlerts,
@@ -34,6 +30,7 @@ import {
   type AlertTrigger,
   type PriceAlert,
 } from './data/alerts'
+import { drawingStore } from './data/drawingStore'
 import { fetchExchange, UNKNOWN_EXCHANGE } from './data/exchange'
 import {
   browserIndicatorStorage,
@@ -104,7 +101,7 @@ export default function App() {
   const [indicatorDialog, setIndicatorDialog] = useState(false)
   const indicatorOpenerRef = useRef<HTMLElement | null>(null)
   const [magnet, setMagnet] = useState<MagnetMode>('off')
-  const [keepDrawing, setKeepDrawing] = useState(true)
+  const [keepDrawing, setKeepDrawing] = useState(false)
   const [locked, setLocked] = useState(false)
   const [drawingsHidden, setDrawingsHidden] = useState(false)
   const [panel, setPanel] = useState<SidePanelId | null>(null)
@@ -121,6 +118,18 @@ export default function App() {
   const symbol = activePane.symbol
   const timeframe = activePane.interval
   const activeSnapshot = snapshots[activePane.id]
+  const drawings = useSyncExternalStore(drawingStore.subscribe, () => drawingStore.get(symbol))
+
+  const controllers = useRef(new Map<string, ChartController>())
+  const activeIdRef = useRef(activePane.id)
+  useEffect(() => {
+    activeIdRef.current = activePane.id
+  }, [activePane.id])
+  const activeChart = () => controllers.current.get(activeIdRef.current)
+  const handleController = useCallback((paneId: string, controller: ChartController | null) => {
+    if (controller) controllers.current.set(paneId, controller)
+    else controllers.current.delete(paneId)
+  }, [])
 
   const watchlistStore = useMemo(() => browserWatchlistStore(), [])
   const [watchlist, setWatchlist] = useState<string[]>(() => watchlistStore.load())
@@ -293,21 +302,31 @@ export default function App() {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (isEditableTarget(event.target)) return
+      if (event.defaultPrevented || isEditableTarget(event.target)) return
+      // Menus, dialogs and the panel resizer own their keys.
+      const owned = '[role="dialog"], [role="menu"], [role="separator"]'
+      if (event.target instanceof Element && event.target.closest(owned)) return
+
       const next = toolForShortcut(event)
-      if (!next) return
-      event.preventDefault()
-      const sheetOpen = document.querySelector('.mobile-sheet') !== null
-      setTool(next)
-      setToolRailOpen(false)
-      // Shortcut selection must clear the same hidden/locked state as the
-      // rail and sheet; otherwise the tool is selected but every tap is
-      // ignored by a layer with no pointer events.
-      setDrawingsHidden(false)
-      setLocked(false)
-      if (sheetOpen) {
-        document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+      if (next) {
+        event.preventDefault()
+        const sheetOpen = document.querySelector('.mobile-sheet') !== null
+        setTool(next)
+        setToolRailOpen(false)
+        // Shortcut selection must clear the same hidden/locked state as the
+        // rail and sheet; otherwise the tool is selected but every tap is
+        // ignored by a chart with drawings switched off.
+        setDrawingsHidden(false)
+        setLocked(false)
+        if (sheetOpen) {
+          document.querySelector<HTMLButtonElement>('[data-drawing-tools]')?.focus()
+        }
+        return
       }
+
+      if (event.key === 'Escape') setTool('cursor')
+      // Exactly one chart, the active one, acts on a key.
+      if (activeChart()?.handleKey(event)) event.preventDefault()
     }
 
     window.addEventListener('keydown', handleKeyDown)
@@ -436,27 +455,13 @@ export default function App() {
     setLayoutSync((current) => ({ ...current, [key]: !current[key] }))
   }
 
-  function handleRange(range: Viewport, preset: RangePreset) {
+  function handleRange(preset: RangePreset) {
     rangeNonce.current += 1
-    setRangeCommand({
-      paneId: activePane.id,
-      range,
-      preset,
-      nonce: rangeNonce.current,
-    })
+    setRangeCommand({ paneId: activePane.id, preset, nonce: rangeNonce.current })
   }
 
   function handleZoom(factor: number) {
-    const snapshot = activeSnapshot
-    if (!snapshot || snapshot.candles.length === 0) return
-    const anchor = (snapshot.range.from + snapshot.range.to) / 2
-    rangeNonce.current += 1
-    setRangeCommand({
-      paneId: activePane.id,
-      range: zoomViewport(snapshot.range, factor, anchor, snapshot.candles.length),
-      preset: null,
-      nonce: rangeNonce.current,
-    })
+    activeChart()?.zoomBy(factor)
   }
 
   function handleDrawingTool(next: Tool) {
@@ -491,8 +496,14 @@ export default function App() {
     if (next) setTool('cursor')
   }
 
+  /** Locked drawings survive "remove all". */
   function clearDrawings() {
-    sendDrawingCommand({ type: 'clearAll', paneId: activePane.id })
+    const kept = drawings.filter((drawing) => drawing.locked)
+    if (kept.length !== drawings.length) drawingStore.commit(symbol, kept)
+  }
+
+  function removeDrawing(id: string) {
+    drawingStore.commit(symbol, drawings.filter((drawing) => drawing.id !== id))
   }
 
   const handleRangeApplied = useCallback((paneId: string) => {
@@ -566,8 +577,8 @@ export default function App() {
         onInterval={handleTimeframe}
         onToggleIndicator={toggleIndicator}
         onIndicatorSettings={openIndicatorSettings}
-        onUndo={() => sendDrawingCommand({ type: 'undo', paneId: activePane.id })}
-        onRedo={() => sendDrawingCommand({ type: 'redo', paneId: activePane.id })}
+        onUndo={() => drawingStore.undo(symbol)}
+        onRedo={() => drawingStore.redo(symbol)}
         onFullscreen={toggleFullscreen}
         onToggleDrawings={toggleDrawingsHidden}
         onAlerts={() => setPanel('alerts')}
@@ -647,10 +658,10 @@ export default function App() {
                 onActivate={handleActivate}
                 onSnapshot={handleSnapshot}
                 onRangeApplied={handleRangeApplied}
+                onController={handleController}
                 onToolDone={() => {
                   if (!keepDrawing) setTool('cursor')
                 }}
-                onToolCancel={() => setTool('cursor')}
                 span={panes.length === 3 && index === 0 ? 2 : undefined}
               />
             ))}
@@ -699,12 +710,12 @@ export default function App() {
             interval={timeframe}
             exchangeLabel={exchange.label}
             overlays={activeSnapshot?.overlays ?? []}
-            drawings={activeSnapshot?.drawings ?? []}
+            drawings={drawings}
             candle={activeSnapshot?.candle}
             index={activeSnapshot?.index ?? -1}
             canEditDrawings={(activeSnapshot?.candles.length ?? 0) > 0}
-            onRemoveDrawing={(id) => sendDrawingCommand({ type: 'remove', id, paneId: activePane.id })}
-            onClearDrawings={() => sendDrawingCommand({ type: 'clearAll', paneId: activePane.id })}
+            onRemoveDrawing={removeDrawing}
+            onClearDrawings={clearDrawings}
             onClose={() => setPanel(null)}
           />
         )}
@@ -773,10 +784,7 @@ function sameSnapshot(a: PaneSnapshot, b: PaneSnapshot): boolean {
     a.candles === b.candles &&
     a.candle === b.candle &&
     a.index === b.index &&
-    a.range.from === b.range.from &&
-    a.range.to === b.range.to &&
     a.preset === b.preset &&
-    a.drawings === b.drawings &&
     a.overlays === b.overlays &&
     a.lastCandle === b.lastCandle &&
     a.stream === b.stream
