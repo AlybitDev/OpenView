@@ -317,10 +317,12 @@ export class ChartController {
 
   private extent(): PriceExtent {
     if (this.manual) return { ...this.manual, log: this.log }
-    const { candles, overlays } = this.data
+    const { candles, overlays, chartType } = this.data
+    // Fit what is painted: smoothed bars can reach beyond the raw ones.
+    const series = chartType === 'heikin-ashi' ? this.smoothed(candles) : candles
     const { from, to } = viewWindow(this.view, candles.length)
-    const visible = candles.slice(Math.max(0, Math.floor(from)), Math.max(0, Math.ceil(to)))
-    const auto = priceExtent(visible.length > 0 ? visible : candles.slice(-1))
+    const visible = series.slice(Math.max(0, Math.floor(from)), Math.max(0, Math.ceil(to)))
+    const auto = priceExtent(visible.length > 0 ? visible : series.slice(-1))
     for (const overlay of overlays) {
       for (let i = Math.max(0, Math.floor(from)); i < Math.min(to, overlay.values.length); i += 1) {
         const value = overlay.values[i]

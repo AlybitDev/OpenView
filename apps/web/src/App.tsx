@@ -93,6 +93,7 @@ export default function App() {
   const [snapshots, setSnapshots] = useState<Record<string, PaneSnapshot>>({})
   const [rangeCommand, setRangeCommand] = useState<RangeCommand | null>(null)
   const rangeNonce = useRef(0)
+  const replayingRef = useRef(new Set<string>())
 
   const [tool, setTool] = useState<Tool>('cursor')
   const [chartType, setChartType] = useState<ChartType>(() => {
@@ -471,6 +472,8 @@ export default function App() {
     rangeNonce.current += 1
     setRangeCommand({ paneId: activePane.id, preset, nonce: rangeNonce.current })
     const interval = PRESET_INTERVAL[preset]
+    // Changing the timeframe rebuilds the pane, which would end its replay.
+    if (replayingRef.current.has(activePane.id)) return
     if (interval !== timeframe) updateActivePane({ interval }, layoutSync.interval)
   }
 
@@ -547,8 +550,16 @@ export default function App() {
     drawingStore.commit(symbol, drawings.filter((drawing) => drawing.id !== id || drawing.locked))
   }
 
-  const handleRangeApplied = useCallback((paneId: string) => {
-    setRangeCommand((current) => (current && current.paneId === paneId ? null : current))
+  // A replaced pane can still finish an old command, so match the command itself.
+  const handleRangeApplied = useCallback((paneId: string, nonce: number) => {
+    setRangeCommand((current) =>
+      current && current.paneId === paneId && current.nonce === nonce ? null : current,
+    )
+  }, [])
+
+  const handleReplayChange = useCallback((paneId: string, replaying: boolean) => {
+    if (replaying) replayingRef.current.add(paneId)
+    else replayingRef.current.delete(paneId)
   }, [])
 
   function toggleIndicator(id: IndicatorId) {
@@ -705,6 +716,7 @@ export default function App() {
                 onActivate={handleActivate}
                 onSnapshot={handleSnapshot}
                 onRangeApplied={handleRangeApplied}
+                onReplayChange={handleReplayChange}
                 onController={handleController}
                 onToolDone={() => {
                   if (!keepDrawing) setTool('cursor')

@@ -631,6 +631,17 @@ export function TopBar({
               <Icon name="replay" size={17} />
               <span>Replay</span>
             </button>
+            <button
+              type="button"
+              className="menu-row"
+              onClick={() => {
+                onScreenshot()
+                setMenu(null)
+              }}
+            >
+              <Icon name="camera" size={17} />
+              <span>Save chart image</span>
+            </button>
             <a
               className="menu-row"
               href="https://github.com/AlybitDev/OpenView#readme"

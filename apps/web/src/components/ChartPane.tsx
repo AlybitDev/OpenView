@@ -89,7 +89,8 @@ interface ChartPaneProps {
   rangeCommand?: RangeCommand | null
   onActivate: (paneId: string) => void
   onSnapshot: (paneId: string, snapshot: PaneSnapshot) => void
-  onRangeApplied: (paneId: string) => void
+  onRangeApplied: (paneId: string, nonce: number) => void
+  onReplayChange: (paneId: string, replaying: boolean) => void
   onController: (paneId: string, controller: ChartController | null) => void
   onToolDone: () => void
 }
@@ -118,6 +119,7 @@ export function ChartPane({
   onActivate,
   onSnapshot,
   onRangeApplied,
+  onReplayChange,
   onController,
   onToolDone,
 }: ChartPaneProps) {
@@ -310,12 +312,21 @@ export function ChartPane({
   const handledReplayRef = useRef(replayRequest)
   useEffect(() => {
     if (handledReplayRef.current === replayRequest) return
+    // Pressed before the candles arrived: stay pending until replay can start.
+    if (!replay && candles.length < 2) return
     handledReplayRef.current = replayRequest
     // oxlint-disable-next-line react/set-state-in-effect
     if (replay) stopReplay()
     // oxlint-disable-next-line react/set-state-in-effect
     else beginReplay()
   })
+
+  const replaying = replay !== null
+  useEffect(() => {
+    if (!replaying) return
+    onReplayChange(paneId, true)
+    return () => onReplayChange(paneId, false)
+  }, [replaying, paneId, onReplayChange])
 
   function stepReplayBy(delta: -1 | 1) {
     setReplay((current) =>
@@ -337,7 +348,7 @@ export function ChartPane({
   const ready = candles.length > 0
   useEffect(() => {
     if (!rangeCommand || !controller || !ready) return
-    const { preset: wanted } = rangeCommand
+    const { preset: wanted, nonce } = rangeCommand
     const generation = (generationRef.current += 1)
     cancelHistory()
 
@@ -346,7 +357,7 @@ export function ChartPane({
       if (range) controller.showFrom(range.from, series.length)
       // A short series must not claim a span it cannot show.
       setPreset(presetCovered(series, wanted) ? wanted : null)
-      onRangeApplied(paneId)
+      onRangeApplied(paneId, nonce)
     }
 
     const series = replay ? replayCandles.slice(0, replay.cursor + 1) : candlesRef.current
