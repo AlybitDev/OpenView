@@ -1,5 +1,6 @@
 import type { DrawingStore } from '../data/drawingStore'
 import { formatAdaptive, formatPrice } from '../lib/format'
+import { heikinAshi, type ChartType } from './chartTypes'
 import { barInterval, distance, indexToTime, timeToIndex } from './drawing/geometry'
 import { isDrawingKind, newDrawing, TOOLS } from './drawing/registry'
 import { handlesFor, hitShapes, paintShapes, shapesFor, toolEnv } from './drawing/render'
@@ -21,6 +22,7 @@ export interface ChartData {
   overlays: readonly OverlaySeries[]
   studies: readonly StudyPane[]
   countdown: string | undefined
+  chartType: ChartType
   tool: Tool
   magnet: MagnetMode
   hidden: boolean
@@ -78,6 +80,7 @@ export class ChartController {
     overlays: [],
     studies: [],
     countdown: undefined,
+    chartType: 'candles',
     tool: 'cursor',
     magnet: 'off',
     hidden: false,
@@ -97,6 +100,7 @@ export class ChartController {
   private hovered: string | null = null
   private hoverIndex: number | null = null
   private clipboard: Drawing | null = null
+  private smoothCache: { source: readonly Candle[]; result: Candle[] } | null = null
   private frame = 0
   private baseDirty = true
   private momentum = 0
@@ -824,7 +828,7 @@ export class ChartController {
   private paintBase(extent: PriceExtent): void {
     const ctx = this.context(this.base)
     if (!ctx) return
-    const { candles, overlays, studies, countdown } = this.data
+    const { candles, overlays, studies, countdown, chartType } = this.data
     if (candles.length === 0) {
       ctx.fillStyle = darkTheme.background
       ctx.fillRect(0, 0, this.width, this.height)
@@ -837,7 +841,8 @@ export class ChartController {
       width: this.width,
       height: this.height,
       plot,
-      candles,
+      // Smoothing restyles the series; drawings and the magnet keep real prices.
+      candles: chartType === 'heikin-ashi' ? this.smoothed(candles) : candles,
       from,
       to,
       extent,
@@ -852,8 +857,14 @@ export class ChartController {
       overlays,
       studies,
       countdown,
+      chartType,
       theme: darkTheme,
     })
+  }
+
+  private smoothed(candles: readonly Candle[]): readonly Candle[] {
+    if (this.smoothCache?.source !== candles) this.smoothCache = { source: candles, result: heikinAshi(candles) }
+    return this.smoothCache.result
   }
 
   private paintTop(extent: PriceExtent): void {

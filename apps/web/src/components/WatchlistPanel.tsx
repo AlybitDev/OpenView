@@ -79,12 +79,6 @@ export function WatchlistPanel({
           >
             <Icon name="plus" size={18} />
           </button>
-          <button type="button" className="panel-icon" aria-disabled="true" title="Expand — not built yet">
-            <Icon name="fullscreen" size={16} />
-          </button>
-          <button type="button" className="panel-icon" aria-disabled="true" title="More — not built yet">
-            <Icon name="more" size={18} />
-          </button>
           <button
             type="button"
             className="panel-icon panel-close"
@@ -218,17 +212,6 @@ function WatchlistDetail({
           {(info.base || info.symbol).slice(0, 1)}
         </span>
         <span className="detail-symbol">{symbol}</span>
-        <div className="detail-actions">
-          <button type="button" className="panel-icon" aria-disabled="true" title="Compare — not built yet">
-            <Icon name="layout" size={16} />
-          </button>
-          <button type="button" className="panel-icon" aria-disabled="true" title="Edit — not built yet">
-            <Icon name="pencil" size={16} />
-          </button>
-          <button type="button" className="panel-icon" aria-disabled="true" title="More — not built yet">
-            <Icon name="more" size={18} />
-          </button>
-        </div>
       </header>
 
       <p className="detail-name">

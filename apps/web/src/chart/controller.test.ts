@@ -44,6 +44,7 @@ function setup(data: Partial<ChartData> = {}) {
     magnet: 'off',
     hidden: false,
     locked: false,
+    chartType: 'candles',
     ...data,
   }
   controller.update(input)

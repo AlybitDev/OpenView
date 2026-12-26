@@ -2,7 +2,8 @@ import type { Candle, Interval } from '@openview/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type { ChartController, MagnetMode, Tool } from '../chart/controller'
 import type { Drawing } from '../chart/drawing/types'
-import { ema, macd, rsi, sma } from '../chart/indicators'
+import { atr, bollinger, ema, macd, rsi, sma, stochastic, vwap } from '../chart/indicators'
+import type { ChartType } from '../chart/chartTypes'
 import { presetCovered, presetCutoff, presetLost, rangeForPreset, type RangePreset } from '../chart/ranges'
 import {
   advanceReplay,
@@ -30,11 +31,15 @@ const HISTORY_STEP_BARS = 1000
 
 const INTERVAL_MS: Record<Interval, number> = {
   '1m': 60_000,
+  '3m': 3 * 60_000,
   '5m': 5 * 60_000,
   '15m': 15 * 60_000,
+  '30m': 30 * 60_000,
   '1h': 60 * 60_000,
+  '2h': 2 * 60 * 60_000,
   '4h': 4 * 60 * 60_000,
   '1d': 24 * 60 * 60_000,
+  '1w': 7 * 24 * 60 * 60_000,
 }
 
 const REPLAY_TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
@@ -72,6 +77,9 @@ interface ChartPaneProps {
   compact: boolean
   span?: number
   now: number
+  chartType: ChartType
+  /** Bumped to start or stop bar replay on this pane. */
+  replayRequest: number
   tool: Tool
   magnet: MagnetMode
   hidden: boolean
@@ -98,6 +106,8 @@ export function ChartPane({
   compact,
   span,
   now,
+  chartType,
+  replayRequest,
   tool,
   magnet,
   hidden,
@@ -183,6 +193,19 @@ export function ChartPane({
         values: ema(closes, indicators.ema.period),
       })
     }
+    if (indicators.bb.enabled) {
+      const bands = bollinger(closes, indicators.bb.period)
+      for (const [id, name, values] of [
+        ['bb-upper', 'BB upper', bands.upper],
+        ['bb-middle', `BB ${indicators.bb.period}`, bands.middle],
+        ['bb-lower', 'BB lower', bands.lower],
+      ] as const) {
+        list.push({ id, label: name, color: '#45b7a8', values })
+      }
+    }
+    if (indicators.vwap.enabled) {
+      list.push({ id: 'vwap', label: 'VWAP', color: '#f06595', values: vwap(shown) })
+    }
     return list
   }, [shown, indicators])
 
@@ -217,6 +240,22 @@ export function ChartPane({
         signal: result.signal,
         histogram: result.histogram,
       })
+    }
+    if (indicators.stoch.enabled) {
+      const result = stochastic(shown, indicators.stoch.period)
+      list.push({
+        id: 'stoch',
+        label: `Stoch ${indicators.stoch.period}`,
+        color: '#4c8dff',
+        signalColor: '#f2a65a',
+        values: result.k,
+        signal: result.d,
+        domain: { min: 0, max: 100 },
+        guides: [20, 80],
+      })
+    }
+    if (indicators.atr.enabled) {
+      list.push({ id: 'atr', label: `ATR ${indicators.atr.period}`, color: '#ef6f6c', values: atr(shown, indicators.atr.period) })
     }
     if (indicators.volume.enabled) {
       list.push({
@@ -267,6 +306,17 @@ export function ChartPane({
     if (liveViewRef.current) controller?.restoreView(liveViewRef.current)
   }
 
+  // The top bar owns the Replay button; a request toggles this pane's replay.
+  const handledReplayRef = useRef(replayRequest)
+  useEffect(() => {
+    if (handledReplayRef.current === replayRequest) return
+    handledReplayRef.current = replayRequest
+    // oxlint-disable-next-line react/set-state-in-effect
+    if (replay) stopReplay()
+    // oxlint-disable-next-line react/set-state-in-effect
+    else beginReplay()
+  })
+
   function stepReplayBy(delta: -1 | 1) {
     setReplay((current) =>
       current ? stepReplay(current, replayCandles.length, delta) : current,
@@ -283,8 +333,10 @@ export function ChartPane({
     setReplay((current) => (current ? setReplaySpeed(current, next) : current))
   }
 
+  // A range can change the interval, so it waits for that series to arrive.
+  const ready = candles.length > 0
   useEffect(() => {
-    if (!rangeCommand || !controller) return
+    if (!rangeCommand || !controller || !ready) return
     const { preset: wanted } = rangeCommand
     const generation = (generationRef.current += 1)
     cancelHistory()
@@ -309,7 +361,7 @@ export function ChartPane({
     })
     // Replay state is read once, when the command arrives.
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [rangeCommand, controller, paneId, onRangeApplied, loadOlderUntil, cancelHistory])
+  }, [rangeCommand, controller, ready, paneId, onRangeApplied, loadOlderUntil, cancelHistory])
 
   useEffect(() => {
     onSnapshot(paneId, {
@@ -340,6 +392,7 @@ export function ChartPane({
         overlays={overlays}
         studies={studies}
         countdown={countdown}
+        chartType={chartType}
         tool={tool}
         magnet={magnet}
         hidden={hidden}
@@ -434,13 +487,6 @@ export function ChartPane({
             <Icon name="close" size={15} />
           </button>
         </div>
-      )}
-
-      {!replay && active && shown.length > 1 && (
-        <button type="button" className="replay-start" onClick={beginReplay}>
-          <Icon name="replay" size={14} />
-          Replay
-        </button>
       )}
 
       {!loading && error && (

@@ -45,7 +45,7 @@
 .chart-watermark {
   position: absolute;
   left: 14px;
-  bottom: 10px;
+  bottom: 34px;
   display: flex;
   align-items: center;
   gap: 6px;

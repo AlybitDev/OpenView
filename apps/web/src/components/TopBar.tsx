@@ -1,4 +1,5 @@
 import { INTERVALS, type ExchangeSummary, type Interval } from '@openview/shared'
+import { CHART_TYPES, type ChartType } from '../chart/chartTypes'
 import type { LayoutCount, LayoutSync, LayoutSyncKey } from '../chart/layouts'
 import { useState, useMemo, useRef, type FormEvent } from 'react'
 import {
@@ -31,6 +32,10 @@ interface TopBarProps {
   interval: Interval
   indicators: IndicatorSettings
   drawingsHidden: boolean
+  chartType: ChartType
+  onChartType: (type: ChartType) => void
+  onReplay: () => void
+  onScreenshot: () => void
   exchange: ExchangeSummary
   onSymbol: (symbol: string) => void
   onInterval: (interval: Interval) => void
@@ -58,32 +63,17 @@ type OpenMenu = 'symbol' | 'interval' | 'style' | 'indicators' | 'layout' | 'mor
 const OVERLAY_ITEMS: readonly { id: IndicatorId; color: string }[] = [
   { id: 'sma', color: '#58a6ff' },
   { id: 'ema', color: '#f0b90b' },
+  { id: 'bb', color: '#45b7a8' },
+  { id: 'vwap', color: '#f06595' },
 ]
 
 const PANE_ITEMS: readonly { id: IndicatorId; color: string }[] = [
   { id: 'rsi', color: '#a371f7' },
+  { id: 'stoch', color: '#f2a65a' },
+  { id: 'atr', color: '#ef6f6c' },
   { id: 'macd', color: '#58a6ff' },
   { id: 'volume', color: '#8a91a0' },
 ]
-
-const CHART_STYLES = [
-  'Candles',
-  'Hollow candles',
-  'Volume candles',
-  'Line',
-  'Line with markers',
-  'Step line',
-  'Area',
-  'HLC area',
-  'Baseline',
-  'Columns',
-  'High-low',
-  'Heikin Ashi',
-  'Renko',
-  'Line break',
-  'Kagi',
-  'Point & figure',
-] as const
 
 /** Top chrome: symbol, interval, chart style, indicators and workspace actions. */
 export function TopBar({
@@ -91,6 +81,10 @@ export function TopBar({
   interval,
   indicators,
   drawingsHidden,
+  chartType,
+  onChartType,
+  onReplay,
+  onScreenshot,
   exchange,
   onSymbol,
   onInterval,
@@ -270,15 +264,6 @@ export function TopBar({
           </Popover>
         </div>
 
-        <button
-          type="button"
-          className="icon-button topbar-wide"
-          title="Compare symbols — not built yet"
-          aria-disabled="true"
-        >
-          <Icon name="plus" size={18} />
-        </button>
-
         <span className="topbar-divider topbar-wide" aria-hidden="true" />
 
         <div className="menu-anchor">
@@ -315,8 +300,7 @@ export function TopBar({
                 <span className="menu-row-meta">{option}</span>
               </button>
             ))}
-            <p className="popover-hint">Custom tick and second intervals are on the roadmap.</p>
-          </Popover>
+                      </Popover>
         </div>
 
         <div className="menu-anchor topbar-wide">
@@ -338,17 +322,21 @@ export function TopBar({
             label="Chart style"
           >
             <p className="menu-heading">Chart style</p>
-            {CHART_STYLES.map((style) => (
-              <div
-                key={style}
-                className={style === 'Candles' ? 'menu-row is-selected' : 'menu-row'}
-                aria-disabled={style !== 'Candles'}
-                title={style === 'Candles' ? undefined : 'Not built yet'}
+            {CHART_TYPES.map((type) => (
+              <button
+                key={type.id}
+                type="button"
+                className={type.id === chartType ? 'menu-row is-selected' : 'menu-row'}
+                aria-pressed={type.id === chartType}
+                onClick={() => {
+                  onChartType(type.id)
+                  setMenu(null)
+                }}
               >
-                <Icon name={style === 'Candles' ? 'candle' : 'layout'} size={17} />
-                <span>{style}</span>
-                {style === 'Candles' && <Icon name="check" size={15} />}
-              </div>
+                <Icon name={type.id === 'candles' || type.id === 'hollow' || type.id === 'heikin-ashi' || type.id === 'bars' ? 'candle' : 'indicator'} size={17} />
+                <span>{type.label}</span>
+                {type.id === chartType && <Icon name="check" size={15} />}
+              </button>
             ))}
           </Popover>
         </div>
@@ -423,8 +411,8 @@ export function TopBar({
         <button
           type="button"
           className="topbar-action topbar-wide"
-          aria-disabled="true"
-          title="Not built yet"
+          title="Bar replay"
+          onClick={onReplay}
         >
           <Icon name="replay" size={18} />
           Replay
@@ -502,14 +490,6 @@ export function TopBar({
         <button
           type="button"
           className="icon-button topbar-wide"
-          aria-disabled="true"
-          title="Not built yet"
-        >
-          <Icon name="settings" size={18} />
-        </button>
-        <button
-          type="button"
-          className="icon-button topbar-wide"
           title="Fullscreen"
           onClick={onFullscreen}
         >
@@ -518,8 +498,8 @@ export function TopBar({
         <button
           type="button"
           className="icon-button topbar-wide"
-          aria-disabled="true"
-          title="Screenshot export — not built yet"
+          title="Save chart image"
+          onClick={onScreenshot}
         >
           <Icon name="camera" size={18} />
         </button>
@@ -570,6 +550,22 @@ export function TopBar({
               >
                 <Icon name={icon} size={17} />
                 <span>{label}</span>
+              </button>
+            ))}
+
+            <p className="menu-heading">Chart style</p>
+            {CHART_TYPES.map((type) => (
+              <button
+                key={type.id}
+                type="button"
+                className={type.id === chartType ? 'menu-row is-selected' : 'menu-row'}
+                aria-pressed={type.id === chartType}
+                onClick={() => {
+                  onChartType(type.id)
+                  setMenu(null)
+                }}
+              >
+                <span>{type.label}</span>
               </button>
             ))}
 
@@ -624,7 +620,14 @@ export function TopBar({
               <Icon name="fullscreen" size={17} />
               <span>Fullscreen</span>
             </button>
-            <button type="button" className="menu-row" aria-disabled="true" title="Not built yet">
+            <button
+              type="button"
+              className="menu-row"
+              onClick={() => {
+                onReplay()
+                setMenu(null)
+              }}
+            >
               <Icon name="replay" size={17} />
               <span>Replay</span>
             </button>
@@ -639,10 +642,6 @@ export function TopBar({
             </a>
           </Popover>
         </div>
-
-        <button type="button" className="trade-button" aria-disabled="true" title="Not built yet">
-          Trade
-        </button>
       </div>
     </header>
   )

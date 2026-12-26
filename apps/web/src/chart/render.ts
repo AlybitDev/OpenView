@@ -1,3 +1,5 @@
+import type { ChartType } from './chartTypes'
+import { drawSeries } from './series'
 import type { Candle } from './types'
 import { candleWidth, clamp, indexToX, priceToY, type PlotRect, type PriceExtent } from './scales'
 import type { TimeTick } from './timeAxis'
@@ -50,6 +52,7 @@ export interface RenderInput {
   timeTicks: readonly TimeTick[]
   /** Indicator lines drawn above the candles. */
   overlays?: readonly OverlaySeries[]
+  chartType?: ChartType
   /** Lower panes drawn beneath the price chart. */
   studies?: readonly StudyPane[]
   /** Time left in the current candle, drawn under the live price tag. */
@@ -91,7 +94,17 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
 
   drawPriceGrid(ctx, main, extent, priceTicks, theme)
   drawTimeAxis(ctx, plot, from, to, timeTicks, theme)
-  drawCandles(ctx, main, candles, from, to, extent, theme)
+  drawSeries(ctx, input.chartType ?? 'candles', {
+    plot: main,
+    candles,
+    from,
+    to,
+    extent,
+    up: theme.up,
+    down: theme.down,
+    line: '#4c8dff',
+    background: theme.background,
+  })
   if (overlays.length > 0) drawOverlays(ctx, main, overlays, extent, from, to)
   drawAxisBorder(ctx, main, theme)
 
@@ -381,53 +394,6 @@ function drawLastPrice(
     ctx.fillStyle = 'rgba(255, 255, 255, 0.75)'
     ctx.fillText(countdown, right + 6, top + 21)
   }
-  ctx.restore()
-}
-
-function drawCandles(
-  ctx: CanvasRenderingContext2D,
-  plot: PlotRect,
-  candles: readonly Candle[],
-  from: number,
-  to: number,
-  extent: PriceExtent,
-  theme: ChartTheme,
-): void {
-  const bodyWidth = candleWidth(plot, to - from)
-
-  // A manual price scale can crop the auto-fit range, so wicks and bodies that
-  // fall outside the plot must not paint over the axes.
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(plot.x, plot.y, plot.width, plot.height)
-  ctx.clip()
-
-  const { first, end } = barsIn(from, to, candles.length)
-  for (let index = first; index < end; index += 1) {
-    const candle = candles[index]
-    if (!candle) continue
-
-    const x = indexToX(index, from, to, plot)
-    const openY = priceToY(candle.open, extent, plot)
-    const closeY = priceToY(candle.close, extent, plot)
-    const highY = priceToY(candle.high, extent, plot)
-    const lowY = priceToY(candle.low, extent, plot)
-
-    const colour = candle.close >= candle.open ? theme.up : theme.down
-    ctx.strokeStyle = colour
-    ctx.fillStyle = colour
-
-    const wickX = Math.round(x) + 0.5
-    ctx.beginPath()
-    ctx.moveTo(wickX, highY)
-    ctx.lineTo(wickX, lowY)
-    ctx.stroke()
-
-    const bodyTop = Math.round(Math.min(openY, closeY))
-    const bodyHeight = Math.max(1, Math.round(Math.abs(closeY - openY)))
-    ctx.fillRect(Math.round(x - bodyWidth / 2), bodyTop, Math.max(1, Math.round(bodyWidth)), bodyHeight)
-  }
-
   ctx.restore()
 }
 

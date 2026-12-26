@@ -14,7 +14,6 @@ interface NavItem {
   label: string
   icon: IconName
   active?: boolean
-  planned?: boolean
   onClick?: () => void
 }
 
@@ -38,8 +37,6 @@ export function MobileNav({ view, menuOpen, onWatchlist, onChart, onMenu }: Mobi
       active: activeView === 'chart',
       onClick: onChart,
     },
-    { id: 'explore', label: 'Explore', icon: 'globe', planned: true },
-    { id: 'community', label: 'Community', icon: 'chat', planned: true },
     {
       id: 'menu',
       label: 'Menu',
@@ -61,11 +58,9 @@ export function MobileNav({ view, menuOpen, onWatchlist, onChart, onMenu }: Mobi
           }
           aria-haspopup={item.id === 'menu' ? 'dialog' : undefined}
           aria-expanded={item.id === 'menu' ? menuOpen : undefined}
-          aria-disabled={item.planned ? true : undefined}
           data-popover-trigger={item.id === 'menu' ? true : undefined}
           data-mobile-menu={item.id === 'menu' ? true : undefined}
-          disabled={item.planned}
-          title={item.planned ? `${item.label} — planned` : item.label}
+          title={item.label}
           onClick={item.onClick}
         >
           <Icon name={item.icon} size={21} />

@@ -23,6 +23,9 @@ interface Field {
 const ROWS: readonly { title: string; fields: readonly Field[] }[] = [
   { title: 'SMA', fields: [{ key: 'sma', label: 'Period' }] },
   { title: 'EMA', fields: [{ key: 'ema', label: 'Period' }] },
+  { title: 'Bollinger', fields: [{ key: 'bb', label: 'Period' }] },
+  { title: 'Stochastic', fields: [{ key: 'stoch', label: 'Period' }] },
+  { title: 'ATR', fields: [{ key: 'atr', label: 'Period' }] },
   { title: 'RSI', fields: [{ key: 'rsi', label: 'Period' }] },
   {
     title: 'MACD',
@@ -149,7 +152,7 @@ export function IndicatorSettingsDialog({
           ))}
         </div>
 
-        <p className="indicator-dialog-note">Volume has no periods to configure.</p>
+        <p className="indicator-dialog-note">Volume and VWAP have no periods to configure.</p>
       </section>
     </div>
   )
@@ -159,7 +162,10 @@ function toFields(settings: IndicatorSettings): Record<PeriodKey, string> {
   return {
     sma: String(settings.sma.period),
     ema: String(settings.ema.period),
+    bb: String(settings.bb.period),
     rsi: String(settings.rsi.period),
+    stoch: String(settings.stoch.period),
+    atr: String(settings.atr.period),
     macdFast: String(settings.macd.fast),
     macdSlow: String(settings.macd.slow),
     macdSignal: String(settings.macd.signal),

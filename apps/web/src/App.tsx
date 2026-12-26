@@ -7,7 +7,8 @@ import {
   type LayoutSync,
   type LayoutSyncKey,
 } from './chart/layouts'
-import type { RangePreset } from './chart/ranges'
+import { PRESET_INTERVAL, type RangePreset } from './chart/ranges'
+import { isChartType, type ChartType } from './chart/chartTypes'
 import type { ChartController, MagnetMode, Tool } from './chart/controller'
 import { AlertsPanel } from './components/AlertsPanel'
 import { ChartFooter } from './components/ChartFooter'
@@ -60,6 +61,7 @@ import type { SidePanelId } from './sidePanels'
 import { toolForShortcut } from './toolbox'
 import './App.css'
 
+const CHART_TYPE_KEY = 'openview:chart-type'
 const DEFAULT_SYMBOL = 'BTCUSDT'
 const DEFAULT_INTERVAL: Interval = '15m'
 
@@ -93,6 +95,16 @@ export default function App() {
   const rangeNonce = useRef(0)
 
   const [tool, setTool] = useState<Tool>('cursor')
+  const [chartType, setChartType] = useState<ChartType>(() => {
+    try {
+      const saved = window.localStorage.getItem(CHART_TYPE_KEY)
+      return isChartType(saved) ? saved : 'candles'
+    } catch {
+      return 'candles'
+    }
+  })
+  /** Per pane: how many times its replay was toggled. */
+  const [replayRequests, setReplayRequests] = useState<Record<string, number>>({})
   const phone = useMediaQuery('(max-width: 760px)')
   const indicatorStorage = useMemo(() => browserIndicatorStorage(), [])
   const [indicators, setIndicators] = useState(() =>
@@ -458,6 +470,35 @@ export default function App() {
   function handleRange(preset: RangePreset) {
     rangeNonce.current += 1
     setRangeCommand({ paneId: activePane.id, preset, nonce: rangeNonce.current })
+    const interval = PRESET_INTERVAL[preset]
+    if (interval !== timeframe) updateActivePane({ interval }, layoutSync.interval)
+  }
+
+  function handleChartType(next: ChartType) {
+    setChartType(next)
+    try {
+      window.localStorage.setItem(CHART_TYPE_KEY, next)
+    } catch {
+      // Private mode: the choice lasts for this session.
+    }
+  }
+
+  function toggleReplay() {
+    setReplayRequests((current) => ({ ...current, [activePane.id]: (current[activePane.id] ?? 0) + 1 }))
+  }
+
+  /** Saves the active chart, drawings included, as a PNG. */
+  function saveScreenshot() {
+    activeChart()
+      ?.snapshot()
+      .toBlob((blob) => {
+        if (!blob) return
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(blob)
+        link.download = `${symbol}-${timeframe}-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`
+        link.click()
+        URL.revokeObjectURL(link.href)
+      })
   }
 
   function handleZoom(factor: number) {
@@ -572,6 +613,10 @@ export default function App() {
         interval={timeframe}
         indicators={indicators}
         drawingsHidden={drawingsHidden}
+        chartType={chartType}
+        onChartType={handleChartType}
+        onReplay={toggleReplay}
+        onScreenshot={saveScreenshot}
         exchange={exchange}
         onSymbol={handleSymbol}
         onInterval={handleTimeframe}
@@ -648,6 +693,8 @@ export default function App() {
                 active={index === activeIndex}
                 compact={panes.length > 1}
                 now={now}
+                chartType={chartType}
+                replayRequest={replayRequests[pane.id] ?? 0}
                 tool={tool}
                 magnet={magnet}
                 hidden={drawingsHidden}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ema, lastValue, macd, rsi, sma, valueAt } from './indicators.ts'
+import { ema, lastValue, macd, rsi, sma, valueAt, atr, bollinger, stochastic, vwap } from './indicators.ts'
 
 describe('sma', () => {
   it('averages a rolling window', () => {
@@ -115,5 +115,46 @@ describe('macd', () => {
     expect(result.macd).toHaveLength(12)
     expect(result.signal).toHaveLength(12)
     expect(result.histogram).toHaveLength(12)
+  })
+})
+
+const bar = (high: number, low: number, close: number, volume = 1, time = 0) => ({
+  time,
+  open: close,
+  high,
+  low,
+  close,
+  volume,
+})
+
+describe('bollinger', () => {
+  it('collapses onto the average for a flat series', () => {
+    const bands = bollinger([5, 5, 5], 3)
+    expect([bands.upper[2], bands.middle[2], bands.lower[2]]).toEqual([5, 5, 5])
+  })
+
+  it('spreads by the population deviation', () => {
+    expect(bollinger([1, 3], 2, 2).upper[1]).toBe(4)
+  })
+})
+
+describe('vwap', () => {
+  it('weights by volume and restarts each day', () => {
+    const day = 86_400_000
+    expect(vwap([bar(10, 10, 10, 1), bar(20, 20, 20, 3), bar(30, 30, 30, 1, day)])).toEqual([10, 17.5, 30])
+  })
+})
+
+describe('stochastic', () => {
+  it('places the close within the recent range', () => {
+    const { k, d } = stochastic([bar(10, 0, 5), bar(10, 0, 10), bar(10, 0, 0)], 2, 2)
+    expect(k).toEqual([null, 100, 0])
+    expect(d).toEqual([null, null, 50])
+  })
+})
+
+describe('atr', () => {
+  it('counts gaps from the previous close', () => {
+    expect(atr([bar(12, 10, 11), bar(21, 20, 20)], 2)).toEqual([null, 6])
   })
 })
