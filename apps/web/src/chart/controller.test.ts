@@ -1,0 +1,157 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createDrawingStore } from '../data/drawingStore'
+import { ChartController, type ChartData, type ChartEvents } from './controller'
+import type { Candle } from './types'
+
+const candles: Candle[] = Array.from({ length: 300 }, (_, i) => ({
+  time: 1_000_000 + i * 60_000,
+  open: 100,
+  high: 110,
+  low: 90,
+  close: 105,
+  volume: 1,
+}))
+
+/** Enough of a canvas for hit testing; painting never runs in these tests. */
+const canvas = () => ({ getContext: () => ({ measureText: () => ({ width: 10 }) }) }) as unknown as HTMLCanvasElement
+
+function setup(data: Partial<ChartData> = {}) {
+  const handlers = new Map<string, (event: unknown) => void>()
+  const host = {
+    style: {},
+    addEventListener: (type: string, handler: (event: unknown) => void) => void handlers.set(type, handler),
+    removeEventListener: () => {},
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    setPointerCapture: () => {},
+  } as unknown as HTMLElement
+  const store = createDrawingStore(null)
+  const events: ChartEvents = {
+    onHover: vi.fn(),
+    onSelect: vi.fn(),
+    onToolDone: vi.fn(),
+    onUserView: vi.fn(),
+    onModes: vi.fn(),
+    onNeedHistory: vi.fn(),
+  }
+  const controller = new ChartController(host, canvas(), canvas(), store, events)
+  const input: ChartData = {
+    symbol: 'BTCUSDT',
+    candles,
+    overlays: [],
+    studies: [],
+    countdown: undefined,
+    tool: 'cursor',
+    magnet: 'off',
+    hidden: false,
+    locked: false,
+    ...data,
+  }
+  controller.update(input)
+  resize?.([{ contentRect: { width: 800, height: 400 } }])
+  const fire = (type: string, x: number, y: number) =>
+    handlers.get(type)?.({ clientX: x, clientY: y, pointerId: 1, button: 0, timeStamp: 0, pointerType: 'mouse' })
+  const key = (name: string) => controller.handleKey({ key: name } as KeyboardEvent)
+  return { controller, store, events, fire, key, input }
+}
+
+let resize: ((entries: { contentRect: { width: number; height: number } }[]) => void) | undefined
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: typeof resize) {
+      resize = callback
+    }
+    observe() {}
+    disconnect() {}
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 1)
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('ChartController gestures', () => {
+  it('draws a two-point tool by press, drag and release', () => {
+    const { store, fire, events } = setup({ tool: 'trendline' })
+    fire('pointerdown', 100, 100)
+    fire('pointermove', 300, 200)
+    fire('pointerup', 300, 200)
+    expect(store.get('BTCUSDT')).toHaveLength(1)
+    expect(events.onToolDone).toHaveBeenCalledOnce()
+  })
+
+  it('commits nothing when the browser cancels the pointer', () => {
+    const { store, fire } = setup({ tool: 'trendline' })
+    fire('pointerdown', 100, 100)
+    fire('pointermove', 300, 200)
+    fire('pointercancel', 300, 200)
+    expect(store.get('BTCUSDT')).toEqual([])
+  })
+
+  it('moves a drawing with the cursor, unless Escape abandons the drag', () => {
+    const { store, fire, key, controller } = setup({ tool: 'horizontal' })
+    fire('pointerdown', 200, 150)
+    fire('pointerup', 200, 150)
+    const before = store.get('BTCUSDT')
+    controller.update({ ...setup().input, tool: 'cursor' })
+
+    fire('pointerdown', 400, 150)
+    fire('pointermove', 400, 250)
+    key('Escape')
+    fire('pointerup', 400, 250)
+    expect(store.get('BTCUSDT')).toBe(before)
+
+    fire('pointerdown', 400, 150)
+    fire('pointermove', 400, 250)
+    fire('pointerup', 400, 250)
+    expect(store.get('BTCUSDT')[0]?.points[0]?.price).toBeLessThan(before[0]?.points[0]?.price ?? 0)
+  })
+
+  it('pans by dragging empty space and reports the user view', () => {
+    const { controller, fire, events } = setup()
+    const start = controller.currentView.offset
+    fire('pointerdown', 300, 200)
+    fire('pointermove', 350, 200)
+    fire('pointerup', 350, 200)
+    expect(controller.currentView.offset).toBeLessThan(start)
+    expect(events.onUserView).toHaveBeenCalled()
+  })
+})
+
+describe('ChartController views', () => {
+  it('fits a preset against history it has not received yet', () => {
+    const { controller } = setup()
+    controller.showFrom(0, 10_000)
+    expect(controller.currentView.bars).toBeCloseTo(10_400)
+  })
+
+  it('keeps a scrolled-back window still when live bars arrive', () => {
+    const { controller, input } = setup()
+    controller.scrollBy(-50)
+    const offset = controller.currentView.offset
+    const last = candles[candles.length - 1] as Candle
+    controller.update({ ...input, candles: [...candles, { ...last, time: last.time + 60_000 }] })
+    expect(controller.currentView.offset).toBe(offset - 1)
+  })
+
+  it('reports auto-fit coming back after a manual price scale', () => {
+    const { controller, fire, events } = setup()
+    fire('pointerdown', 780, 150)
+    fire('pointermove', 780, 220)
+    fire('pointerup', 780, 220)
+    expect(events.onModes).toHaveBeenLastCalledWith({ auto: false, log: false })
+    controller.reset()
+    expect(events.onModes).toHaveBeenLastCalledWith({ auto: true, log: false })
+  })
+
+  it('shows every bar of a very long history', () => {
+    const { controller } = setup()
+    controller.showFrom(0, 210_500)
+    expect(controller.currentView.bars).toBeGreaterThan(210_500)
+  })
+
+  it('reports scale mode changes made by commands', () => {
+    const { controller, events } = setup()
+    controller.toggleLog()
+    expect(events.onModes).toHaveBeenLastCalledWith({ auto: true, log: true })
+  })
+})

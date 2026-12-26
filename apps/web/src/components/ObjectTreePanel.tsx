@@ -1,7 +1,8 @@
 import type { Candle, Interval } from '@openview/shared'
 import { useState } from 'react'
-import type { Drawing } from '../chart/drawings'
+import type { Drawing } from '../chart/drawing/types'
 import { valueAt } from '../chart/indicators'
+import { allToolItems } from '../toolbox'
 import type { OverlaySeries } from '../chart/render'
 import { chartObjects, type ChartObject } from '../data/chartObjects'
 import { describeSymbol } from '../data/symbols'
@@ -109,12 +110,6 @@ export function ObjectTreePanel({
       {view === 'objects' ? (
         <>
           <div className="object-toolbar">
-            <button type="button" className="panel-icon" aria-disabled="true" title="Add object — not built yet">
-              <Icon name="plus" size={17} />
-            </button>
-            <button type="button" className="panel-icon" aria-disabled="true" title="Copy — not built yet">
-              <Icon name="layers" size={16} />
-            </button>
             <button
               type="button"
               className="panel-icon"
@@ -140,7 +135,7 @@ export function ObjectTreePanel({
                     className="object-remove"
                     title={`Delete ${object.label}`}
                     aria-label={`Delete ${object.label}`}
-                    disabled={!canEditDrawings}
+                    disabled={!canEditDrawings || drawings.some((d) => d.id === object.drawingId && d.locked)}
                     onClick={() => {
                       if (object.drawingId) onRemoveDrawing(object.drawingId)
                     }}
@@ -241,30 +236,7 @@ function objectIcon(object: ChartObject): IconName {
   if (object.kind === 'series') return 'candle'
   if (object.kind === 'volume' || object.kind === 'indicator') return 'indicator'
 
-  switch (object.drawingKind) {
-    case 'horizontal':
-    case 'vertical':
-      return 'fib'
-    case 'horizontal-ray':
-      return 'forecast'
-    case 'rectangle':
-      return 'shapes'
-    case 'parallel-channel':
-    case 'disjoint-channel':
-      return 'channel'
-    case 'pitchfork':
-    case 'schiff-pitchfork':
-      return 'pitchfork'
-    case 'flat-top-bottom':
-      return 'flatTopBottom'
-    case 'regression-trend':
-      return 'patterns'
-    case 'fibonacci':
-    case 'angle':
-      return 'fib'
-    case 'crossline':
-      return 'plus'
-    default:
-      return 'trendline'
-  }
+  const kind = object.drawingKind ?? ''
+  const entry = allToolItems().find((item) => item.tool === kind)
+  return entry?.icon ?? 'trendline'
 }

@@ -1,5 +1,6 @@
 import type { Interval } from '@openview/shared'
-import type { Drawing, DrawingKind } from '../chart/drawings'
+import { TOOLS } from '../chart/drawing/registry'
+import type { Drawing, DrawingKind } from '../chart/drawing/types'
 import type { OverlaySeries } from '../chart/render'
 
 export type ChartObjectKind = 'series' | 'volume' | 'indicator' | 'drawing'
@@ -14,27 +15,8 @@ export interface ChartObject {
   drawingKind?: DrawingKind
 }
 
-const DRAWING_LABELS: Record<DrawingKind, string> = {
-  trendline: 'Trend line',
-  horizontal: 'Horizontal line',
-  'horizontal-ray': 'Horizontal ray',
-  vertical: 'Vertical line',
-  ray: 'Ray',
-  extended: 'Extended line',
-  angle: 'Trend angle',
-  crossline: 'Crossline',
-  rectangle: 'Rectangle',
-  fibonacci: 'Fib retracement',
-  'parallel-channel': 'Parallel channel',
-  'flat-top-bottom': 'Flat top/bottom',
-  'disjoint-channel': 'Disjoint channel',
-  pitchfork: 'Pitchfork',
-  'schiff-pitchfork': 'Schiff pitchfork',
-  'regression-trend': 'Regression trend',
-}
-
 export function drawingLabel(kind: DrawingKind): string {
-  return DRAWING_LABELS[kind]
+  return TOOLS[kind].label
 }
 
 export interface ChartObjectsInput {

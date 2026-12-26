@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { MagnetMode } from '../chart/drawings'
+import type { MagnetMode, Tool } from '../chart/controller'
 import { TOOL_MENUS, type ToolItem, type ToolMenu } from '../toolbox'
-import type { Tool } from './DrawingLayer'
-import { Icon, type IconName } from './Icon'
+import { Icon } from './Icon'
 import './ToolRail.css'
 
 interface ToolRailProps {
@@ -19,16 +18,6 @@ interface ToolRailProps {
   onZoom: (factor: number) => void
   onClearAll: () => void
 }
-
-interface RailAction {
-  id: string
-  icon: IconName
-  label: string
-}
-
-const ACTION_ITEMS: readonly RailAction[] = [
-  { id: 'heart', icon: 'heart', label: 'Ideas (planned)' },
-]
 
 /** Left tool rail with the grouped drawing menu it opens. */
 export function ToolRail({
@@ -83,12 +72,11 @@ export function ToolRail({
   }
 
   function choose(item: ToolItem) {
-    if (!item.tool) return
     onTool(item.tool)
     closeMenu()
   }
 
-  /** Cursor and Select are direct buttons, not submenu items. */
+  /** Cursor, measure and eraser are direct buttons, not submenu items. */
   function selectDirect(next: Tool) {
     onTool(next)
     setOpenMenu(null)
@@ -116,20 +104,11 @@ export function ToolRail({
         <button
           type="button"
           className={tool === 'cursor' ? 'rail-button is-active' : 'rail-button'}
-          title="Cursor — pan and crosshair"
+          title="Cursor — pan, select and move drawings"
           aria-pressed={tool === 'cursor'}
           onClick={() => selectDirect('cursor')}
         >
           <Icon name="cursor" size={21} />
-        </button>
-        <button
-          type="button"
-          className={tool === 'select' ? 'rail-button is-active' : 'rail-button'}
-          title="Select — click a drawing to select, drag to move"
-          aria-pressed={tool === 'select'}
-          onClick={() => selectDirect('select')}
-        >
-          <Icon name="shapes" size={21} />
         </button>
         <button
           type="button"
@@ -168,18 +147,6 @@ export function ToolRail({
             onClick={() => setOpenMenu((current) => (current === menu.id ? null : menu.id))}
           >
             <Icon name={menu.icon} size={21} />
-          </button>
-        ))}
-
-        {ACTION_ITEMS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className="rail-button"
-            title={item.label}
-            aria-disabled="true"
-          >
-            <Icon name={item.icon} size={21} />
           </button>
         ))}
 
@@ -301,7 +268,6 @@ export function ToolRail({
               <section key={section.title} className="tool-section">
                 <h2 className="tool-section-title">{section.title}</h2>
                 {section.items.map((item) => {
-                  const usable = item.tool !== undefined
                   return (
                     <button
                       key={item.label}
@@ -309,13 +275,11 @@ export function ToolRail({
                       role="menuitem"
                       className={[
                         'tool-row',
-                        item.tool && item.tool === tool ? 'is-current' : '',
-                        usable ? '' : 'is-planned',
+                        item.tool === tool ? 'is-current' : '',
                       ]
                         .filter(Boolean)
                         .join(' ')}
-                      aria-disabled={usable ? undefined : true}
-                      title={usable ? item.label : `${item.label} — planned`}
+                      title={item.label}
                       onClick={() => choose(item)}
                     >
                       <Icon name={item.icon} size={18} />

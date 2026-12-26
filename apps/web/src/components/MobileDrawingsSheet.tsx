@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { MagnetMode } from '../chart/drawings'
+import type { MagnetMode, Tool } from '../chart/controller'
 import { isEditableTarget } from '../lib/dom'
 import {
   TOOL_MENUS,
@@ -9,7 +9,6 @@ import {
   type ToolItem,
   type ToolMenu,
 } from '../toolbox'
-import type { Tool } from './DrawingLayer'
 import { Icon, type IconName } from './Icon'
 import './MobileDrawingsSheet.css'
 
@@ -36,7 +35,6 @@ interface SheetCard {
   /** Present for tools and toggles; absent for one-shot actions. */
   active?: boolean
   danger?: boolean
-  disabled?: boolean
   onSelect?: () => void
 }
 
@@ -176,9 +174,8 @@ export function MobileDrawingsSheet({
       id: `${entry.menu.id}-${entry.item.label}`,
       label: entry.item.label,
       icon: entry.item.icon,
-      active: activeTool !== undefined && activeTool === tool,
-      disabled: activeTool === undefined,
-      ...(activeTool ? { onSelect: () => chooseTool(activeTool) } : {}),
+      active: activeTool === tool,
+      onSelect: () => chooseTool(activeTool),
     }
   }
 
@@ -192,13 +189,6 @@ export function MobileDrawingsSheet({
       icon: 'cursor',
       active: tool === 'cursor',
       onSelect: () => chooseTool('cursor'),
-    },
-    {
-      id: 'select',
-      label: 'Select',
-      icon: 'shapes',
-      active: tool === 'select',
-      onSelect: () => chooseTool('select'),
     },
     {
       id: 'measure',
@@ -290,8 +280,7 @@ export function MobileDrawingsSheet({
               .filter(Boolean)
               .join(' ')}
             aria-pressed={card.active === undefined ? undefined : card.active}
-            disabled={card.disabled}
-            title={card.disabled ? `${card.label} — planned` : card.label}
+            title={card.label}
             onClick={card.onSelect}
           >
             <Icon name={card.icon} size={24} />

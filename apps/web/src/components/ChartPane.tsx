@@ -1,11 +1,11 @@
 import type { Candle, Interval } from '@openview/shared'
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
-import type { Drawing, MagnetMode } from '../chart/drawings'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import type { ChartController, MagnetMode, Tool } from '../chart/controller'
+import type { Drawing } from '../chart/drawing/types'
 import { ema, macd, rsi, sma } from '../chart/indicators'
-import { presetCovered, presetCutoff, rangeForPreset, type RangePreset } from '../chart/ranges'
+import { presetCovered, presetCutoff, presetLost, rangeForPreset, type RangePreset } from '../chart/ranges'
 import {
   advanceReplay,
-  followWindow,
   REPLAY_SPEEDS,
   replayFrameMs,
   setReplaySpeed,
@@ -16,19 +16,17 @@ import {
 import type { OverlaySeries } from '../chart/render'
 import type { StudyPane } from '../chart/studies'
 import type { IndicatorSettings } from '../data/indicatorSettings'
-import { visibleRange } from '../chart/scales'
-import type { Viewport } from '../chart/types'
-import { tailViewport } from '../chart/viewport'
 import type { StreamStatus } from '../hooks/useCandles'
 import { useCandles } from '../hooks/useCandles'
 import { formatCountdown } from '../lib/format'
 import { ChartLegend } from './ChartLegend'
-import { CandlestickChart, type HoverInfo } from './CandlestickChart'
-import { DrawingLayer, type Tool } from './DrawingLayer'
+import { ChartSurface } from './ChartSurface'
+import { DrawingToolbar } from './DrawingToolbar'
 import { Icon } from './Icon'
 import './ChartPane.css'
 
-const DEFAULT_BARS = 200
+/** Older bars fetched when the user scrolls to the start of the series. */
+const HISTORY_STEP_BARS = 1000
 
 const INTERVAL_MS: Record<Interval, number> = {
   '1m': 60_000,
@@ -52,9 +50,7 @@ export interface PaneSnapshot {
   candles: Candle[]
   candle?: Candle
   index: number
-  range: Viewport
   preset: RangePreset | null
-  drawings: Drawing[]
   overlays: OverlaySeries[]
   lastCandle?: Candle
   stream: StreamStatus
@@ -64,17 +60,8 @@ export interface PaneSnapshot {
 
 export interface RangeCommand {
   paneId: string
-  range: Viewport
-  preset: RangePreset | null
+  preset: RangePreset
   nonce: number
-}
-
-/** Replay keeps its own window so panning history cannot disturb the live view. */
-interface ReplayViewport {
-  range: Viewport
-  preset: RangePreset | null
-  /** Follow the cursor until the user pans or zooms away. */
-  follow: boolean
 }
 
 interface ChartPaneProps {
@@ -95,8 +82,8 @@ interface ChartPaneProps {
   onActivate: (paneId: string) => void
   onSnapshot: (paneId: string, snapshot: PaneSnapshot) => void
   onRangeApplied: (paneId: string) => void
+  onController: (paneId: string, controller: ChartController | null) => void
   onToolDone: () => void
-  onToolCancel: () => void
 }
 
 /**
@@ -121,8 +108,8 @@ export function ChartPane({
   onActivate,
   onSnapshot,
   onRangeApplied,
+  onController,
   onToolDone,
-  onToolCancel,
 }: ChartPaneProps) {
   const { candles, loading, loadingHistory, error, stream, loadOlderUntil, cancelHistory, reload } =
     useCandles({
@@ -135,87 +122,38 @@ export function ChartPane({
     candlesRef.current = candles
   }, [candles])
 
-  const [storedRange, setStoredRange] = useState<Viewport | null>(null)
   const [preset, setPreset] = useState<RangePreset | null>(null)
-  const [hover, setHover] = useState<HoverInfo | null>(null)
-  const [drawings, setDrawings] = useState<Drawing[]>([])
-  const [priceZoom, setPriceZoom] = useState(1)
+  const [hover, setHover] = useState<number | null>(null)
+  const [selection, setSelection] = useState<Drawing | null>(null)
+  const [controller, setController] = useState<ChartController | null>(null)
   const [replay, setReplay] = useState<ReplayState | null>(null)
   const [replayCandles, setReplayCandles] = useState<Candle[]>([])
-  const [replayView, setReplayView] = useState<ReplayViewport | null>(null)
 
-  // An SSE resync reloads the initial window, replacing an expanded series.
-  // A viewport or preset that pointed at the old indices would otherwise clamp
-  // to an empty range even though candles are present.
-  const previousCandleCountRef = useRef(candles.length)
-  const rangeGenerationRef = useRef(0)
-  const recoveryRef = useRef(false)
-  const allRecoveryPendingRef = useRef(false)
-  useEffect(() => {
-    // Keep the last non-empty window: a symbol or interval switch passes
-    // through an empty render before the new series arrives.
-    if (candles.length === 0) return
-    const previous = previousCandleCountRef.current
-    previousCandleCountRef.current = candles.length
-    if (previous === 0 || candles.length >= previous) return
+  const attach = useCallback(
+    (next: ChartController | null) => {
+      setController(next)
+      onController(paneId, next)
+    },
+    [paneId, onController],
+  )
 
-    // The resync replaced the series. Put a valid viewport on the shorter
-    // window immediately; the coverage effect below restarts paging.
-    if (preset === 'All') allRecoveryPendingRef.current = true
-    if (preset) {
-      const next = rangeForPreset(candles, preset)
-      // oxlint-disable-next-line react/set-state-in-effect
-      if (next) setStoredRange(next)
-    } else {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setStoredRange(null)
-    }
-  }, [candles, preset])
+  /** The view to return to when replay ends. */
+  const liveViewRef = useRef<ChartController['currentView'] | null>(null)
+  // A reconnect reloads a shorter series; stop claiming a range it cannot show.
+  if (preset && presetLost(candles, preset, loadingHistory)) setPreset(null)
 
-  // A selected preset must not sit on a series that cannot cover it. This
-  // catches a resync that dropped history, an aborted load, and the first
-  // window arriving after either.
-  useEffect(() => {
-    if (!preset || candles.length === 0 || recoveryRef.current) return
-    if (preset === 'All') {
-      if (!allRecoveryPendingRef.current) return
-    } else if (presetCovered(candles, preset)) {
-      return
-    }
+  /** Bumped by anything that should win over a range still loading. */
+  const generationRef = useRef(0)
+  const pagingRef = useRef(false)
 
-    const newest = candles[candles.length - 1]
-    const cutoff = preset === 'All' ? 0 : newest ? presetCutoff(preset, newest.time) : null
-    if (cutoff === null) return
-
-    const immediate = rangeForPreset(candles, preset)
-    // oxlint-disable-next-line react/set-state-in-effect
-    if (immediate) setStoredRange(immediate)
-
-    const generation = rangeGenerationRef.current + 1
-    rangeGenerationRef.current = generation
-    recoveryRef.current = true
-    if (preset === 'All') allRecoveryPendingRef.current = false
-    void loadOlderUntil(cutoff).then((result) => {
-      if (rangeGenerationRef.current !== generation) {
-        recoveryRef.current = false
-        return
-      }
-      recoveryRef.current = false
-      if (result.aborted) {
-        // A newer replacement window may still arrive; keep the intent and
-        // retry when it does.
-        if (preset === 'All') allRecoveryPendingRef.current = true
-        // oxlint-disable-next-line react/set-state-in-effect
-        setPreset(preset)
-        return
-      }
-      const nextRange = rangeForPreset(result.candles, preset)
-      // oxlint-disable-next-line react/set-state-in-effect
-      if (nextRange) setStoredRange(nextRange)
-      // oxlint-disable-next-line react/set-state-in-effect
-      setPreset(preset === 'All' || presetCovered(result.candles, preset) ? preset : null)
+  function loadMore() {
+    const oldest = candlesRef.current[0]
+    if (!oldest || pagingRef.current || replay) return
+    pagingRef.current = true
+    void loadOlderUntil(oldest.time - HISTORY_STEP_BARS * INTERVAL_MS[interval]).finally(() => {
+      pagingRef.current = false
     })
-  }, [candles, preset, loadOlderUntil])
+  }
 
   // Replay freezes the series at the moment it starts, so live ticks cannot
   // leak past the cursor while the user steps through history.
@@ -292,18 +230,10 @@ export function ChartPane({
     return list
   }, [shown, indicators])
 
-  const liveViewport = storedRange ?? tailViewport(shown.length, DEFAULT_BARS)
-  const replayViewport = replayView
-    ? replayView.follow
-      ? tailViewport(shown.length, DEFAULT_BARS)
-      : replayView.range
-    : liveViewport
-  const range = visibleRange(shown.length, replay ? replayViewport : liveViewport)
   const last = shown.at(-1)
-  const hoveredCandle = hover && shown[hover.index] === hover.candle ? hover.candle : undefined
+  const hoveredCandle = hover === null ? undefined : shown[hover]
   const candle = hoveredCandle ?? last
-  const index = hoveredCandle && hover ? hover.index : shown.length - 1
-  const shownPreset = replay ? replayView?.preset ?? null : preset
+  const index = hoveredCandle && hover !== null ? hover : shown.length - 1
   const countdown =
     !replay && last ? formatCountdown(last.time + INTERVAL_MS[interval] - now) : undefined
 
@@ -318,46 +248,23 @@ export function ChartPane({
     return () => window.clearInterval(timer)
   }, [replayPlaying, replaySpeed, replayCandles.length])
 
-  // Only a cursor move may shift a panned replay window; a pan itself must win.
-  const replayCursorRef = useRef<number | null>(null)
-  useEffect(() => {
-    if (!replay) {
-      replayCursorRef.current = null
-      return
-    }
-    const previous = replayCursorRef.current
-    replayCursorRef.current = replay.cursor
-    if (previous === null || previous === replay.cursor || !replayView || replayView.follow) {
-      return
-    }
-    const total = replay.cursor + 1
-    // oxlint-disable-next-line react/set-state-in-effect
-    setReplayView((current) =>
-      current && !current.follow
-        ? { ...current, range: followWindow(current.range, replay.cursor, total) }
-        : current,
-    )
-  }, [replay, replayView])
-
   function beginReplay() {
     if (candles.length < 2) return
     const start = startReplay(candles.length)
     if (!start) return
     setReplayCandles(candles)
     setReplay(start)
-    setReplayView({
-      range: tailViewport(start.cursor + 1, DEFAULT_BARS),
-      preset: null,
-      follow: true,
-    })
+    setPreset(null)
     setHover(null)
+    liveViewRef.current = controller?.currentView ?? null
+    controller?.reset()
   }
 
   function stopReplay() {
     setReplay(null)
     setReplayCandles([])
-    setReplayView(null)
     setHover(null)
+    if (liveViewRef.current) controller?.restoreView(liveViewRef.current)
   }
 
   function stepReplayBy(delta: -1 | 1) {
@@ -377,85 +284,32 @@ export function ChartPane({
   }
 
   useEffect(() => {
-    if (!rangeCommand || rangeCommand.paneId !== paneId) return
-    const command = rangeCommand
-    const generation = rangeGenerationRef.current + 1
-    rangeGenerationRef.current = generation
+    if (!rangeCommand || !controller) return
+    const { preset: wanted } = rangeCommand
+    const generation = (generationRef.current += 1)
     cancelHistory()
 
-    if (replay) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setReplayView({
-        range: command.range,
-        preset: command.preset,
-        follow: false,
-      })
-      onRangeApplied(paneId)
-      return
-    }
-
-    const preset = command.preset
-    if (!preset) {
-      // A zoom command carries an already-computed viewport.
-      setStoredRange(command.range)
-      setPreset(null)
-      onRangeApplied(paneId)
-      return
-    }
-
-    let cancelled = false
-    let startedLoad = false
-    const apply = (series: Candle[]) => {
-      const next = rangeForPreset(series, preset) ?? command.range
-      setStoredRange(next)
-      // A resync can abort the load and leave a short series. Do not keep the
-      // preset label on data that cannot cover its span.
-      setPreset(presetCovered(series, preset) ? preset : null)
+    const apply = (series: readonly Candle[]) => {
+      const range = rangeForPreset(series, wanted)
+      if (range) controller.showFrom(range.from, series.length)
+      // A short series must not claim a span it cannot show.
+      setPreset(presetCovered(series, wanted) ? wanted : null)
       onRangeApplied(paneId)
     }
 
-    const series = candlesRef.current
-    if (preset !== 'All' && presetCovered(series, preset)) {
+    const series = replay ? replayCandles.slice(0, replay.cursor + 1) : candlesRef.current
+    const newest = series.at(-1)
+    const cutoff = wanted === 'All' || !newest ? 0 : (presetCutoff(wanted, newest.time) ?? 0)
+    if (replay || (wanted !== 'All' && presetCovered(series, wanted))) {
       apply(series)
       return
     }
-
-    const newest = series[series.length - 1]
-    const cutoff = preset === 'All' ? 0 : newest ? presetCutoff(preset, newest.time) : null
-    const oldest = series[0]
-    if (cutoff === null || !oldest || oldest.time <= cutoff) {
-      apply(series)
-      return
-    }
-
-    // A preset longer than the loaded window fetches older pages before it is
-    // applied; without that, 3M and 6M would silently keep the 500-bar tail.
-    // All has no cutoff, so it pages until the exchange or the budget stops it.
-    startedLoad = true
     void loadOlderUntil(cutoff).then((result) => {
-      if (cancelled || rangeGenerationRef.current !== generation) return
-      if (result.aborted) {
-        // Keep the requested preset so the coverage effect resumes paging
-        // when the replacement series arrives.
-        if (preset === 'All') allRecoveryPendingRef.current = true
-        const fallback = rangeForPreset(series, preset)
-        if (fallback) setStoredRange(fallback)
-        setPreset(preset)
-        onRangeApplied(paneId)
-        return
-      }
-      apply(result.candles)
+      if (generationRef.current === generation) apply(result.candles)
     })
-    return () => {
-      cancelled = true
-      // A newer command must not inherit the prepend from this load: its
-      // viewport was computed against the current candle window.
-      if (startedLoad) cancelHistory()
-    }
-  }, [rangeCommand, paneId, replay, onRangeApplied, loadOlderUntil, cancelHistory])
-
-  const rangeFrom = range.from
-  const rangeTo = range.to
+    // Replay state is read once, when the command arrives.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [rangeCommand, controller, paneId, onRangeApplied, loadOlderUntil, cancelHistory])
 
   useEffect(() => {
     onSnapshot(paneId, {
@@ -463,30 +317,13 @@ export function ChartPane({
       candles: shown,
       candle,
       index,
-      range: { from: rangeFrom, to: rangeTo },
-      preset: shownPreset,
-      drawings,
+      preset,
       overlays,
       lastCandle: last,
       stream,
       replay: replay !== null,
     })
-  }, [
-    paneId,
-    symbol,
-    shown,
-    candle,
-    index,
-    rangeFrom,
-    rangeTo,
-    shownPreset,
-    drawings,
-    overlays,
-    last,
-    stream,
-    replay,
-    onSnapshot,
-  ])
+  }, [paneId, symbol, shown, candle, index, preset, overlays, last, stream, replay, onSnapshot])
 
   return (
     <section
@@ -497,52 +334,32 @@ export function ChartPane({
       onPointerDownCapture={() => onActivate(paneId)}
       onFocus={() => onActivate(paneId)}
     >
-      <CandlestickChart
+      <ChartSurface
+        symbol={symbol}
         candles={shown}
-        range={range}
         overlays={overlays}
         studies={studies}
         countdown={countdown}
-        priceZoom={priceZoom}
-        onRangeChange={(next) => {
-          // A manual pan or zoom wins over a range preset that is still
-          // fetching history. Invalidate its completion, stop the request and
-          // clear the command so it cannot overwrite this viewport.
-          rangeGenerationRef.current += 1
-          recoveryRef.current = false
-          allRecoveryPendingRef.current = false
-          cancelHistory()
-          onRangeApplied(paneId)
-          if (replay) {
-            setReplayView((current) =>
-              current ? { ...current, range: next, preset: null, follow: false } : current,
-            )
-            return
-          }
-          setStoredRange(next)
-          setPreset(null)
+        tool={tool}
+        magnet={magnet}
+        hidden={hidden}
+        locked={locked}
+        onController={attach}
+        events={{
+          onHover: setHover,
+          onSelect: setSelection,
+          onToolDone,
+          onUserView: () => {
+            // A manual pan or zoom wins over a preset still fetching history.
+            generationRef.current += 1
+            setPreset(null)
+          },
+          onNeedHistory: loadMore,
         }}
-        onPriceZoomChange={setPriceZoom}
-        onHoverChange={setHover}
       />
 
-      {shown.length > 0 && (
-        <DrawingLayer
-          key={`${paneId}|${symbol}|${interval}`}
-          candles={shown}
-          range={range}
-          tool={tool}
-          paneId={paneId}
-          seriesKey={`${symbol}|${interval}`}
-          magnet={magnet}
-          priceZoom={priceZoom}
-          studyCount={studies.length}
-          hidden={hidden}
-          locked={locked}
-          onDrawingsChange={setDrawings}
-          onToolDone={onToolDone}
-          onToolCancel={onToolCancel}
-        />
+      {selection && controller && !hidden && !locked && (
+        <DrawingToolbar drawing={selection} controller={controller} />
       )}
 
       {shown.length > 0 && (

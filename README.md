@@ -21,7 +21,7 @@ npm run dev
 ```
 
 - Web app: <http://localhost:5173>
-- API: <http://127.0.0.1:8787> (Vite proxies `/api` and `/ws` to it)
+- API: <http://127.0.0.1:8787> (Vite proxies `/api` to it)
 
 For a single process that serves both the built app and the API:
 
@@ -58,173 +58,29 @@ Public market data needs no API keys. Adding an exchange with a different wire f
 
 Early. Live crypto data, streaming, pan/zoom, drawing tools and the first indicators work. Expect breaking changes.
 
-## Roadmap
+## Using the chart
 
-Everything below is **planned, not built** unless ticked. Each family lands as its own pull request (see [AGENTS.md](AGENTS.md)), because a tool is not just a shape: it needs anchors, hit testing, handles, settings, persistence and tests.
+| Action | How |
+| --- | --- |
+| Pan, with momentum | Drag the chart, scroll sideways, or arrow keys |
+| Zoom time | Scroll (Ctrl/pinch zooms at the pointer), drag the time axis, `+` / `-` |
+| Zoom price | Drag or scroll the price axis; then drag the chart to move vertically |
+| Reset | Double-click an axis, or `Alt+R` |
+| Select / move a drawing | Click or drag it with the normal cursor |
+| Place a shape | Click each point, or press-drag-release for two-point tools |
+| Finish a path or polyline | Double-click, right-click or `Enter` |
+| Constrain to 45° | Hold `Shift` |
+| Snap to OHLC | Magnet button, or hold `Ctrl`/`⌘` |
+| Measure | `Shift`+click twice |
+| Copy, paste, delete, undo | `Ctrl+C`, `Ctrl+V`, `Del`, `Ctrl+Z` |
 
-Drawing names are functional descriptions of a workflow traders expect. OpenView contains no TradingView code, assets or branding.
+## Drawing tools
 
-### Drawing tools
+Lines, channels and pitchforks; the Fibonacci and Gann families; harmonic, Elliott and cycle patterns; long/short positions, ranges, anchored VWAP and volume profiles; brushes, shapes, arrows and text notes. Colour, width, line style, text and locking are editable per drawing. Drawings are stored per symbol and anchored to time and price, so they follow you across timeframes.
 
-```
-Legend: [x] implemented · [ ] planned
-```
+Tool names are functional descriptions of a workflow traders expect. OpenView contains no TradingView code, assets or branding.
 
-#### Toolbar controls
-
-- [x] Measure
-- [x] Eraser
-- [x] Keep drawing (stay in the tool after placing a shape)
-- [x] Hide all drawings
-- [x] Lock all drawings
-- [x] Magnet mode — off / weak / strong
-- [x] Remove all objects
-- [x] Zoom in / zoom out
-
-#### Trend tools
-
-- [x] Trend line
-- [x] Ray
-- [x] Extended line
-- [x] Trend angle
-- [x] Horizontal line
-- [x] Horizontal ray
-- [x] Vertical line
-- [x] Cross line
-- [x] Parallel channel
-- [x] Regression trend
-- [x] Flat top/bottom
-- [x] Disjoint channel
-- [x] Pitchfork
-- [x] Schiff pitchfork
-- [ ] Modified Schiff pitchfork
-- [ ] Inside pitchfork
-
-#### Gann and Fibonacci
-
-- [x] Fib retracement
-- [ ] Trend-based fib extension
-- [ ] Fib channel
-- [ ] Fib time zone
-- [ ] Fib speed resistance fan
-- [ ] Trend-based fib time
-- [ ] Fib circles
-- [ ] Fib spiral
-- [ ] Fib speed resistance arcs
-- [ ] Fib wedge
-- [ ] Pitchfan
-- [ ] Gann box
-- [ ] Gann fixed square
-- [ ] Gann square
-- [ ] Gann fan
-
-#### Patterns
-
-- [ ] XABCD pattern
-- [ ] Cypher pattern
-- [ ] Head and shoulders
-- [ ] ABCD pattern
-- [ ] Triangle pattern
-- [ ] Three drives pattern
-- [ ] Elliott impulse wave (12345)
-- [ ] Elliott correction wave (ABC)
-- [ ] Elliott triangle wave (ABCDE)
-- [ ] Elliott double combo wave (WXY)
-- [ ] Elliott triple combo wave (WXYXZ)
-- [ ] Cyclic lines
-- [ ] Time cycles
-- [ ] Sine line
-
-#### Forecasting and measurement
-
-- [ ] Long position
-- [ ] Short position
-- [ ] Position forecast
-- [ ] Bar pattern
-- [ ] Ghost feed
-- [ ] Sector
-- [ ] Anchored VWAP
-- [ ] Fixed range volume profile
-- [ ] Anchored volume profile
-- [ ] Price range
-- [ ] Date range
-- [ ] Date and price range
-
-#### Geometric shapes
-
-- [ ] Brush
-- [ ] Highlighter
-- [ ] Arrow marker
-- [ ] Arrow
-- [ ] Arrow mark up
-- [ ] Arrow mark down
-- [x] Rectangle
-- [ ] Rotated rectangle
-- [ ] Path
-- [ ] Circle
-- [ ] Ellipse
-- [ ] Polyline
-- [ ] Triangle
-- [ ] Arc
-- [ ] Curve
-- [ ] Double curve
-
-#### Annotation
-
-- [ ] Text
-- [ ] Anchored text
-- [ ] Note
-- [ ] Price note
-- [ ] Pin
-- [ ] Table
-- [ ] Callout
-- [ ] Comment
-- [ ] Price label
-- [ ] Signpost
-- [ ] Flag mark
-- [ ] Image
-- [ ] Post
-- [ ] Idea
-
-#### Visuals
-
-- [ ] Emojis
-- [ ] Stickers
-- [ ] Icons
-
-#### Editing and interaction (partly done)
-
-- [x] Select and drag a drawing
-- [x] Move individual anchors
-- [x] Delete a drawing
-- [x] Undo / redo
-- [x] Persist per symbol + interval
-- [ ] Resize and rotate handles
-- [ ] Per-drawing settings (colour, width, style, fib levels)
-- [ ] Drawing templates / defaults
-- [ ] Cross-interval anchors (keep a drawing when switching timeframe)
-- [ ] Copy / paste and duplicate
-
-### After drawings
-
-- [x] Indicator panes (RSI, MACD, volume as a sub-chart)
-- [x] Indicator settings and persistence
-- [x] Watchlist panel
-- [x] Object tree and data window
-- [x] Symbol search and categories
-- [x] Price alerts
-- [x] Multi-chart grid
-- [x] Saved named layouts
-- [x] Bar replay
-- [x] Binance.US / alternative exchange adapter
-
-### Mobile and touch
-
-- [x] One-finger pan on touch screens
-- [x] Pinch to zoom time
-- [x] Drag the time axis to scale time, the price axis to scale price
-- [x] Responsive shell for narrow screens (top bar overflow, tool drawer, full-screen panels)
-- [x] Touch-sized drawing handles and bottom-sheet menus on phones
+Not built yet: tables and images on the chart, per-level Fibonacci settings, drawing templates.
 
 ## Contributing
 

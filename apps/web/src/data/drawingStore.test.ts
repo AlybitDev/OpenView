@@ -1,192 +1,82 @@
-import { describe, expect, it } from 'vitest'
-import { createDrawing } from '../chart/drawings'
+import { describe, expect, it, vi } from 'vitest'
+import { newDrawing } from '../chart/drawing/registry'
 import { createDrawingStore, type StorageLike } from './drawingStore'
 
-function memoryStorage(initial: Record<string, string> = {}): StorageLike & { data: Map<string, string> } {
+function memory(initial: Record<string, string> = {}): StorageLike & { data: Map<string, string> } {
   const data = new Map(Object.entries(initial))
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => {
-      data.set(key, value)
-    },
-    removeItem: (key) => {
-      data.delete(key)
-    },
-  }
+  return { data, getItem: (key) => data.get(key) ?? null, setItem: (key, value) => void data.set(key, value) }
 }
 
-const trendline = createDrawing(
-  'trendline',
-  [
-    { index: 1, price: 100 },
-    { index: 5, price: 120 },
-  ],
-  { id: 'd1', color: '#f0b90b' },
-)
+const line = newDrawing('trendline', [{ time: 1000, price: 100 }, { time: 2000, price: 120 }], 'd1')
 
 describe('createDrawingStore', () => {
-  it('round-trips drawings per series', () => {
-    const storage = memoryStorage()
+  it('persists per symbol and notifies subscribers', () => {
+    const storage = memory()
     const store = createDrawingStore(storage)
+    const listener = vi.fn()
+    store.subscribe(listener)
+    store.commit('BTCUSDT', [line])
 
-    store.save('BTCUSDT|15m', [trendline])
-    expect(store.load('BTCUSDT|15m')).toEqual([trendline])
-    expect(store.load('ETHUSDT|1h')).toEqual([])
+    expect(listener).toHaveBeenCalledOnce()
+    expect(createDrawingStore(storage).get('BTCUSDT')).toEqual([line])
+    expect(store.get('ETHUSDT')).toEqual([])
   })
 
-  it('keeps other series when saving one', () => {
-    const store = createDrawingStore(memoryStorage())
-    store.save('A', [trendline])
-    store.save('B', [])
-
-    expect(store.load('A')).toEqual([trendline])
-    expect(store.load('B')).toEqual([])
+  it('keeps a stable list until something changes', () => {
+    const store = createDrawingStore(memory())
+    expect(store.get('BTCUSDT')).toBe(store.get('BTCUSDT'))
   })
 
-  it('survives corrupt JSON', () => {
-    const store = createDrawingStore(memoryStorage({ 'openview:drawings': '{nope' }))
-    expect(store.load('BTCUSDT|15m')).toEqual([])
+  it('undoes and redoes, folding amendments into one step', () => {
+    const store = createDrawingStore(memory())
+    store.commit('BTCUSDT', [line])
+    store.commit('BTCUSDT', [{ ...line, text: 'a' }])
+    store.amend('BTCUSDT', [{ ...line, text: 'ab' }])
+    store.undo('BTCUSDT')
+    expect(store.get('BTCUSDT')).toEqual([line])
+    store.redo('BTCUSDT')
+    expect(store.get('BTCUSDT')[0]?.text).toBe('ab')
   })
 
-  it('accepts the newer drawing kinds', () => {
-    const storage = memoryStorage()
-    const store = createDrawingStore(storage)
-    const rectangle = createDrawing(
-      'rectangle',
-      [
-        { index: 1, price: 10 },
-        { index: 4, price: 20 },
-      ],
-      { id: 'r', color: '#fff' },
-    )
-    const channel = createDrawing(
-      'parallel-channel',
-      [
-        { index: 1, price: 10 },
-        { index: 4, price: 20 },
-        { index: 1, price: 15 },
-      ],
-      { id: 'ch', color: '#fff' },
-    )
-    const flat = createDrawing(
-      'flat-top-bottom',
-      [
-        { index: 1, price: 10 },
-        { index: 4, price: 20 },
-        { index: 2, price: 15 },
-      ],
-      { id: 'ft', color: '#fff' },
-    )
-    const regression = createDrawing(
-      'regression-trend',
-      [
-        { index: 1, price: 10 },
-        { index: 4, price: 20 },
-      ],
-      { id: 'rt', color: '#fff' },
-    )
-    const disjoint = createDrawing(
-      'disjoint-channel',
-      [
-        { index: 1, price: 10 },
-        { index: 4, price: 20 },
-        { index: 1, price: 15 },
-        { index: 4, price: 25 },
-      ],
-      { id: 'dj', color: '#fff' },
-    )
-    const pitchfork = createDrawing(
-      'pitchfork',
-      [
-        { index: 1, price: 10 },
-        { index: 4, price: 20 },
-        { index: 6, price: 15 },
-      ],
-      { id: 'pf', color: '#fff' },
-    )
-    const schiff = createDrawing(
-      'schiff-pitchfork',
-      [
-        { index: 1, price: 10 },
-        { index: 4, price: 20 },
-        { index: 6, price: 15 },
-      ],
-      { id: 'sp', color: '#fff' },
-    )
-
-    store.save('A', [rectangle, channel, flat, disjoint, pitchfork, schiff, regression])
-    expect(store.load('A')).toEqual([
-      rectangle,
-      channel,
-      flat,
-      disjoint,
-      pitchfork,
-      schiff,
-      regression,
-    ])
-  })
-
-  it('drops entries that are not drawings', () => {
-    const storage = memoryStorage({
-      'openview:drawings': JSON.stringify({
-        'BTCUSDT|15m': [trendline, { id: 1 }, null, { kind: 'circle', points: [] }],
-      }),
+  it('migrates the per-interval format, merging timeframes', () => {
+    const old = (id: string, time?: number) => ({
+      id,
+      kind: 'horizontal',
+      color: '#f0b90b',
+      points: [{ index: 3, price: 10, ...(time === undefined ? {} : { time }) }],
     })
-
-    expect(createDrawingStore(storage).load('BTCUSDT|15m')).toEqual([trendline])
-  })
-
-  it('keeps anchor times but rejects a malformed one', () => {
-    const timed = {
-      ...trendline,
-      points: trendline.points.map((point, index) => ({ ...point, time: 1_000 + index })),
-    }
-    const malformed = {
-      ...trendline,
-      id: 'bad-time',
-      points: [{ index: 1, price: 2, time: 'yesterday' }],
-    }
-    const storage = memoryStorage({
-      'openview:drawings': JSON.stringify({ 'BTCUSDT|15m': [timed, malformed] }),
+    const storage = memory({
+      'openview:drawings': JSON.stringify({ 'BTCUSDT|15m': [old('a', 5)], 'BTCUSDT|1h': [old('b', 6), old('c')] }),
     })
-
-    expect(createDrawingStore(storage).load('BTCUSDT|15m')).toEqual([timed])
+    const drawings = createDrawingStore(storage).get('BTCUSDT')
+    expect(drawings.map((d) => d.id)).toEqual(['a', 'b'])
+    expect(drawings[0]?.points).toEqual([{ time: 5, price: 10 }])
+    expect(drawings[0]?.color).toBe('#f0b90b')
   })
 
-  it('rejects an infinite anchor time from raw JSON', () => {
-    const storage = memoryStorage({
-      'openview:drawings':
-        '{"BTCUSDT|15m":[{"id":"bad","kind":"trendline","color":"#fff","points":[{"index":1,"price":2,"time":1e400}]}]}',
-    })
-
-    expect(createDrawingStore(storage).load('BTCUSDT|15m')).toEqual([])
+  it('drops unreadable data instead of crashing', () => {
+    expect(createDrawingStore(memory({ 'openview:drawings:v2': '{nope' })).get('BTCUSDT')).toEqual([])
+    const bad = JSON.stringify({ BTCUSDT: [{ id: 'x', kind: 'unknown' }, line] })
+    expect(createDrawingStore(memory({ 'openview:drawings:v2': bad })).get('BTCUSDT')).toEqual([line])
   })
 
-  it('ignores a non-object bucket', () => {
-    const store = createDrawingStore(memoryStorage({ 'openview:drawings': '[1,2,3]' }))
-    expect(store.load('any')).toEqual([])
+  it('does not erase what another tab saved, and can pick it up', () => {
+    const storage = memory()
+    const first = createDrawingStore(storage)
+    const second = createDrawingStore(storage)
+    first.commit('BTCUSDT', [line])
+    second.commit('ETHUSDT', [line])
+    expect(createDrawingStore(storage).get('BTCUSDT')).toEqual([line])
+
+    expect(second.get('BTCUSDT')).toEqual([line])
+    first.commit('BTCUSDT', [])
+    second.reload()
+    expect(second.get('BTCUSDT')).toEqual([])
   })
 
-  it('clears one series without touching the others', () => {
-    const store = createDrawingStore(memoryStorage())
-    store.save('A', [trendline])
-    store.save('B', [trendline])
-
-    store.clear('A')
-    expect(store.load('A')).toEqual([])
-    expect(store.load('B')).toEqual([trendline])
-  })
-
-  it('does not throw when the store rejects writes', () => {
-    const store = createDrawingStore({
-      getItem: () => null,
-      setItem: () => {
-        throw new Error('quota')
-      },
-      removeItem: () => {},
-    })
-
-    expect(() => store.save('BTCUSDT|15m', [trendline])).not.toThrow()
+  it('works without storage', () => {
+    const store = createDrawingStore(null)
+    store.commit('BTCUSDT', [line])
+    expect(store.get('BTCUSDT')).toEqual([line])
   })
 })

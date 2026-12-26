@@ -42,6 +42,11 @@ export function presetCovered(candles: readonly Candle[], preset: RangePreset): 
   return cutoff === null || oldest.time <= cutoff
 }
 
+/** Whether a reload left too little history for the selected preset. */
+export function presetLost(candles: readonly Candle[], preset: RangePreset, loading: boolean): boolean {
+  return !loading && candles.length > 0 && !presetCovered(candles, preset)
+}
+
 /**
  * Viewport covering a calendar span, anchored on the newest candle rather than
  * the wall clock: on a quiet pair the last bar can be hours old, and "1D" should

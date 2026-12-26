@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { TOOLS } from './chart/drawing/registry.ts'
 import {
   TOOL_MENUS,
   allToolEntries,
@@ -17,24 +18,8 @@ describe('tool catalogue', () => {
     expect(new Set(labels).size).toBe(labels.length)
   })
 
-  it('only exposes tools the drawing layer understands', () => {
-    const tools = implementedTools()
-    expect(tools).toContain('trendline')
-    expect(tools).toContain('ray')
-    expect(tools).toContain('horizontal')
-    expect(tools).toContain('horizontal-ray')
-    expect(tools).toContain('vertical')
-    expect(tools).toContain('extended')
-    expect(tools).toContain('angle')
-    expect(tools).toContain('crossline')
-    expect(tools).toContain('rectangle')
-    expect(tools).toContain('fibonacci')
-    expect(tools).toContain('parallel-channel')
-    expect(tools).toContain('flat-top-bottom')
-    expect(tools).toContain('disjoint-channel')
-    expect(tools).toContain('pitchfork')
-    expect(tools).toContain('schiff-pitchfork')
-    expect(tools).toContain('regression-trend')
+  it('offers every drawing tool exactly once', () => {
+    expect([...implementedTools()].sort()).toEqual(Object.keys(TOOLS).sort())
   })
 
   it('every section has a title and at least one item', () => {

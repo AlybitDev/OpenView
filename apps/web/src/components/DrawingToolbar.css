@@ -1,0 +1,98 @@
+.drawing-toolbar {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  padding: 4px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 40%);
+  color: var(--text);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow-x: auto;
+  transform: translateX(-50%);
+  animation: toolbar-in 120ms ease-out;
+}
+
+@keyframes toolbar-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawing-toolbar {
+    animation: none;
+  }
+}
+
+.drawing-toolbar-name {
+  padding: 0 6px;
+  color: var(--text-muted);
+}
+
+.drawing-toolbar button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.drawing-toolbar button:hover:not(:disabled),
+.drawing-toolbar button[aria-pressed='true'] {
+  background: var(--bg-active);
+}
+
+.drawing-toolbar button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.drawing-swatches {
+  display: flex;
+  gap: 3px;
+  padding: 0 4px;
+}
+
+.drawing-swatches button {
+  min-width: 16px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.drawing-swatches button:hover:not(:disabled),
+.drawing-swatches button[aria-pressed='true'] {
+  background-clip: border-box;
+  box-shadow:
+    0 0 0 2px var(--bg-elevated),
+    0 0 0 3px var(--text);
+}
+
+.drawing-toolbar input {
+  width: 140px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}

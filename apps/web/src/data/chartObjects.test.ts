@@ -1,16 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { chartObjects, drawingLabel } from './chartObjects.ts'
-import type { Drawing } from '../chart/drawings.ts'
+import { newDrawing } from '../chart/drawing/registry.ts'
 
-const drawing: Drawing = {
-  id: 'd1',
-  kind: 'trendline',
-  points: [
-    { index: 0, price: 100 },
-    { index: 5, price: 110 },
-  ],
-  color: '#f0b90b',
-}
+const drawing = newDrawing('trendline', [{ time: 0, price: 100 }, { time: 5, price: 110 }], 'd1')
 
 describe('chartObjects', () => {
   it('starts with the series and volume rows', () => {
@@ -63,7 +55,7 @@ describe('chartObjects', () => {
       kind: 'drawing',
       label: 'Trend line',
       drawingId: 'd1',
-      color: '#f0b90b',
+      color: '#4c8dff',
     })
   })
 
