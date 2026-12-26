@@ -151,16 +151,18 @@ describe('ChartController views', () => {
   })
 
   it('fits Heikin Ashi to the bars it paints, not the raw ones', () => {
-    // A gap up: the smoothed open stays far below the second bar's own low.
-    const gap = [
-      { time: 0, open: 10, high: 11, low: 9, close: 10, volume: 1 },
-      { time: 60_000, open: 100, high: 101, low: 99, close: 100, volume: 1 },
-    ]
-    const raw = setup({ candles: gap.slice(1) }).controller['extent']()
-    const smoothed = setup({ candles: gap, chartType: 'heikin-ashi' })
-    smoothed.controller.restoreView({ bars: 8, offset: 0 })
-    expect(smoothed.controller['extent']().min).toBeLessThan(raw.min)
-    expect(smoothed.controller['extent']().min).toBeLessThanOrEqual(9)
+    // After a gap up, the smoothed bars trail far below the raw ones in view.
+    const gap = Array.from({ length: 28 }, (_, i) => {
+      const price = i < 20 ? 10 : 100
+      return { time: i * 60_000, open: price, high: price + 1, low: price - 1, close: price, volume: 1 }
+    })
+    const lowest = (chartType: 'candles' | 'heikin-ashi') => {
+      const { controller } = setup({ candles: gap, chartType })
+      controller.restoreView({ bars: 8, offset: 0 })
+      return controller['extent']().min
+    }
+    expect(lowest('candles')).toBeGreaterThan(90)
+    expect(lowest('heikin-ashi')).toBeLessThan(60)
   })
 
   it('reports scale mode changes made by commands', () => {
