@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import type { ChartController, MagnetMode, Tool } from '../chart/controller'
 import type { Drawing } from '../chart/drawing/types'
 import { ema, macd, rsi, sma } from '../chart/indicators'
-import { presetCovered, presetCutoff, rangeForPreset, type RangePreset } from '../chart/ranges'
+import { presetCovered, presetCutoff, presetLost, rangeForPreset, type RangePreset } from '../chart/ranges'
 import {
   advanceReplay,
   REPLAY_SPEEDS,
@@ -140,7 +140,7 @@ export function ChartPane({
   /** The view to return to when replay ends. */
   const liveViewRef = useRef<ChartController['currentView'] | null>(null)
   // A reconnect reloads a shorter series; stop claiming a range it cannot show.
-  if (preset && candles.length > 0 && !loadingHistory && !presetCovered(candles, preset)) setPreset(null)
+  if (preset && presetLost(candles, preset, loadingHistory)) setPreset(null)
 
   /** Bumped by anything that should win over a range still loading. */
   const generationRef = useRef(0)

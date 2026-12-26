@@ -133,6 +133,22 @@ describe('ChartController views', () => {
     expect(controller.currentView.offset).toBe(offset - 1)
   })
 
+  it('reports auto-fit coming back after a manual price scale', () => {
+    const { controller, fire, events } = setup()
+    fire('pointerdown', 780, 150)
+    fire('pointermove', 780, 220)
+    fire('pointerup', 780, 220)
+    expect(events.onModes).toHaveBeenLastCalledWith({ auto: false, log: false })
+    controller.reset()
+    expect(events.onModes).toHaveBeenLastCalledWith({ auto: true, log: false })
+  })
+
+  it('shows every bar of a very long history', () => {
+    const { controller } = setup()
+    controller.showFrom(0, 210_500)
+    expect(controller.currentView.bars).toBeGreaterThan(210_500)
+  })
+
   it('reports scale mode changes made by commands', () => {
     const { controller, events } = setup()
     controller.toggleLog()

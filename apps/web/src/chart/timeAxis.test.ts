@@ -13,6 +13,17 @@ describe('timeTicks', () => {
     expect(labels).toContain('2027')
   })
 
+  it('keeps labels apart across a gap in the candles', () => {
+    const MINUTE = 60_000
+    const noon = new Date(2026, 11, 5, 12, 4).getTime()
+    const resumed = new Date(2026, 11, 5, 14, 59).getTime()
+    // One-minute bars up to 12:14, then an outage until 14:59.
+    const gapped = (i: number) => (i <= 10 ? noon + i * MINUTE : resumed + (i - 11) * MINUTE)
+    const indices = timeTicks(1, 60, gapped, MINUTE, 14).map((tick) => tick.index)
+    expect(indices.length).toBeGreaterThan(1)
+    expect(indices.slice(1).every((index, i) => index - (indices[i] ?? 0) >= 14)).toBe(true)
+  })
+
   it('switches to months for a wide window', () => {
     const DAY = 24 * HOUR
     const ticks = timeTicks(1, 365, (i) => new Date(2026, 0, 1).getTime() + i * DAY, DAY, 40)

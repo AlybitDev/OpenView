@@ -1,6 +1,6 @@
 import type { Candle } from '@openview/shared'
 import { describe, expect, it } from 'vitest'
-import { presetCovered, presetCutoff, rangeForPreset } from './ranges.ts'
+import { presetCovered, presetCutoff, presetLost, rangeForPreset } from './ranges.ts'
 
 const HOUR = 60 * 60 * 1000
 const START = Date.UTC(2026, 10, 1)
@@ -76,5 +76,17 @@ describe('rangeForPreset', () => {
   it('never returns an empty window', () => {
     const candles = hourly(1)
     expect(rangeForPreset(candles, '1D')).toEqual({ from: 0, to: 1 })
+  })
+})
+
+describe('presetLost', () => {
+  it('drops a preset once a reload no longer covers it', () => {
+    expect(presetLost(hourly(24 * 40), '1M', false)).toBe(false)
+    expect(presetLost(hourly(500), '1M', false)).toBe(true)
+  })
+
+  it('waits while history is loading or not there yet', () => {
+    expect(presetLost(hourly(500), '1M', true)).toBe(false)
+    expect(presetLost([], '1M', false)).toBe(false)
   })
 })

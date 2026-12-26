@@ -84,3 +84,27 @@ describe('long position', () => {
     expect(((target?.price ?? 0) - (entry?.price ?? 0)) / ((entry?.price ?? 0) - (stop?.price ?? 0))).toBeCloseTo(2)
   })
 })
+
+describe('ranges outside the loaded candles', () => {
+  const at = (index: number) => ({ index, price: 100, x: env.x(index), y: env.y(100) })
+  const profile = (from: number, to: number) => {
+    const handles = [at(from), at(to)]
+    return TOOLS['fixed-volume-profile'].shapes(handles, env, newDrawing('fixed-volume-profile', [], 'x'))
+  }
+
+  it('draws no volume when the whole range is before the series', () => {
+    // Only the two edge lines remain.
+    expect(profile(-10, -5)).toHaveLength(2)
+  })
+
+  it('profiles the part of a range that overlaps the series', () => {
+    expect(profile(-10, 5).length).toBeGreaterThan(2)
+  })
+
+  it('bounds a ghost feed spanning far more bars than are visible', () => {
+    const handles = [at(-500_000), at(500_000)]
+    const shapes = TOOLS['ghost-feed'].shapes(handles, env, newDrawing('ghost-feed', [], 'x'))
+    expect(shapes.length).toBeGreaterThan(0)
+    expect(shapes.length).toBeLessThanOrEqual(2 * (plot.width + 1))
+  })
+})

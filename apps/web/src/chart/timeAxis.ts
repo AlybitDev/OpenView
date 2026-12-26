@@ -42,8 +42,9 @@ export function timeTicks(
   for (let index = first; index <= last; index += 1) {
     const date = new Date(timeAt(index))
     const last = ticks[ticks.length - 1]
-    // Gaps in the data can put two period starts on neighbouring bars.
-    const crowded = last !== undefined && index - last.index < minBars * 0.6
+    // Gaps in the data can put two period starts on neighbouring bars. Months
+    // vary in length, so month ticks get a little slack.
+    const crowded = last !== undefined && index - last.index < minBars * (step ? 1 : 0.9)
     if (period(date) !== period(previous) && !crowded) {
       const newYear = date.getFullYear() !== previous.getFullYear()
       const newMonth = date.getMonth() !== previous.getMonth()

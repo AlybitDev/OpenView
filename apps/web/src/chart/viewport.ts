@@ -14,12 +14,10 @@ export interface View {
 
 export const DEFAULT_VIEW: View = { bars: 140, offset: 10 }
 export const MIN_BARS = 8
-/** Only a guard against runaway zoom; loaded history always fits below it. */
-export const MAX_BARS = 200_000
 
 /** Keeps at least a few real bars on screen whatever the user did. */
 export function clampView(view: View, total: number): View {
-  const bars = clamp(view.bars, MIN_BARS, Math.min(MAX_BARS, Math.max(MIN_BARS, total * 1.5)))
+  const bars = clamp(view.bars, MIN_BARS, Math.max(MIN_BARS, total * 1.5))
   const keep = Math.min(4, total)
   return { bars, offset: clamp(view.offset, keep - total, bars - keep) }
 }
