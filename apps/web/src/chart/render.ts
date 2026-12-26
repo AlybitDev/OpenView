@@ -57,6 +57,8 @@ export interface RenderInput {
   studies?: readonly StudyPane[]
   /** Time left in the current candle, drawn under the live price tag. */
   countdown?: string
+  /** The bar the live price tag reads, when `candles` are restyled. */
+  lastBar?: Candle
   theme: ChartTheme
 }
 
@@ -116,7 +118,7 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
     drawAxisBorder(ctx, pane, theme)
   }
 
-  drawLastPrice(ctx, width, main, candles, extent, countdown, theme)
+  drawLastPrice(ctx, width, main, input.lastBar ?? candles.at(-1), extent, countdown, theme)
 
   ctx.restore()
 }
@@ -346,12 +348,11 @@ function drawLastPrice(
   ctx: CanvasRenderingContext2D,
   canvasWidth: number,
   plot: PlotRect,
-  candles: readonly Candle[],
+  last: Candle | undefined,
   extent: PriceExtent,
   countdown: string | undefined,
   theme: ChartTheme,
 ): void {
-  const last = candles[candles.length - 1]
   if (!last) return
 
   const y = priceToY(last.close, extent, plot)

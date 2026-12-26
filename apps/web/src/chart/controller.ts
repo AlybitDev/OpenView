@@ -860,6 +860,7 @@ export class ChartController {
       studies,
       countdown,
       chartType,
+      lastBar: candles.at(-1),
       theme: darkTheme,
     })
   }
