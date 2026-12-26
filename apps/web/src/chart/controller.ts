@@ -33,6 +33,7 @@ export interface ChartEvents {
   onToolDone: () => void
   /** The user moved or zoomed the chart themselves. */
   onUserView: () => void
+  onModes: (modes: ScaleModes) => void
   /** The window reached the oldest loaded bar. */
   onNeedHistory: () => void
 }
@@ -117,7 +118,7 @@ export class ChartController {
     this.listen(host, 'pointerdown', this.onPointerDown)
     this.listen(host, 'pointermove', this.onPointerMove)
     this.listen(host, 'pointerup', this.onPointerUp)
-    this.listen(host, 'pointercancel', this.onPointerUp)
+    this.listen(host, 'pointercancel', this.onPointerCancel)
     this.listen(host, 'pointerleave', this.onPointerLeave)
     this.listen(host, 'dblclick', this.onDoubleClick)
     this.listen(host, 'contextmenu', this.onContextMenu)
@@ -162,6 +163,7 @@ export class ChartController {
       this.draft = null
       this.select(null)
     }
+    if (previous.candles[0]?.time !== data.candles[0]?.time) this.reportHover()
     this.host.style.cursor = data.tool === 'cursor' ? 'crosshair' : data.tool === 'eraser' ? 'cell' : 'crosshair'
     this.invalidate()
   }
@@ -176,28 +178,45 @@ export class ChartController {
     this.setView(panView(this.view, bars, this.data.candles.length))
   }
 
-  /** Shows the bars from `from` to the newest one. */
-  showFrom(from: number): void {
-    const count = this.data.candles.length - from
-    const bars = count * 1.04
+  /**
+   * Shows the bars from `from` to the newest of a series of `total`. The series
+   * is passed in because freshly loaded history may not have arrived here yet.
+   */
+  showFrom(from: number, total: number): void {
+    const count = total - from
     this.manual = null
-    this.view = clampView({ bars, offset: bars - count }, this.data.candles.length)
+    this.view = clampView({ bars: count * 1.04, offset: count * 0.04 }, total)
+    this.modesChanged()
+    this.invalidate()
+  }
+
+  get currentView(): View {
+    return this.view
+  }
+
+  restoreView(view: View): void {
+    this.view = view
+    this.manual = null
+    this.modesChanged()
     this.invalidate()
   }
 
   reset(): void {
     this.manual = null
+    this.modesChanged()
     this.setView(DEFAULT_VIEW)
   }
 
   toggleLog(): void {
     this.log = !this.log
     this.manual = null
+    this.modesChanged()
     this.invalidate()
   }
 
   autoScale(): void {
     this.manual = null
+    this.modesChanged()
     this.invalidate()
   }
 
@@ -406,6 +425,7 @@ export class ChartController {
   }
 
   private cancel(): void {
+    this.gesture = null
     this.draft = null
     this.measure = null
     this.select(null)
@@ -550,7 +570,7 @@ export class ChartController {
       else this.invalidate()
     } else if (gesture?.type === 'price-axis') {
       const { extent } = gesture
-      this.manual = this.scaleExtent(extent, Math.exp((point.y - gesture.startY) * 0.005))
+      this.setManual(this.scaleExtent(extent, Math.exp((point.y - gesture.startY) * 0.005)))
       this.invalidate()
     } else if (gesture?.type === 'time-axis') {
       this.setView(zoomView(gesture.view, Math.exp((gesture.startX - point.x) * 0.005), 1, total))
@@ -619,7 +639,10 @@ export class ChartController {
       // A pause before release means the user stopped, not flicked.
       if (event.timeStamp - gesture.time < 60) this.fling(gesture.velocity)
     } else if ((gesture?.type === 'move' || gesture?.type === 'handle') && gesture.moved) {
-      this.replace(this.drawings.map((d) => (d.id === gesture.current.id ? gesture.current : d)))
+      // Another pane may have edited or locked it while this drag was running.
+      if (this.drawings.includes(gesture.original) && !gesture.original.locked && !this.data.locked) {
+        this.replace(this.drawings.map((d) => (d === gesture.original ? gesture.current : d)))
+      }
     } else if (this.draft) {
       const tool = TOOLS[this.draft.kind]
       if (gesture?.type === 'freehand') {
@@ -641,6 +664,17 @@ export class ChartController {
       this.reportHover()
     }
     this.invalidate(false)
+  }
+
+  /** The browser took the gesture away: discard it, commit nothing. */
+  private readonly onPointerCancel = (event: PointerEvent): void => {
+    if (!this.pointers.delete(event.pointerId)) return
+    this.gesture = null
+    this.draft = null
+    this.measure = null
+    this.pointer = null
+    this.reportHover()
+    this.invalidate()
   }
 
   private readonly onPointerLeave = (): void => {
@@ -676,7 +710,7 @@ export class ChartController {
     const total = this.data.candles.length
 
     if (this.region(point) === 'price-axis') {
-      this.manual = this.scaleExtent(this.extent(), Math.exp(clamp(dy, -200, 200) * 0.0015))
+      this.setManual(this.scaleExtent(this.extent(), Math.exp(clamp(dy, -200, 200) * 0.0015)))
       this.invalidate()
     } else if (event.shiftKey || Math.abs(dx) > Math.abs(dy)) {
       const slot = this.plot.width / this.view.bars
@@ -702,6 +736,18 @@ export class ChartController {
     if (Math.abs(speed) > 0.1) this.momentum = requestAnimationFrame(step)
   }
 
+  private modesChanged(): void {
+    this.events.onModes(this.modes)
+  }
+
+  /** A manual price range; extreme drags that overflow are ignored. */
+  private setManual(extent: PriceExtent): void {
+    if (!Number.isFinite(extent.min) || !Number.isFinite(extent.max) || extent.max <= extent.min) return
+    const changed = this.manual === null
+    this.manual = extent
+    if (changed) this.modesChanged()
+  }
+
   private scaleExtent(extent: PriceExtent, factor: number): PriceExtent {
     const plot = this.main
     // Scaling in pixel space works for linear and log axes alike.
@@ -714,10 +760,10 @@ export class ChartController {
   private shiftPrice(dy: number): void {
     const plot = this.main
     const current = this.extent()
-    this.manual = {
+    this.setManual({
       min: yToPrice(plot.y + plot.height - dy, current, plot),
       max: yToPrice(plot.y - dy, current, plot),
-    }
+    })
   }
 
   private erase(point: Point): void {

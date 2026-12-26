@@ -503,7 +503,7 @@ export default function App() {
   }
 
   function removeDrawing(id: string) {
-    drawingStore.commit(symbol, drawings.filter((drawing) => drawing.id !== id))
+    drawingStore.commit(symbol, drawings.filter((drawing) => drawing.id !== id || drawing.locked))
   }
 
   const handleRangeApplied = useCallback((paneId: string) => {

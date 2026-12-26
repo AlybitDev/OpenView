@@ -20,6 +20,8 @@ export interface DrawingStore {
   undo(symbol: string): void
   redo(symbol: string): void
   subscribe(listener: () => void): () => void
+  /** Picks up what another tab wrote. */
+  reload(): void
 }
 
 const STORAGE_KEY = 'openview:drawings:v2'
@@ -30,7 +32,7 @@ const EMPTY: Drawing[] = []
 export function createDrawingStore(storage: StorageLike | null): DrawingStore {
   const histories = new Map<string, History<Drawing[]>>()
   const listeners = new Set<() => void>()
-  const saved = read(storage)
+  let saved = read(storage)
 
   const history = (symbol: string): History<Drawing[]> => {
     let entry = histories.get(symbol)
@@ -44,7 +46,8 @@ export function createDrawingStore(storage: StorageLike | null): DrawingStore {
   function apply(symbol: string, next: History<Drawing[]>) {
     if (next === history(symbol)) return
     histories.set(symbol, next)
-    saved[symbol] = next.present
+    // Re-read first: another tab may have saved other symbols since.
+    saved = { ...saved, ...read(storage), [symbol]: next.present }
     try {
       storage?.setItem(STORAGE_KEY, JSON.stringify(saved))
     } catch {
@@ -59,6 +62,16 @@ export function createDrawingStore(storage: StorageLike | null): DrawingStore {
     amend: (symbol, next) => apply(symbol, { ...history(symbol), present: next }),
     undo: (symbol) => apply(symbol, undoHistory(history(symbol))),
     redo: (symbol) => apply(symbol, redoHistory(history(symbol))),
+    reload() {
+      saved = read(storage)
+      for (const [symbol, entry] of histories) {
+        const next = saved[symbol] ?? EMPTY
+        if (JSON.stringify(next) !== JSON.stringify(entry.present)) {
+          histories.set(symbol, pushHistory(entry, next, 100))
+        }
+      }
+      for (const listener of listeners) listener()
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => {
@@ -99,12 +112,14 @@ function parse(storage: StorageLike | null, key: string): Record<string, unknown
 
 /** Old anchors were candle indices; only the ones stamped with a time survive. */
 function migrate(value: unknown): Drawing[] {
-  const old = value as { id?: unknown; kind?: unknown; points?: unknown } | null
+  const old = value as { id?: unknown; kind?: unknown; points?: unknown; color?: unknown } | null
   if (!old || typeof old.id !== 'string' || !isDrawingKind(old.kind) || !Array.isArray(old.points)) return []
   const points = old.points.filter(isAnchor).map(({ time, price }) => ({ time, price }))
-  return points.length === old.points.length && points.length > 0
-    ? [newDrawing(old.kind as DrawingKind, points, old.id)]
-    : []
+  if (points.length !== old.points.length || points.length === 0) return []
+  // Retracements now measure from the end of the move; swapping keeps old levels in place.
+  if (old.kind === 'fibonacci') points.reverse()
+  const drawing = newDrawing(old.kind as DrawingKind, points, old.id)
+  return [typeof old.color === 'string' ? { ...drawing, color: old.color } : drawing]
 }
 
 function isAnchor(value: unknown): value is Anchor {
@@ -119,6 +134,7 @@ function isDrawing(value: unknown): value is Drawing {
     typeof drawing.id === 'string' &&
     typeof drawing.color === 'string' &&
     typeof drawing.width === 'number' &&
+    (drawing.style === 'solid' || drawing.style === 'dashed' || drawing.style === 'dotted') &&
     isDrawingKind(drawing.kind) &&
     Array.isArray(drawing.points) &&
     drawing.points.length > 0 &&
@@ -136,3 +152,9 @@ function browserStorage(): StorageLike | null {
 
 /** The app-wide store. */
 export const drawingStore = createDrawingStore(typeof window === 'undefined' ? null : browserStorage())
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY) drawingStore.reload()
+  })
+}

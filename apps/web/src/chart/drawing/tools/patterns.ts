@@ -90,7 +90,11 @@ export const patternTools = {
     const step = b.x - a.x
     if (Math.abs(step) < 4) return [line(a, b)]
     const shapes: Shape[] = []
-    for (let x = a.x; x >= env.plot.x && x <= env.plot.x + env.plot.width; x += step) {
+    const right = env.plot.x + env.plot.width
+    // Skip the repetitions that panned off the side the lines start from.
+    const behind = step > 0 ? env.plot.x - a.x : a.x - right
+    const start = a.x + Math.max(0, Math.ceil(behind / Math.abs(step))) * step
+    for (let x = start; x >= env.plot.x && x <= right; x += step) {
       shapes.push(line({ x, y: env.plot.y }, { x, y: env.plot.y + env.plot.height }, { width: 1 }))
     }
     return shapes

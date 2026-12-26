@@ -55,8 +55,8 @@ export const shapeTools = {
   highlighter: stroke(
     'Highlighter',
     'free',
-    (h, _env, drawing) => [{ type: 'path', points: h, color: drawing.color, width: 16, alpha: 0.32 }],
-    { color: '#ffd166' },
+    (h) => [{ type: 'path', points: h, alpha: 0.32 }],
+    { color: '#ffd166', width: 16 },
   ),
   'arrow-marker': two('Arrow marker', (a, b, _h, _env, drawing) => [
     { type: 'path', points: arrowOutline(a, b), closed: true, fill: drawing.color, alpha: 0.9 },

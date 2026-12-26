@@ -1,11 +1,13 @@
+import type { ReactElement } from 'react'
 import { TOOLS } from '../chart/drawing/registry'
 import type { Drawing, LineStyle } from '../chart/drawing/types'
 import type { ChartController } from '../chart/controller'
+import { DrawingTextField } from './DrawingTextField'
 import { Icon } from './Icon'
 import './DrawingToolbar.css'
 
 const COLORS = ['#4c8dff', '#2ebd85', '#f6465d', '#ffd166', '#c77dff', '#45b7a8', '#f2a65a', '#e6edf3']
-const WIDTHS = [1, 1.5, 2.5, 4]
+const WIDTHS = [1, 1.5, 2.5, 4, 8, 16]
 const STYLES: readonly LineStyle[] = ['solid', 'dashed', 'dotted']
 
 interface DrawingToolbarProps {
@@ -14,7 +16,7 @@ interface DrawingToolbarProps {
 }
 
 /** Floating settings for the selected drawing. */
-export function DrawingToolbar({ drawing, controller }: DrawingToolbarProps) {
+export function DrawingToolbar({ drawing, controller }: DrawingToolbarProps): ReactElement {
   const tool = TOOLS[drawing.kind]
   const nextWidth = WIDTHS[(WIDTHS.indexOf(drawing.width) + 1) % WIDTHS.length] ?? 1.5
   const nextStyle = STYLES[(STYLES.indexOf(drawing.style) + 1) % STYLES.length] ?? 'solid'
@@ -41,7 +43,7 @@ export function DrawingToolbar({ drawing, controller }: DrawingToolbarProps) {
         {drawing.style === 'solid' ? '───' : drawing.style === 'dashed' ? '– – –' : '· · ·'}
       </button>
       {tool.text !== undefined && (
-        <TextField key={drawing.id} initial={drawing.text ?? ''} controller={controller} />
+        <DrawingTextField key={drawing.id} text={drawing.text ?? ''} controller={controller} />
       )}
       <button
         type="button"
@@ -58,26 +60,5 @@ export function DrawingToolbar({ drawing, controller }: DrawingToolbarProps) {
         <Icon name="trash" size={15} />
       </button>
     </div>
-  )
-}
-
-/** Writes as the user types; the whole edit is a single undo step. */
-function TextField({ initial, controller }: { initial: string; controller: ChartController }) {
-  return (
-    <input
-      aria-label="Drawing text"
-      placeholder="Text"
-      defaultValue={initial}
-      maxLength={80}
-      onFocus={(event) => {
-        event.target.select()
-        // One step now, so the amends below undo back to the original.
-        controller.patchSelected({})
-      }}
-      onChange={(event) => controller.patchSelected({ text: event.target.value }, true)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
-      }}
-    />
   )
 }

@@ -51,12 +51,27 @@ describe('createDrawingStore', () => {
     const drawings = createDrawingStore(storage).get('BTCUSDT')
     expect(drawings.map((d) => d.id)).toEqual(['a', 'b'])
     expect(drawings[0]?.points).toEqual([{ time: 5, price: 10 }])
+    expect(drawings[0]?.color).toBe('#f0b90b')
   })
 
   it('drops unreadable data instead of crashing', () => {
     expect(createDrawingStore(memory({ 'openview:drawings:v2': '{nope' })).get('BTCUSDT')).toEqual([])
     const bad = JSON.stringify({ BTCUSDT: [{ id: 'x', kind: 'unknown' }, line] })
     expect(createDrawingStore(memory({ 'openview:drawings:v2': bad })).get('BTCUSDT')).toEqual([line])
+  })
+
+  it('does not erase what another tab saved, and can pick it up', () => {
+    const storage = memory()
+    const first = createDrawingStore(storage)
+    const second = createDrawingStore(storage)
+    first.commit('BTCUSDT', [line])
+    second.commit('ETHUSDT', [line])
+    expect(createDrawingStore(storage).get('BTCUSDT')).toEqual([line])
+
+    expect(second.get('BTCUSDT')).toEqual([line])
+    first.commit('BTCUSDT', [])
+    second.reload()
+    expect(second.get('BTCUSDT')).toEqual([])
   })
 
   it('works without storage', () => {

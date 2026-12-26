@@ -137,6 +137,11 @@ export function ChartPane({
     [paneId, onController],
   )
 
+  /** The view to return to when replay ends. */
+  const liveViewRef = useRef<ChartController['currentView'] | null>(null)
+  // A reconnect reloads a shorter series; stop claiming a range it cannot show.
+  if (preset && candles.length > 0 && !loadingHistory && !presetCovered(candles, preset)) setPreset(null)
+
   /** Bumped by anything that should win over a range still loading. */
   const generationRef = useRef(0)
   const pagingRef = useRef(false)
@@ -251,6 +256,7 @@ export function ChartPane({
     setReplay(start)
     setPreset(null)
     setHover(null)
+    liveViewRef.current = controller?.currentView ?? null
     controller?.reset()
   }
 
@@ -258,6 +264,7 @@ export function ChartPane({
     setReplay(null)
     setReplayCandles([])
     setHover(null)
+    if (liveViewRef.current) controller?.restoreView(liveViewRef.current)
   }
 
   function stepReplayBy(delta: -1 | 1) {
@@ -284,7 +291,7 @@ export function ChartPane({
 
     const apply = (series: readonly Candle[]) => {
       const range = rangeForPreset(series, wanted)
-      if (range) controller.showFrom(range.from)
+      if (range) controller.showFrom(range.from, series.length)
       // A short series must not claim a span it cannot show.
       setPreset(presetCovered(series, wanted) ? wanted : null)
       onRangeApplied(paneId)

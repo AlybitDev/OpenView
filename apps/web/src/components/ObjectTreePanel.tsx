@@ -135,7 +135,7 @@ export function ObjectTreePanel({
                     className="object-remove"
                     title={`Delete ${object.label}`}
                     aria-label={`Delete ${object.label}`}
-                    disabled={!canEditDrawings}
+                    disabled={!canEditDrawings || drawings.some((d) => d.id === object.drawingId && d.locked)}
                     onClick={() => {
                       if (object.drawingId) onRemoveDrawing(object.drawingId)
                     }}

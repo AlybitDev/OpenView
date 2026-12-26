@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { ChartController, type ChartData, type ChartEvents, type ScaleModes } from '../chart/controller'
 import { drawingStore } from '../data/drawingStore'
 import './ChartSurface.css'
 
 interface ChartSurfaceProps extends ChartData {
-  events: ChartEvents
+  events: Omit<ChartEvents, 'onModes'>
   /** Hands the controller to the owner, and null when the chart goes away. */
   onController: (controller: ChartController | null) => void
 }
 
 /** The two canvases of one chart. All input and painting live in the controller. */
-export function ChartSurface({ events, onController, ...data }: ChartSurfaceProps) {
+export function ChartSurface({ events, onController, ...data }: ChartSurfaceProps): ReactElement {
   const hostRef = useRef<HTMLDivElement>(null)
   const baseRef = useRef<HTMLCanvasElement>(null)
   const topRef = useRef<HTMLCanvasElement>(null)
@@ -32,24 +32,12 @@ export function ChartSurface({ events, onController, ...data }: ChartSurfaceProp
       onSelect: (drawing) => eventsRef.current.onSelect(drawing),
       onToolDone: () => eventsRef.current.onToolDone(),
       onUserView: () => eventsRef.current.onUserView(),
+      onModes: setModes,
       onNeedHistory: () => eventsRef.current.onNeedHistory(),
     })
     controllerRef.current = controller
     onController(controller)
-    // The price axis can be dragged, so the toggles must follow the controller.
-    const sync = () => {
-      const next = controller.modes
-      setModes((current) => (current.auto === next.auto && current.log === next.log ? current : next))
-    }
-    host.addEventListener('pointermove', sync)
-    host.addEventListener('pointerup', sync)
-    host.addEventListener('wheel', sync)
-    host.addEventListener('dblclick', sync)
     return () => {
-      host.removeEventListener('pointermove', sync)
-      host.removeEventListener('pointerup', sync)
-      host.removeEventListener('wheel', sync)
-      host.removeEventListener('dblclick', sync)
       onController(null)
       controllerRef.current = null
       controller.destroy()
@@ -83,10 +71,7 @@ export function ChartSurface({ events, onController, ...data }: ChartSurfaceProp
           type="button"
           aria-pressed={modes.auto}
           title="Auto-fit the price scale (double-click the axis)"
-          onClick={() => {
-            controllerRef.current?.autoScale()
-            setModes((current) => ({ ...current, auto: true }))
-          }}
+          onClick={() => controllerRef.current?.autoScale()}
         >
           A
         </button>
@@ -94,10 +79,7 @@ export function ChartSurface({ events, onController, ...data }: ChartSurfaceProp
           type="button"
           aria-pressed={modes.log}
           title="Logarithmic price scale"
-          onClick={() => {
-            controllerRef.current?.toggleLog()
-            setModes((current) => ({ auto: true, log: !current.log }))
-          }}
+          onClick={() => controllerRef.current?.toggleLog()}
         >
           L
         </button>

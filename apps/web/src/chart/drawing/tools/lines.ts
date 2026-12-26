@@ -89,14 +89,21 @@ export const lineTools = {
   'flat-top-bottom': three('Flat top/bottom', (a, b, c, _h, _env, drawing) =>
     channel(a, b, { x: a.x, y: c.y }, { x: b.x, y: c.y }, drawing.color),
   ),
-  'disjoint-channel': three('Disjoint channel', (a, b, c, _h, _env, drawing) =>
-    // The second rail mirrors the first one's slope, starting at the third anchor.
-    channel(a, b, { x: a.x, y: c.y }, { x: b.x, y: c.y - (b.y - a.y) }, drawing.color),
-  ),
+  'disjoint-channel': three('Disjoint channel', (a, b, c, handles, _env, drawing) => {
+    // Channels saved by earlier versions carry a fourth anchor: a parallel
+    // second rail from the third one to the fourth one's time.
+    const end = handles[3]
+    if (end) {
+      const slope = b.x === a.x ? 0 : (b.y - a.y) / (b.x - a.x)
+      return channel(a, b, c, { x: end.x, y: c.y + slope * (end.x - c.x) }, drawing.color)
+    }
+    // Otherwise the second rail mirrors the first one's slope.
+    return channel(a, b, { x: a.x, y: c.y }, { x: b.x, y: c.y - (b.y - a.y) }, drawing.color)
+  }),
   'regression-trend': two('Regression trend', (a, b, _h, env, drawing) => {
     const from = Math.max(0, Math.round(Math.min(a.index, b.index)))
     const to = Math.min(env.candles.length - 1, Math.round(Math.max(a.index, b.index)))
-    const samples = env.candles.slice(from, to + 1).map((candle, i) => ({ index: from + i, price: candle.close }))
+    const samples = env.candles.slice(from, Math.max(0, to + 1)).map((candle, i) => ({ index: from + i, price: candle.close }))
     const fit = linearRegression(samples)
     if (!fit) return [line(a, b)]
     const at = (index: number, shift: number): Point => ({ x: env.x(index), y: env.y(regressionValue(fit, index) + shift) })

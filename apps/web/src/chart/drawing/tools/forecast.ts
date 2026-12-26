@@ -97,7 +97,8 @@ function ghost(a: Handle, b: Handle, at: Handle, env: ToolEnv, alpha: number): S
 }
 
 function volumeProfile(from: number, to: number, env: ToolEnv): Shape[] {
-  const candles = env.candles.slice(Math.max(0, from), Math.min(env.candles.length, to + 1))
+  // A negative end would make slice count from the back of the series.
+  const candles = env.candles.slice(Math.max(0, from), Math.max(0, to + 1))
   if (candles.length === 0) return []
   const low = candles.reduce((value, c) => Math.min(value, c.low), Infinity)
   const high = candles.reduce((value, c) => Math.max(value, c.high), -Infinity)
@@ -151,9 +152,17 @@ export const forecastTools = {
         const start = handles[i]
         if (!start) return
         const bars = Math.max(1, Math.round(Math.abs(end.index - start.index)))
-        for (let k = 0; k < bars; k += 1) {
+        // A long leg on a short timeframe spans huge bar counts: build only what shows.
+        const run = end.x - start.x
+        const toStep = (x: number) => (run === 0 ? 0 : ((x - start.x) / run) * bars)
+        const edges = [toStep(env.plot.x), toStep(env.plot.x + env.plot.width)].sort((p, q) => p - q)
+        const first = run === 0 ? 0 : Math.max(0, Math.floor(edges[0] ?? 0))
+        const last = run === 0 ? 1 : Math.min(bars, Math.ceil(edges[1] ?? bars))
+        // Sub-pixel bars are merged.
+        const stride = Math.max(1, Math.floor((last - first) / env.plot.width))
+        for (let k = first; k < last; k += stride) {
           const open = lerp(start, end, k / bars)
-          const close = lerp(start, end, (k + 1) / bars)
+          const close = lerp(start, end, Math.min(bars, k + stride) / bars)
           const x = open.x + (Math.sign(end.x - start.x) * slot) / 2
           const wick = 5 + ((k * 7) % 9)
           const color = close.y <= open.y ? PROFIT : LOSS
