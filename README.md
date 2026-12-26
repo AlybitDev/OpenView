@@ -74,6 +74,10 @@ Early. Live crypto data, streaming, pan/zoom, drawing tools and the first indica
 | Measure | `Shift`+click twice |
 | Copy, paste, delete, undo | `Ctrl+C`, `Ctrl+V`, `Del`, `Ctrl+Z` |
 
+## Charts and indicators
+
+Candles, hollow candles, bars, Heikin Ashi, line, markers, step, area, HLC area, baseline, columns and high-low. Moving averages, Bollinger Bands, VWAP, RSI, Stochastic, ATR, MACD and volume. Timeframes from 1 minute to 1 week; the range buttons pick a fitting timeframe. The camera button saves the chart as a PNG.
+
 ## Drawing tools
 
 Lines, channels and pitchforks; the Fibonacci and Gann families; harmonic, Elliott and cycle patterns; long/short positions, ranges, anchored VWAP and volume profiles; brushes, shapes, arrows and text notes. Colour, width, line style, text and locking are editable per drawing. Drawings are stored per symbol and anchored to time and price, so they follow you across timeframes.

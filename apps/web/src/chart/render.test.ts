@@ -1,12 +1,41 @@
 import type { Candle } from './types'
 import { describe, expect, it } from 'vitest'
-import { barsIn, volumeBars } from './render.ts'
+import { barsIn, volumeBars, darkTheme, renderChart } from './render.ts'
 
 const plot = { x: 0, y: 0, width: 100, height: 100 }
 
 function candle(partial: Partial<Candle> = {}): Candle {
   return { time: 0, open: 100, high: 110, low: 90, close: 105, volume: 10, ...partial }
 }
+
+describe('live price tag', () => {
+  it('reads the real last bar when the series is restyled', () => {
+    const texts: string[] = []
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (target, name: string) => {
+        if (name in target) return target[name]
+        if (name === 'fillText') return (text: string) => texts.push(text)
+        return () => ({ width: 10, addColorStop: () => {} })
+      },
+    }) as unknown as CanvasRenderingContext2D
+    const bar = { time: 0, open: 100, high: 120, low: 90, close: 111, volume: 1 }
+    renderChart(ctx, {
+      width: 400,
+      height: 300,
+      plot: { x: 0, y: 0, width: 330, height: 270 },
+      candles: [{ ...bar, close: 105.5 }],
+      lastBar: bar,
+      from: 0,
+      to: 1,
+      extent: { min: 80, max: 130 },
+      priceTicks: [],
+      timeTicks: [],
+      theme: darkTheme,
+    })
+    expect(texts.some((text) => text.includes('111'))).toBe(true)
+    expect(texts.some((text) => text.includes('105'))).toBe(false)
+  })
+})
 
 describe('volumeBars', () => {
   it('scales the tallest bar to the pane and keeps the rest proportional', () => {

@@ -2,7 +2,7 @@ import type { PriceExtent } from './scales'
 
 /** A lower pane under the candles: an oscillator or a volume sub-chart. */
 export interface StudyPane {
-  id: 'rsi' | 'macd' | 'volume'
+  id: 'rsi' | 'macd' | 'volume' | 'stoch' | 'atr'
   label: string
   color: string
   /** Primary line values, one per candle. */

@@ -160,18 +160,6 @@
   font-size: 9px;
 }
 
-.trade-button {
-  margin-left: 4px;
-  padding: 6px 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: default;
-}
-
 .symbol-popover {
   display: grid;
   gap: 8px;
@@ -339,8 +327,7 @@
 }
 
 @media (max-width: 1180px) {
-  .layout-button,
-  .trade-button {
+  .layout-button {
     display: none;
   }
 }

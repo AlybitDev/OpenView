@@ -1,3 +1,4 @@
+import type { Interval } from '@openview/shared'
 import type { Candle, Viewport } from './types.ts'
 
 /** Range buttons under the chart, broadest last. */
@@ -66,4 +67,17 @@ export function rangeForPreset(candles: readonly Candle[], preset: RangePreset):
   const from = first === -1 ? 0 : first
   // Always keep at least one bar visible, even if the data is older than the span.
   return { from: Math.min(from, candles.length - 1), to: candles.length }
+}
+
+/** The bar size each range is read at, so long spans stay legible and cheap to load. */
+export const PRESET_INTERVAL: Record<RangePreset, Interval> = {
+  '1D': '1m',
+  '5D': '5m',
+  '1M': '30m',
+  '3M': '1h',
+  '6M': '2h',
+  YTD: '1d',
+  '1Y': '1d',
+  '5Y': '1w',
+  All: '1w',
 }

@@ -44,6 +44,7 @@ function setup(data: Partial<ChartData> = {}) {
     magnet: 'off',
     hidden: false,
     locked: false,
+    chartType: 'candles',
     ...data,
   }
   controller.update(input)
@@ -147,6 +148,21 @@ describe('ChartController views', () => {
     const { controller } = setup()
     controller.showFrom(0, 210_500)
     expect(controller.currentView.bars).toBeGreaterThan(210_500)
+  })
+
+  it('fits Heikin Ashi to the bars it paints, not the raw ones', () => {
+    // After a gap up, the smoothed bars trail far below the raw ones in view.
+    const gap = Array.from({ length: 28 }, (_, i) => {
+      const price = i < 20 ? 10 : 100
+      return { time: i * 60_000, open: price, high: price + 1, low: price - 1, close: price, volume: 1 }
+    })
+    const lowest = (chartType: 'candles' | 'heikin-ashi') => {
+      const { controller } = setup({ candles: gap, chartType })
+      controller.restoreView({ bars: 8, offset: 0 })
+      return controller['extent']().min
+    }
+    expect(lowest('candles')).toBeGreaterThan(90)
+    expect(lowest('heikin-ashi')).toBeLessThan(60)
   })
 
   it('reports scale mode changes made by commands', () => {

@@ -1,4 +1,6 @@
-/** Indicators are pure functions over closes, aligned 1:1 with the input. */
+import type { Candle } from './types'
+
+/** Indicators are pure functions, aligned 1:1 with the input. */
 export type Series = (number | null)[]
 
 /** Simple moving average; `null` until the window is full. */
@@ -145,4 +147,82 @@ export function macd(values: readonly number[], fast = 12, slow = 26, signalPeri
   })
 
   return { macd: line, signal, histogram }
+}
+
+export interface BollingerSeries {
+  upper: Series
+  middle: Series
+  lower: Series
+}
+
+/** A moving average with bands `width` standard deviations either side. */
+export function bollinger(values: readonly number[], period = 20, width = 2): BollingerSeries {
+  const middle = sma(values, period)
+  const upper: Series = []
+  const lower: Series = []
+  for (let index = 0; index < values.length; index += 1) {
+    const mean = middle[index]
+    if (mean === null || mean === undefined) {
+      upper.push(null)
+      lower.push(null)
+      continue
+    }
+    let squares = 0
+    for (let i = index - period + 1; i <= index; i += 1) squares += ((values[i] ?? 0) - mean) ** 2
+    const band = width * Math.sqrt(squares / period)
+    upper.push(mean + band)
+    lower.push(mean - band)
+  }
+  return { upper, middle, lower }
+}
+
+/** Volume-weighted average price, restarting each UTC day. */
+export function vwap(candles: readonly Candle[]): Series {
+  let day = -1
+  let traded = 0
+  let volume = 0
+  return candles.map((candle) => {
+    const current = Math.floor(candle.time / 86_400_000)
+    if (current !== day) {
+      day = current
+      traded = 0
+      volume = 0
+    }
+    traded += ((candle.high + candle.low + candle.close) / 3) * candle.volume
+    volume += candle.volume
+    return volume > 0 ? traded / volume : null
+  })
+}
+
+/** Where the close sits in the high-low range of the last `period` bars, 0..100. */
+export function stochastic(candles: readonly Candle[], period = 14, smoothing = 3): { k: Series; d: Series } {
+  const k: Series = candles.map((candle, index) => {
+    if (index < period - 1) return null
+    let low = Infinity
+    let high = -Infinity
+    for (let i = index - period + 1; i <= index; i += 1) {
+      low = Math.min(low, candles[i]?.low ?? low)
+      high = Math.max(high, candles[i]?.high ?? high)
+    }
+    return high === low ? 50 : ((candle.close - low) / (high - low)) * 100
+  })
+  const defined = k.filter((value): value is number => value !== null)
+  const smoothed = sma(defined, smoothing)
+  const offset = k.length - defined.length
+  return { k, d: k.map((_, index) => (index < offset ? null : (smoothed[index - offset] ?? null))) }
+}
+
+/** Average true range with Wilder's smoothing. */
+export function atr(candles: readonly Candle[], period = 14): Series {
+  let average = 0
+  return candles.map((candle, index) => {
+    const previous = candles[index - 1]?.close ?? candle.close
+    const range = Math.max(candle.high - candle.low, Math.abs(candle.high - previous), Math.abs(candle.low - previous))
+    if (index < period) {
+      average += range / period
+      return index === period - 1 ? average : null
+    }
+    average = (average * (period - 1) + range) / period
+    return average
+  })
 }

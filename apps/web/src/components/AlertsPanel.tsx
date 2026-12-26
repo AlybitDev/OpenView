@@ -124,12 +124,6 @@ export function AlertsPanel({
           <Icon name="plus" size={18} />
         </button>
         <div className="alert-toolbar-right">
-          <button type="button" className="panel-icon" aria-disabled="true" title="Search — not built yet">
-            <Icon name="search" size={16} />
-          </button>
-          <button type="button" className="panel-icon" aria-disabled="true" title="More — not built yet">
-            <Icon name="more" size={18} />
-          </button>
         </div>
       </div>
 

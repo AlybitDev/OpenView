@@ -1,6 +1,6 @@
 import type { Candle } from '@openview/shared'
 import { describe, expect, it } from 'vitest'
-import { presetCovered, presetCutoff, presetLost, rangeForPreset } from './ranges.ts'
+import { presetCovered, presetCutoff, presetLost, rangeForPreset, PRESET_INTERVAL, RANGE_PRESETS } from './ranges.ts'
 
 const HOUR = 60 * 60 * 1000
 const START = Date.UTC(2026, 10, 1)
@@ -88,5 +88,16 @@ describe('presetLost', () => {
   it('waits while history is loading or not there yet', () => {
     expect(presetLost(hourly(500), '1M', true)).toBe(false)
     expect(presetLost([], '1M', false)).toBe(false)
+  })
+})
+
+describe('PRESET_INTERVAL', () => {
+  it('keeps every range within a few thousand bars', () => {
+    const ms = { '1m': 1, '5m': 5, '30m': 30, '1h': 60, '2h': 120, '1d': 1440, '1w': 10080 } as Record<string, number>
+    const days = { '1D': 1, '5D': 5, '1M': 30, '3M': 90, '6M': 180, YTD: 366, '1Y': 365, '5Y': 1826 } as Record<string, number>
+    for (const preset of RANGE_PRESETS) {
+      if (preset === 'All') continue
+      expect(((days[preset] ?? 0) * 1440) / (ms[PRESET_INTERVAL[preset]] ?? 1)).toBeLessThanOrEqual(2200)
+    }
   })
 })

@@ -1,5 +1,6 @@
 import type { DrawingStore } from '../data/drawingStore'
 import { formatAdaptive, formatPrice } from '../lib/format'
+import { heikinAshi, type ChartType } from './chartTypes'
 import { barInterval, distance, indexToTime, timeToIndex } from './drawing/geometry'
 import { isDrawingKind, newDrawing, TOOLS } from './drawing/registry'
 import { handlesFor, hitShapes, paintShapes, shapesFor, toolEnv } from './drawing/render'
@@ -21,6 +22,7 @@ export interface ChartData {
   overlays: readonly OverlaySeries[]
   studies: readonly StudyPane[]
   countdown: string | undefined
+  chartType: ChartType
   tool: Tool
   magnet: MagnetMode
   hidden: boolean
@@ -78,6 +80,7 @@ export class ChartController {
     overlays: [],
     studies: [],
     countdown: undefined,
+    chartType: 'candles',
     tool: 'cursor',
     magnet: 'off',
     hidden: false,
@@ -97,6 +100,7 @@ export class ChartController {
   private hovered: string | null = null
   private hoverIndex: number | null = null
   private clipboard: Drawing | null = null
+  private smoothCache: { source: readonly Candle[]; result: Candle[] } | null = null
   private frame = 0
   private baseDirty = true
   private momentum = 0
@@ -313,10 +317,12 @@ export class ChartController {
 
   private extent(): PriceExtent {
     if (this.manual) return { ...this.manual, log: this.log }
-    const { candles, overlays } = this.data
+    const { candles, overlays, chartType } = this.data
+    // Fit what is painted: smoothed bars can reach beyond the raw ones.
+    const series = chartType === 'heikin-ashi' ? this.smoothed(candles) : candles
     const { from, to } = viewWindow(this.view, candles.length)
-    const visible = candles.slice(Math.max(0, Math.floor(from)), Math.max(0, Math.ceil(to)))
-    const auto = priceExtent(visible.length > 0 ? visible : candles.slice(-1))
+    const visible = series.slice(Math.max(0, Math.floor(from)), Math.max(0, Math.ceil(to)))
+    const auto = priceExtent(visible.length > 0 ? visible : series.slice(-1))
     for (const overlay of overlays) {
       for (let i = Math.max(0, Math.floor(from)); i < Math.min(to, overlay.values.length); i += 1) {
         const value = overlay.values[i]
@@ -824,7 +830,7 @@ export class ChartController {
   private paintBase(extent: PriceExtent): void {
     const ctx = this.context(this.base)
     if (!ctx) return
-    const { candles, overlays, studies, countdown } = this.data
+    const { candles, overlays, studies, countdown, chartType } = this.data
     if (candles.length === 0) {
       ctx.fillStyle = darkTheme.background
       ctx.fillRect(0, 0, this.width, this.height)
@@ -837,7 +843,8 @@ export class ChartController {
       width: this.width,
       height: this.height,
       plot,
-      candles,
+      // Smoothing restyles the series; drawings and the magnet keep real prices.
+      candles: chartType === 'heikin-ashi' ? this.smoothed(candles) : candles,
       from,
       to,
       extent,
@@ -852,8 +859,15 @@ export class ChartController {
       overlays,
       studies,
       countdown,
+      chartType,
+      lastBar: candles.at(-1),
       theme: darkTheme,
     })
+  }
+
+  private smoothed(candles: readonly Candle[]): readonly Candle[] {
+    if (this.smoothCache?.source !== candles) this.smoothCache = { source: candles, result: heikinAshi(candles) }
+    return this.smoothCache.result
   }
 
   private paintTop(extent: PriceExtent): void {
