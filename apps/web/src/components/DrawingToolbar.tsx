@@ -6,7 +6,7 @@ import { DrawingTextField } from './DrawingTextField'
 import { Icon } from './Icon'
 import './DrawingToolbar.css'
 
-const COLORS = ['#4c8dff', '#2ebd85', '#f6465d', '#ffd166', '#c77dff', '#45b7a8', '#f2a65a', '#e6edf3']
+const COLORS = ['#2962ff', '#26a69a', '#ef5350', '#ffd166', '#c77dff', '#45b7a8', '#f2a65a', '#d1d4dc']
 const WIDTHS = [1, 1.5, 2.5, 4, 8, 16]
 const STYLES: readonly LineStyle[] = ['solid', 'dashed', 'dotted']
 

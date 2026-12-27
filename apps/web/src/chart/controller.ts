@@ -8,7 +8,7 @@ import type { Anchor, Drawing, DrawingKind, Point, ToolEnv } from './drawing/typ
 import { plotRect, studyLayout } from './layout'
 import { darkTheme, renderChart, type OverlaySeries } from './render'
 import { clamp, niceTicks, priceExtent, yToPrice, type PlotRect, type PriceExtent } from './scales'
-import type { StudyPane } from './studies'
+import { paneStudies, type StudyPane } from './studies'
 import { formatCrosshairTime, timeTicks } from './timeAxis'
 import type { Candle } from './types'
 import { clampView, DEFAULT_VIEW, panView, viewWindow, zoomView, type View } from './viewport'
@@ -66,7 +66,7 @@ type Gesture =
 const CLICK_SLOP = 5
 const FRICTION = 0.92
 const FONT = '11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-const SELECTION = '#4c8dff'
+const SELECTION = '#2962ff'
 
 /**
  * Owns one chart's canvases and every input on them. The view lives here, not
@@ -312,7 +312,7 @@ export class ChartController {
   }
 
   private get main(): PlotRect {
-    return studyLayout(this.plot, this.data.studies.length).main
+    return studyLayout(this.plot, paneStudies(this.data.studies).length).main
   }
 
   private extent(): PriceExtent {

@@ -155,11 +155,11 @@
 
 .tool-row.is-current {
   background: #e8ecf4;
-  color: #12151c;
+  color: #131722;
 }
 
 .tool-row.is-current kbd {
-  color: #5c6270;
+  color: #5d606b;
 }
 
 .tool-row.is-planned {

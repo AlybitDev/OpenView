@@ -5,7 +5,7 @@ import { patternTools } from './tools/patterns'
 import { shapeTools } from './tools/shapes'
 import type { Drawing, DrawingKind, ToolDefinition } from './types'
 
-export const DEFAULT_COLOR = '#4c8dff'
+export const DEFAULT_COLOR = '#2962ff'
 
 /** Every drawing tool. The type check fails if a kind has no definition. */
 export const TOOLS: Record<DrawingKind, ToolDefinition> = {

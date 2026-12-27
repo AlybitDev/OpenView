@@ -119,8 +119,8 @@ function drawArea(ctx: CanvasRenderingContext2D, type: ChartType, input: SeriesI
     trace(ctx, input, first, end, close)
     closeTo(ctx, input, first, end, bottom)
     const gradient = ctx.createLinearGradient(0, input.plot.y, 0, bottom)
-    gradient.addColorStop(0, 'rgba(76, 141, 255, 0.34)')
-    gradient.addColorStop(1, 'rgba(76, 141, 255, 0)')
+    gradient.addColorStop(0, 'rgba(41, 98, 255, 0.34)')
+    gradient.addColorStop(1, 'rgba(41, 98, 255, 0)')
     ctx.fillStyle = gradient
     ctx.fill()
   }
@@ -154,7 +154,7 @@ function drawBaseline(ctx: CanvasRenderingContext2D, input: SeriesInput, first: 
     ctx.stroke()
     ctx.restore()
   }
-  ctx.strokeStyle = '#8a91a0'
+  ctx.strokeStyle = '#787b86'
   ctx.lineWidth = 1
   ctx.setLineDash([2, 3])
   ctx.beginPath()

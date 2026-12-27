@@ -3,8 +3,8 @@ import type { Handle, Point, Shape, ToolDefinition, ToolEnv } from '../types'
 import { moveText } from './lines'
 import { badge, fill, label, line, one, three, two } from './shared'
 
-const PROFIT = '#2ebd85'
-const LOSS = '#f6465d'
+const PROFIT = '#26a69a'
+const LOSS = '#ef5350'
 const PROFILE_ROWS = 24
 
 /**
@@ -39,7 +39,7 @@ function position(name: string, direction: 1 | -1): ToolDefinition {
       return [
         fill(box(target.y), PROFIT, 0.2),
         fill(box(stop.y), LOSS, 0.2),
-        line({ x: left, y: entry.y }, { x: right, y: entry.y }, { color: '#8b93a7', width: 1.5 }),
+        line({ x: left, y: entry.y }, { x: right, y: entry.y }, { color: '#787b86', width: 1.5 }),
         line({ x: left, y: target.y }, { x: right, y: target.y }, { color: PROFIT, width: 1 }),
         line({ x: left, y: stop.y }, { x: right, y: stop.y }, { color: LOSS, width: 1 }),
         badge({ x: center, y: target.y }, `Target ${env.formatPrice(target.price)} (${percent(reward)}%)`, PROFIT),

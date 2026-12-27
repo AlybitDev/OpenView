@@ -65,6 +65,7 @@ const OVERLAY_ITEMS: readonly { id: IndicatorId; color: string }[] = [
   { id: 'ema', color: '#f0b90b' },
   { id: 'bb', color: '#45b7a8' },
   { id: 'vwap', color: '#f06595' },
+  { id: 'volume', color: '#787b86' },
 ]
 
 const PANE_ITEMS: readonly { id: IndicatorId; color: string }[] = [
@@ -72,7 +73,6 @@ const PANE_ITEMS: readonly { id: IndicatorId; color: string }[] = [
   { id: 'stoch', color: '#f2a65a' },
   { id: 'atr', color: '#ef6f6c' },
   { id: 'macd', color: '#58a6ff' },
-  { id: 'volume', color: '#8a91a0' },
 ]
 
 /** Top chrome: symbol, interval, chart style, indicators and workspace actions. */

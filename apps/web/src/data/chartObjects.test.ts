@@ -55,7 +55,7 @@ describe('chartObjects', () => {
       kind: 'drawing',
       label: 'Trend line',
       drawingId: 'd1',
-      color: '#4c8dff',
+      color: '#2962ff',
     })
   })
 

@@ -2,11 +2,11 @@ import type { Handle, Point, Shape, Stroke, ToolDefinition } from '../types'
 
 /** Level colours for ratio tools; our own palette. */
 export const LEVEL_COLORS = [
-  '#8b93a7', '#ef6f6c', '#f2a65a', '#7bc86c', '#45b7a8', '#5aa9e6', '#8b93a7', '#7c83fd',
+  '#787b86', '#ef6f6c', '#f2a65a', '#7bc86c', '#45b7a8', '#5aa9e6', '#787b86', '#7c83fd',
   '#c77dff', '#f06595', '#ffd166',
 ]
 
-export const levelColor = (index: number): string => LEVEL_COLORS[index % LEVEL_COLORS.length] ?? '#8b93a7'
+export const levelColor = (index: number): string => LEVEL_COLORS[index % LEVEL_COLORS.length] ?? '#787b86'
 
 export const line = (a: Point, b: Point, options: Stroke & { extend?: 'a' | 'b' | 'both'; arrow?: boolean } = {}): Shape => ({
   type: 'line',

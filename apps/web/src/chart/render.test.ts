@@ -1,12 +1,67 @@
 import type { Candle } from './types'
 import { describe, expect, it } from 'vitest'
 import { barsIn, volumeBars, darkTheme, renderChart } from './render.ts'
+import { studyLayout } from './layout.ts'
 
 const plot = { x: 0, y: 0, width: 100, height: 100 }
 
 function candle(partial: Partial<Candle> = {}): Candle {
   return { time: 0, open: 100, high: 110, low: 90, close: 105, volume: 10, ...partial }
 }
+
+describe('volume overlay', () => {
+  const bar = { time: 0, open: 100, high: 120, low: 90, close: 111, volume: 5 }
+  const volume = { id: 'volume' as const, label: 'Volume', color: '#000', values: [5], bars: true }
+  const rsi = { id: 'rsi' as const, label: 'RSI 14', color: '#111', values: [50] }
+
+  /** The rectangles filled with the rising colour, i.e. the volume bars here. */
+  function volumeRects(studies: (typeof volume | typeof rsi)[]) {
+    const rects: { y: number; height: number }[] = []
+    const texts: string[] = []
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (target, name: string) => {
+        if (name in target) return target[name]
+        if (name === 'fillText') return (text: string) => texts.push(text)
+        if (name === 'fillRect') {
+          return (_x: number, y: number, _width: number, height: number) => {
+            if (target.globalAlpha === 0.5 && target.fillStyle === darkTheme.up) rects.push({ y, height })
+          }
+        }
+        return () => ({ width: 10, addColorStop: () => {} })
+      },
+    }) as unknown as CanvasRenderingContext2D
+    const plot = { x: 0, y: 0, width: 330, height: 270 }
+    renderChart(ctx, {
+      width: 400,
+      height: 300,
+      plot,
+      candles: [bar],
+      from: 0,
+      to: 1,
+      extent: { min: 80, max: 130 },
+      priceTicks: [],
+      timeTicks: [],
+      chartType: 'line',
+      studies,
+      theme: darkTheme,
+    })
+    const main = studyLayout(plot, studies.filter((study) => study.id !== 'volume').length).main
+    return { rects, texts, foot: main.y + main.height }
+  }
+
+  it('sits at the foot of the price pane only when enabled', () => {
+    expect(volumeRects([]).rects).toEqual([])
+    const { rects, foot } = volumeRects([volume])
+    expect(rects.map((rect) => rect.y + rect.height)).toEqual([foot])
+  })
+
+  it('stays in the price pane while RSI keeps its own', () => {
+    const { rects, texts, foot } = volumeRects([rsi, volume])
+    expect(foot).toBeLessThan(270)
+    expect(rects.map((rect) => rect.y + rect.height)).toEqual([foot])
+    expect(texts).toContain('RSI 14')
+  })
+})
 
 describe('live price tag', () => {
   it('reads the real last bar when the series is restyled', () => {
