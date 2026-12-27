@@ -31,7 +31,10 @@ import {
   type AlertTrigger,
   type PriceAlert,
 } from './data/alerts'
+import { AgentToast } from './components/AgentToast'
 import { drawingStore } from './data/drawingStore'
+import { patchPanes } from './data/agentCommands'
+import { useAgentBridge } from './hooks/useAgentBridge'
 import { fetchExchange, UNKNOWN_EXCHANGE } from './data/exchange'
 import {
   browserIndicatorStorage,
@@ -363,12 +366,12 @@ export default function App() {
   )
 
   function updateActivePane(patch: Partial<Pick<PaneConfig, 'symbol' | 'interval'>>, sync: boolean) {
-    const changed = new Set<string>()
-    const next = panes.map((pane, index) => {
-      if (index !== activeIndex && !sync) return pane
-      changed.add(pane.id)
-      return { ...pane, ...patch }
-    })
+    replacePanes(panes.map((pane, index) => (index !== activeIndex && !sync ? pane : { ...pane, ...patch })))
+  }
+
+  /** Swaps in edited panes and drops what was cached for the ones that changed. */
+  function replacePanes(next: PaneConfig[]) {
+    const changed = new Set(next.filter((pane, i) => pane !== panes[i]).map((pane) => pane.id))
     if (changed.size === 0) return
 
     setPanes(next)
@@ -549,6 +552,34 @@ export default function App() {
   function removeDrawing(id: string) {
     drawingStore.commit(symbol, drawings.filter((drawing) => drawing.id !== id || drawing.locked))
   }
+
+  const [agentNotice, setAgentNotice] = useState<{ id: number; message: string } | null>(null)
+  useAgentBridge({
+    symbol,
+    interval: timeframe,
+    candles: activeSnapshot?.candles ?? [],
+    store: drawingStore,
+    setChart(nextSymbol, nextInterval) {
+      const patch = {
+        ...(nextSymbol ? { symbol: nextSymbol } : {}),
+        ...(nextInterval ? { interval: nextInterval } : {}),
+      }
+      const next = patchPanes(panes, activeIndex, patch, layoutSync)
+      if (next.every((pane, i) => pane === panes[i])) return
+      setTool('cursor')
+      setRangeCommand(null)
+      replacePanes(next)
+    },
+    reveal(market, ids) {
+      // Drawings switched off would make the assistant look like it did nothing.
+      setDrawingsHidden(false)
+      for (const controller of controllers.current.values()) controller.reveal(market, ids)
+    },
+    notify(message) {
+      setAgentNotice((current) => ({ id: (current?.id ?? 0) + 1, message }))
+    },
+    newId: () => `ai-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+  })
 
   // A replaced pane can still finish an old command, so match the command itself.
   const handleRangeApplied = useCallback((paneId: string, nonce: number) => {
@@ -834,6 +865,7 @@ export default function App() {
           onClose={closeIndicatorSettings}
         />
       )}
+      {agentNotice && <AgentToast key={agentNotice.id} message={agentNotice.message} />}
     </div>
   )
 }

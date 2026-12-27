@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDrawingStore } from '../data/drawingStore'
+import { newDrawing } from './drawing/registry'
 import { ChartController, type ChartData, type ChartEvents } from './controller'
 import type { Candle } from './types'
 
@@ -105,6 +106,13 @@ describe('ChartController gestures', () => {
     fire('pointermove', 400, 250)
     fire('pointerup', 400, 250)
     expect(store.get('BTCUSDT')[0]?.points[0]?.price).toBeLessThan(before[0]?.points[0]?.price ?? 0)
+  })
+
+  it('hands a copy of an assistant drawing to the user', () => {
+    const { store, controller } = setup()
+    store.commit('BTCUSDT', [{ ...newDrawing('horizontal', [{ time: 1_000_000, price: 100 }], 'ai'), agent: true }])
+    controller.cloneSelected(store.get('BTCUSDT')[0])
+    expect(store.get('BTCUSDT')[1]?.agent).toBe(false)
   })
 
   it('pans by dragging empty space and reports the user view', () => {

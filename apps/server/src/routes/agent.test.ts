@@ -1,0 +1,180 @@
+import type { AgentRequest, Candle } from '@openview/shared'
+import { afterEach, describe, expect, it } from 'vitest'
+import Fastify, { type FastifyInstance } from 'fastify'
+import { AgentBridge } from '../agent/bridge.ts'
+import { findLevels } from '../agent/levels.ts'
+import { createServer } from '../app.ts'
+import { registerAgentRoutes } from './agent.ts'
+
+/** A zig-zag between 90 and 110, so both extremes are swung to repeatedly. */
+const candles: Candle[] = Array.from({ length: 120 }, (_, i) => {
+  const price = 100 + 10 * Math.sin((i / 20) * Math.PI * 2)
+  return { time: i * 60_000, open: price, high: price + 0.5, low: price - 0.5, close: price, volume: 1 }
+})
+const source = { fetchCandles: async () => candles }
+
+let app: FastifyInstance | undefined
+afterEach(async () => {
+  await app?.close()
+  app = undefined
+})
+
+const headers = { host: '127.0.0.1:8787', 'content-type': 'application/json' }
+const rpc = (method: string, params?: unknown) => ({ jsonrpc: '2.0', id: 1, method, params })
+
+/** A server with a fake chart that answers every command with what it received. */
+async function withChart(answer: (request: AgentRequest) => unknown = ({ command }) => command) {
+  const bridge = new AgentBridge(50)
+  bridge.connect({
+    id: 'tab',
+    send: (request) => queueMicrotask(() => bridge.reply({ id: request.id, ok: true, result: answer(request) })),
+  })
+  app = Fastify()
+  registerAgentRoutes(app, source, new Set(), bridge)
+  return app
+}
+
+async function call(server: FastifyInstance, name: string, args: unknown) {
+  const response = await server.inject({
+    method: 'POST',
+    url: '/mcp',
+    headers,
+    payload: rpc('tools/call', { name, arguments: args }),
+  })
+  const { result } = response.json()
+  return { isError: result.isError === true, text: result.content[0].text as string }
+}
+
+describe('MCP endpoint', () => {
+  it('completes the handshake and lists tools', async () => {
+    const server = await createServer({ candleSource: source })
+    app = server
+    const init = await server.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers,
+      payload: rpc('initialize', { protocolVersion: '2025-06-18' }),
+    })
+    expect(init.json().result.protocolVersion).toBe('2025-06-18')
+
+    const notified = await server.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers,
+      payload: { jsonrpc: '2.0', method: 'notifications/initialized' },
+    })
+    expect(notified.statusCode).toBe(202)
+
+    const listed = await server.inject({ method: 'POST', url: '/mcp', headers, payload: rpc('tools/list') })
+    expect(listed.json().result.tools.map((tool: { name: string }) => tool.name)).toContain('draw_levels')
+  })
+
+  it('turns away newer protocol versions so clients fall back', async () => {
+    const server = await withChart()
+    const response = await server.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers: { ...headers, 'mcp-protocol-version': '2026-07-28' },
+      payload: rpc('server/discover'),
+    })
+    expect(response.statusCode).toBe(400)
+  })
+
+  it.each([
+    ['a foreign origin', { ...headers, origin: 'https://evil.example' }, undefined, 403],
+    ['a rebound host', { ...headers, host: 'evil.example' }, undefined, 403],
+    ['a cross-site page', { ...headers, 'sec-fetch-site': 'cross-site' }, undefined, 403],
+    ['another machine', headers, '192.168.1.20', 403],
+    ['a preflight-free content type', { ...headers, 'content-type': 'text/plain' }, undefined, 415],
+  ])('rejects %s', async (_name, requestHeaders, remoteAddress, status) => {
+    const server = await createServer({ candleSource: source })
+    app = server
+    const response = await server.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers: requestHeaders,
+      payload: JSON.stringify(rpc('tools/list')),
+      ...(remoteAddress ? { remoteAddress } : {}),
+    })
+    expect(response.statusCode).toBe(status)
+  })
+
+  it('sends labelled, coloured levels to the chart', async () => {
+    const server = await withChart()
+    const { text } = await call(server, 'draw_levels', { symbol: 'btcusdt', levels: [{ price: 90, kind: 'support' }] })
+    expect(JSON.parse(text)).toEqual({
+      type: 'draw',
+      symbol: 'BTCUSDT',
+      drawings: [{ tool: 'horizontal', points: [{ price: 90 }], color: '#26a69a', text: 'Support' }],
+    })
+  })
+
+  it('accepts ISO times and reports bad input to the model', async () => {
+    const server = await withChart()
+    const drawn = await call(server, 'draw', {
+      drawings: [{ tool: 'trendline', points: [{ time: '1970-01-01T00:01:00Z', price: 1 }, { price: 2 }] }],
+    })
+    expect(JSON.parse(drawn.text).drawings[0].points).toEqual([{ time: 60_000, price: 1 }, { price: 2 }])
+    expect(await call(server, 'draw_levels', { levels: [{ price: -1 }] })).toMatchObject({ isError: true })
+  })
+
+  it.each([null, [], 'all', { id: 'x' }])('refuses remove_drawings arguments %j', async (args) => {
+    const server = await withChart()
+    expect(await call(server, 'remove_drawings', args)).toMatchObject({ isError: true })
+  })
+
+  it('reads candles for the open chart when none is named', async () => {
+    const server = await withChart(() => ({ symbol: 'ETHUSDT', interval: '1h' }))
+    const { text } = await call(server, 'find_levels', {})
+    expect(JSON.parse(text)).toMatchObject({ symbol: 'ETHUSDT', interval: '1h' })
+  })
+
+  it('says so when no chart is open', async () => {
+    app = await createServer({ candleSource: source })
+    expect((await call(app, 'get_chart', {})).text).toContain('No chart is open')
+  })
+})
+
+describe('AgentBridge', () => {
+  it('talks to the tab focused last and fails when it closes', async () => {
+    const bridge = new AgentBridge()
+    const seen: string[] = []
+    const disconnect = bridge.connect({ id: 'a', send: () => seen.push('a') })
+    bridge.connect({ id: 'b', send: () => seen.push('b') })
+    bridge.focus('a')
+    const pending = bridge.call({ type: 'get_chart' })
+    disconnect()
+    await expect(pending).rejects.toThrow('closed')
+    expect(seen).toEqual(['a'])
+  })
+})
+
+describe('background tabs', () => {
+  it('do not take over by connecting or reconnecting', () => {
+    const bridge = new AgentBridge(1)
+    const seen: string[] = []
+    const tab = (id: string) => ({ id, send: () => seen.push(id) })
+    bridge.connect(tab('a'))
+    bridge.focus('a')
+    const background = bridge.connect(tab('b'))
+    background()
+    bridge.connect(tab('b'))
+    void bridge.call({ type: 'get_chart' }).catch(() => {})
+    expect(seen).toEqual(['a'])
+  })
+})
+
+describe('findLevels', () => {
+  it('finds the swing extremes on each side of the price', () => {
+    const levels = findLevels(candles)
+    expect(levels.map((level) => [level.kind, Math.round(level.price)])).toEqual([
+      ['resistance', 111],
+      ['support', 90],
+    ])
+    expect(levels.every((level) => level.touches > 2)).toBe(true)
+  })
+
+  it('returns nothing without data', () => {
+    expect(findLevels([])).toEqual([])
+  })
+})

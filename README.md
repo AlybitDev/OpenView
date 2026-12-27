@@ -78,6 +78,26 @@ Early. Live crypto data, streaming, pan/zoom, drawing tools and the first indica
 
 Candles, hollow candles, bars, Heikin Ashi, line, markers, step, area, HLC area, baseline, columns and high-low. Moving averages, Bollinger Bands, VWAP, RSI, Stochastic, ATR, MACD and volume. Timeframes from 1 minute to 1 week; the range buttons pick a fitting timeframe. The camera button saves the chart as a PNG.
 
+## Talk to your chart (MCP)
+
+OpenView includes an [MCP](https://modelcontextprotocol.io/) server, so an AI assistant can read your chart and draw on it: support and resistance levels, trend lines, boxes, Fibonacci retracements or any other tool.
+
+1. Run OpenView (`npm run dev` or `npm run build && npm start`) and keep it open in a browser.
+2. Connect your assistant to `http://127.0.0.1:8787/mcp`. This repository already has the config for OpenCode (`opencode.json`) and Claude Code (`.mcp.json`), so starting either one in this folder is enough (Claude Code asks you to approve it once). Elsewhere:
+
+   ```bash
+   claude mcp add --transport http openview http://127.0.0.1:8787/mcp
+   opencode mcp add openview --url http://127.0.0.1:8787/mcp
+   ```
+
+3. Ask, for example: *"Find the main support and resistance levels and draw them"*, *"Draw a trend line under the last three lows"* or *"Switch to ETH on the 1 hour chart"*.
+
+AI drawings animate in and behave like your own: drag them, restyle them, or press Ctrl+Z. Asking the assistant to clear its drawings leaves yours alone.
+
+The connection has no password, so it only accepts requests from the same computer. Whatever the assistant reads (prices and your drawings) goes to the AI provider you use. Its levels are observations, not financial advice.
+
+![Assistant drawings](docs/assistant.png)
+
 ## Drawing tools
 
 Lines, channels and pitchforks; the Fibonacci and Gann families; harmonic, Elliott and cycle patterns; long/short positions, ranges, anchored VWAP and volume profiles; brushes, shapes, arrows and text notes. Colour, width, line style, text and locking are editable per drawing. Drawings are stored per symbol and anchored to time and price, so they follow you across timeframes.

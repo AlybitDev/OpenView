@@ -66,7 +66,9 @@ function range(a: Handle, b: Handle, env: ToolEnv, color: string, price: boolean
     shapes.push(line({ x: b.x, y: a.y }, { x: b.x, y: b.y }, { width: 1 }))
     shapes.push(line({ x: a.x, y: center.y }, { x: b.x, y: center.y }, { arrow: true, width: 1 }))
     let volume = 0
-    for (let i = Math.max(0, Math.round(Math.min(a.index, b.index))); i <= Math.round(Math.max(a.index, b.index)); i += 1) {
+    // Only loaded bars have volume; an anchor may sit arbitrarily far away.
+    const last = Math.min(env.candles.length - 1, Math.round(Math.max(a.index, b.index)))
+    for (let i = Math.max(0, Math.round(Math.min(a.index, b.index))); i <= last; i += 1) {
       volume += env.candles[i]?.volume ?? 0
     }
     texts.push(`${Math.round(b.index - a.index)} bars · vol ${Intl.NumberFormat('en', { notation: 'compact' }).format(volume)}`)

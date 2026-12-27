@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { ApiError } from './errors.ts'
 import type { CandleStreamHub } from './market/stream.ts'
 import type { CandleSource } from './market/types.ts'
+import { registerAgentRoutes } from './routes/agent.ts'
 import { registerCandleRoutes } from './routes/candles.ts'
 import { registerExchangeRoute } from './routes/exchange.ts'
 import { registerStreamRoute } from './routes/stream.ts'
@@ -51,6 +52,10 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
 
   if (liveStream) {
     registerStreamRoute(app, liveStream, activeStreams)
+  }
+
+  if (candleSource) {
+    registerAgentRoutes(app, candleSource, activeStreams)
   }
 
   // An open SSE response never completes on its own; end them before Fastify
