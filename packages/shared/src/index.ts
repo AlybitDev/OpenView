@@ -11,4 +11,14 @@ export type {
   Interval,
 } from './market.ts'
 export { INTERVALS, MAX_CANDLE_LIMIT, isInterval } from './market.ts'
-export type { AgentCommand, AgentDrawing, AgentReply, AgentRequest } from './agent.ts'
+export type {
+  AgentCommand,
+  AgentDrawing,
+  AgentReply,
+  AgentRequest,
+  AgentStatus,
+  ChatEvent,
+  ChatMessage,
+  WorkspaceAction,
+} from './agent.ts'
+export { WORKSPACE_ACTIONS } from './agent.ts'

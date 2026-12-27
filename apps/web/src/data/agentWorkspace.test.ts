@@ -1,0 +1,94 @@
+import { WORKSPACE_ACTIONS } from '@openview/shared'
+import { describe, expect, it, vi } from 'vitest'
+import { DEFAULT_LAYOUT_SYNC } from '../chart/layouts'
+import { newDrawing } from '../chart/drawing/registry'
+import { runWorkspaceAction, type AgentApp } from './agentWorkspace'
+import { createDrawingStore } from './drawingStore'
+import { defaultIndicatorSettings } from './indicatorSettings'
+
+function app(overrides: Partial<AgentApp> = {}): AgentApp {
+  return {
+    charts: [{ symbol: 'BTCUSDT', interval: '15m', replaying: false }],
+    active: 0,
+    sync: { ...DEFAULT_LAYOUT_SYNC, symbol: true },
+    chartType: 'candles',
+    indicators: defaultIndicatorSettings(),
+    watchlist: ['BTCUSDT'],
+    alerts: [],
+    savedLayouts: [],
+    panel: null,
+    drawing: { hidden: false, locked: false, magnet: 'off' },
+    store: createDrawingStore(null),
+    setCharts: vi.fn(),
+    setChartType: vi.fn(),
+    setIndicators: vi.fn(),
+    setWatchlist: vi.fn(),
+    setAlerts: vi.fn(),
+    setSavedLayouts: vi.fn(),
+    setPanel: vi.fn(),
+    setDrawing: vi.fn(),
+    view: () => undefined,
+    showRange: vi.fn(),
+    replay: vi.fn(),
+    screenshot: vi.fn(),
+    ...overrides,
+  }
+}
+
+const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']
+
+describe('runWorkspaceAction', () => {
+  it('knows every action in the wire contract', () => {
+    for (const action of WORKSPACE_ACTIONS) {
+      try {
+        runWorkspaceAction(action, {}, app())
+      } catch (error) {
+        expect(error).not.toBeInstanceOf(TypeError)
+      }
+    }
+  })
+
+  it('opens four different markets and unlinks the symbol', () => {
+    const target = app()
+    runWorkspaceAction('set_layout', { charts: symbols.map((symbol) => ({ symbol })) }, target)
+    expect(target.setCharts).toHaveBeenCalledWith(
+      symbols.map((symbol) => ({ symbol, interval: '15m' })),
+      0,
+      expect.objectContaining({ symbol: false }),
+    )
+  })
+
+  it('closes a numbered chart but never the last one', () => {
+    const charts = symbols.slice(0, 2).map((symbol) => ({ symbol, interval: '1h' as const, replaying: false }))
+    const target = app({ charts, active: 1 })
+    runWorkspaceAction('close_chart', { chart: 1 }, target)
+    expect(target.setCharts).toHaveBeenCalledWith([{ symbol: 'ETHUSDT', interval: '1h' }], 0)
+    expect(() => runWorkspaceAction('close_chart', {}, app())).toThrow('only chart')
+  })
+
+  it('refuses a grid size and a period the app does not allow', () => {
+    expect(() => runWorkspaceAction('set_layout', { count: 11 }, app())).toThrow('not 11')
+    const indicators = [{ id: 'rsi', period: 0 }]
+    expect(() => runWorkspaceAction('set_indicators', { indicators }, app())).toThrow('whole number')
+  })
+
+  it('sets indicators without touching the others', () => {
+    const target = app()
+    runWorkspaceAction('set_indicators', { indicators: [{ id: 'ema', enabled: true, period: 9 }] }, target)
+    const next = { ...defaultIndicatorSettings(), ema: { enabled: true, period: 9 } }
+    expect(target.setIndicators).toHaveBeenCalledWith(next)
+  })
+
+  it('moves drawings but leaves locked ones alone', () => {
+    const target = app()
+    const line = (id: string, locked = false) => ({
+      ...newDrawing('horizontal', [{ time: 1, price: 10 }], id),
+      locked,
+    })
+    target.store.commit('BTCUSDT', [line('a'), line('b', true)])
+    expect(runWorkspaceAction('update_drawings', { ids: ['a', 'b'], price_offset: 5 }, target)).toMatchObject({
+      updated: 1,
+    })
+    expect(target.store.get('BTCUSDT').map((d) => d.points[0]?.price)).toEqual([15, 10])
+  })
+})

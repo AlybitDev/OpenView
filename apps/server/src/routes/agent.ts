@@ -1,7 +1,9 @@
-import type { AgentReply } from '@openview/shared'
+import type { AgentReply, ChatEvent, ChatMessage } from '@openview/shared'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { AgentBridge } from '../agent/bridge.ts'
+import { runChat } from '../agent/chat.ts'
 import { handleMcp, PROTOCOL_VERSIONS } from '../agent/mcp.ts'
+import { agentStatus, type ProviderSetup } from '../agent/providers.ts'
 import { ApiError } from '../errors.ts'
 import type { CandleSource } from '../market/types.ts'
 
@@ -43,13 +45,69 @@ function isReply(body: unknown): body is AgentReply {
   return typeof reply?.id === 'string' && typeof reply.ok === 'boolean'
 }
 
-/** The MCP endpoint and the link to the open chart. */
+const MAX_HISTORY = 40
+
+function chatRequest(body: unknown): { client: string; messages: ChatMessage[] } | null {
+  const { client, messages } = (body ?? {}) as { client?: unknown; messages?: unknown }
+  if (typeof client !== 'string' || !Array.isArray(messages)) return null
+  const valid = messages.every((m: Partial<ChatMessage> | null) => {
+    return (m?.role === 'user' || m?.role === 'assistant') && typeof m.text === 'string' && m.text !== ''
+  })
+  const recent = (messages as ChatMessage[]).slice(-MAX_HISTORY)
+  // Model APIs want the conversation to start and end with the user.
+  while (recent[0]?.role === 'assistant') recent.shift()
+  return valid && recent.at(-1)?.role === 'user' ? { client, messages: recent } : null
+}
+
+/** The MCP endpoint, the chat panel and the link to the open chart. */
 export function registerAgentRoutes(
   app: FastifyInstance,
   candles: CandleSource,
   activeStreams: Set<() => void>,
   bridge = new AgentBridge(),
+  setup: ProviderSetup = { reason: 'No model is configured.' },
 ): void {
+  app.get('/api/agent/status', async (request) => {
+    assertLocal(request)
+    return agentStatus(setup)
+  })
+
+  // Spends the user's API credit, hence the same local-only check.
+  app.post('/api/agent/chat', async (request, reply) => {
+    assertLocal(request)
+    if (!('provider' in setup)) throw new ApiError('bad_request', setup.reason, 400)
+    const chat = chatRequest(request.body)
+    if (!chat) throw new ApiError('bad_request', 'Not a chat request.', 400)
+
+    reply.hijack()
+    reply.raw.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-cache' })
+    const stopped = new AbortController()
+    const stop = () => stopped.abort()
+    reply.raw.on('close', stop)
+    activeStreams.add(stop)
+    const emit = (event: ChatEvent) => {
+      if (!reply.raw.destroyed) reply.raw.write(`${JSON.stringify(event)}\n`)
+    }
+    try {
+      await runChat({
+        provider: setup.provider,
+        history: chat.messages,
+        // Act on the tab that asked, whichever one has focus by now.
+        context: { bridge: { call: (command) => bridge.call(command, chat.client) }, candles },
+        emit,
+        signal: stopped.signal,
+      })
+    } catch (error) {
+      if (!stopped.signal.aborted) {
+        request.log.error(error)
+        emit({ type: 'error', message: error instanceof Error ? error.message : 'The assistant failed' })
+      }
+    }
+    emit({ type: 'done' })
+    activeStreams.delete(stop)
+    reply.raw.end()
+  })
+
   app.get<{ Querystring: { client?: string } }>('/api/agent/stream', (request, reply) => {
     assertLocal(request)
     reply.hijack()

@@ -2,6 +2,7 @@ import type { Candle, Interval } from '@openview/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type { ChartController, MagnetMode, Tool } from '../chart/controller'
 import type { Drawing } from '../chart/drawing/types'
+import type { ReplayCommand } from '../data/agentWorkspace'
 import { atr, bollinger, ema, macd, rsi, sma, stochastic, vwap } from '../chart/indicators'
 import type { ChartType } from '../chart/chartTypes'
 import { presetCovered, presetCutoff, presetLost, rangeForPreset, type RangePreset } from '../chart/ranges'
@@ -78,8 +79,8 @@ interface ChartPaneProps {
   span?: number
   now: number
   chartType: ChartType
-  /** Bumped to start or stop bar replay on this pane. */
-  replayRequest: number
+  /** The latest replay request for this pane, from the top bar or the assistant. */
+  replayCommand?: ReplayCommand
   tool: Tool
   magnet: MagnetMode
   hidden: boolean
@@ -108,7 +109,7 @@ export function ChartPane({
   span,
   now,
   chartType,
-  replayRequest,
+  replayCommand,
   tool,
   magnet,
   hidden,
@@ -308,17 +309,34 @@ export function ChartPane({
     if (liveViewRef.current) controller?.restoreView(liveViewRef.current)
   }
 
-  // The top bar owns the Replay button; a request toggles this pane's replay.
-  const handledReplayRef = useRef(replayRequest)
+  // Replay is asked for from outside the pane: the top bar or the assistant.
+  const handledReplayRef = useRef(replayCommand?.nonce)
+  // Runs after every render and acts once per request, so it cannot loop.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (handledReplayRef.current === replayRequest) return
-    // Pressed before the candles arrived: stay pending until replay can start.
+    if (!replayCommand || handledReplayRef.current === replayCommand.nonce) return
+    const { action, speed } = replayCommand
+    if (action === 'stop' || (action === 'toggle' && replay)) {
+      handledReplayRef.current = replayCommand.nonce
+      // oxlint-disable-next-line react/set-state-in-effect
+      if (replay) stopReplay()
+      return
+    }
+    // Asked before the candles arrived: stay pending until replay can start.
     if (!replay && candles.length < 2) return
-    handledReplayRef.current = replayRequest
+    handledReplayRef.current = replayCommand.nonce
     // oxlint-disable-next-line react/set-state-in-effect
-    if (replay) stopReplay()
+    if (!replay) beginReplay()
     // oxlint-disable-next-line react/set-state-in-effect
-    else beginReplay()
+    setReplay((current) => {
+      if (!current) return current
+      const timed = speed ? setReplaySpeed(current, speed) : current
+      if (action === 'play') return { ...timed, playing: true }
+      if (action === 'pause') return { ...timed, playing: false }
+      if (action === 'forward') return stepReplay(timed, candles.length, 1)
+      if (action === 'back') return stepReplay(timed, candles.length, -1)
+      return timed
+    })
   })
 
   const replaying = replay !== null

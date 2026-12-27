@@ -40,8 +40,11 @@ export class AgentBridge {
     this.pending.get(reply.id)?.settle(reply)
   }
 
-  call(command: AgentCommand): Promise<unknown> {
-    const client = this.clients.find((other) => other.id === this.focused) ?? this.clients[0]
+  /** `clientId` pins the command to one tab; otherwise the focused one gets it. */
+  call(command: AgentCommand, clientId?: string): Promise<unknown> {
+    const client = clientId
+      ? this.clients.find((other) => other.id === clientId)
+      : (this.clients.find((other) => other.id === this.focused) ?? this.clients[0])
     if (!client) {
       return Promise.reject(new Error('No chart is open. Open OpenView in a browser and try again.'))
     }
