@@ -17,6 +17,8 @@ import type { SavedLayout } from '../data/savedLayouts'
 import { describeSymbol, symbolAccent } from '../data/symbols'
 import { intervalName } from '../lib/format'
 import type { SidePanelId } from '../sidePanels'
+import { themeStore } from '../data/theme'
+import { useTheme } from '../hooks/useTheme'
 import { Icon } from './Icon'
 import { LayoutMenu } from './LayoutMenu'
 import { Popover } from './Popover'
@@ -82,6 +84,9 @@ export function TopBar({
   onApplySavedLayout,
   onDeleteSavedLayout,
 }: TopBarProps) {
+  const theme = useTheme()
+  const themeLabel = theme === 'light' ? 'Dark theme' : 'White theme'
+  const toggleTheme = () => themeStore.set(theme === 'light' ? 'dark' : 'light')
   const [menu, setMenu] = useState<OpenMenu>(null)
   const symbolTriggerRef = useRef<HTMLButtonElement>(null)
   const layoutTriggerRef = useRef<HTMLButtonElement>(null)
@@ -418,6 +423,16 @@ export function TopBar({
         <button
           type="button"
           className="icon-button topbar-wide"
+          title={themeLabel}
+          aria-label={themeLabel}
+          onClick={toggleTheme}
+        >
+          <Icon name={theme === 'light' ? 'moon' : 'sun'} size={18} />
+        </button>
+
+        <button
+          type="button"
+          className="icon-button topbar-wide"
           title="Fullscreen"
           onClick={onFullscreen}
         >
@@ -508,6 +523,10 @@ export function TopBar({
             >
               <Icon name="indicator" size={16} />
               <span>Indicators…</span>
+            </button>
+            <button type="button" className="menu-row" onClick={toggleTheme}>
+              <Icon name={theme === 'light' ? 'moon' : 'sun'} size={17} />
+              <span>{themeLabel}</span>
             </button>
             <button
               type="button"

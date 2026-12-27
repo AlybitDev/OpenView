@@ -39,6 +39,7 @@ export type IconName =
   | 'lock'
   | 'magnet'
   | 'measure'
+  | 'moon'
   | 'more'
   | 'note'
   | 'patterns'
@@ -56,6 +57,7 @@ export type IconName =
   | 'star'
   | 'stepBack'
   | 'stepForward'
+  | 'sun'
   | 'target'
   | 'text'
   | 'trash'
@@ -95,6 +97,13 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <rect x="4" y="5" width="16" height="15" rx="2" />
       <path d="M4 10h16M8 3v4M16 3v4" />
+    </>
+  ),
+  moon: <path d="M20 14.5A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500Z" />,
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2.5M12 19v2.5M2.500 12H5M19 12h2.500M5.300 5.300 7 7M17 17l1.700 1.700M18.700 5.300 17 7M7 17l-1.700 1.700" />
     </>
   ),
   camera: (

@@ -13,7 +13,7 @@ export const MAX_INDICATORS = 20
 const STORAGE_KEY = 'openview:indicators:v2'
 /** Written by earlier versions. Read once, never changed, so going back works. */
 const LEGACY_KEY = 'openview:indicators'
-const COLORS = ['#2962ff', '#f0b90b', '#e879f9', '#22d3ee', '#a3e635', '#fb923c', '#f472b6', '#34d399']
+const COLORS = ['#2962ff', '#f0b90b', '#e879f9', '#0891b2', '#65a30d', '#fb923c', '#f472b6', '#34d399']
 
 export interface StorageLike {
   getItem(key: string): string | null

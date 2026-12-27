@@ -377,6 +377,7 @@ function workspaceTools(): Tool[] {
         clear: flag,
       },
     ),
+    tool('set_theme', 'Switch between the dark and the white glass theme.', { theme: choice('dark', 'light') }, ['theme']),
     tool('list_indicators', 'The indicators available, with their settings and defaults.', { query: text }),
     tool(
       'control_view',
