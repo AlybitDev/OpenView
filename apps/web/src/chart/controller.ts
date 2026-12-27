@@ -314,6 +314,11 @@ export class ChartController {
     canvas.width = this.base.width
     canvas.height = this.base.height
     const ctx = canvas.getContext('2d')
+    if (ctx) {
+      // A saved picture needs the backdrop the screen gets from the page.
+      ctx.fillStyle = darkTheme.background
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
     ctx?.drawImage(this.base, 0, 0)
     ctx?.drawImage(this.top, 0, 0)
     return canvas
@@ -846,8 +851,7 @@ export class ChartController {
     if (!ctx) return
     const { candles, overlays, studies, countdown, chartType } = this.data
     if (candles.length === 0) {
-      ctx.fillStyle = darkTheme.background
-      ctx.fillRect(0, 0, this.width, this.height)
+      ctx.clearRect(0, 0, this.width, this.height)
       return
     }
     const { from, to } = viewWindow(this.view, candles.length)
