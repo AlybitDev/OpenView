@@ -20,6 +20,5 @@ describe('settle', () => {
     const never = () => new Promise<void>(() => {})
     await expect(settle(Promise.resolve({ ok: true }), () => false, never)).resolves.toEqual({ ok: true })
     await expect(settle(Promise.reject(new Error('replaced')), () => true, never)).rejects.toThrow('replaced')
-    await expect(settle(never(), () => true, async () => {})).rejects.toThrow('not shown')
   })
 })

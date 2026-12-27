@@ -363,7 +363,9 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
     }
     const index = chartIndex(args.chart, app)
     // Replay needs a bar to step from and one to step to.
-    if (action !== 'stop' && (app.charts[index]?.candles?.length ?? 0) < 2) throw new Error('That chart is still loading.')
+    // A running replay has its own series and may be showing just one bar.
+    const chart = app.charts[index]
+    if (action !== 'stop' && !chart?.replaying && (chart?.candles?.length ?? 0) < 2) throw new Error('That chart is still loading.')
     app.replay(index, action, speed)
     return ok
   },

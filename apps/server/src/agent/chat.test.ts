@@ -166,13 +166,36 @@ describe('key transport', () => {
 })
 
 describe('stopping during a candle load', () => {
-  it('does not wait for the exchange', async () => {
-    const stop = new AbortController()
+  const getCandles = () => {
     const tool = TOOLS.find((candidate) => candidate.name === 'get_candles')
     if (!tool) throw new Error('get_candles is missing')
-    const waiting = callTool(tool, { symbol: 'BTCUSDT', interval: '1h' }, {
-      bridge: { call: async () => null },
-      candles: { fetchCandles: () => new Promise<never>(() => {}) },
+    return tool
+  }
+  const never = <T>() => new Promise<T>(() => {})
+  const market = { symbol: 'BTCUSDT', interval: '1h' }
+
+  it('ends only the stopped caller of a shared load', async () => {
+    const shared = never<never>()
+    const stops = [new AbortController(), new AbortController()]
+    let secondEnded = false
+    const [first, second] = stops.map((stop) =>
+      callTool(getCandles(), market, {
+        bridge: { call: async () => null },
+        candles: { fetchCandles: () => shared },
+        signal: stop.signal,
+      }),
+    )
+    void second?.finally(() => (secondEnded = true)).catch(() => {})
+    stops[0]?.abort()
+    await expect(first).rejects.toThrow()
+    expect(secondEnded).toBe(false)
+  })
+
+  it('does not wait for the open chart either', async () => {
+    const stop = new AbortController()
+    const waiting = callTool(getCandles(), {}, {
+      bridge: { call: () => never() },
+      candles: { fetchCandles: async () => [] },
       signal: stop.signal,
     })
     stop.abort()

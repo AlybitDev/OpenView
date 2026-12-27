@@ -370,7 +370,16 @@ export function ChartPane({
   // A range can change the interval, so it waits for that series to arrive.
   const ready = candles.length > 0
   useEffect(() => {
-    if (!rangeCommand || !controller || !ready) return
+    if (!rangeCommand) {
+      // A withdrawn command must not move the chart when its history arrives.
+      if (pendingRangeRef.current !== null) {
+        pendingRangeRef.current = null
+        generationRef.current += 1
+        cancelHistory()
+      }
+      return
+    }
+    if (!controller || !ready) return
     const { preset: wanted, nonce } = rangeCommand
     const generation = (generationRef.current += 1)
     cancelHistory()

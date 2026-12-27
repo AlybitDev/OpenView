@@ -37,6 +37,7 @@ import { withPaneIds, type ReplayAction, type ReplayCommand } from './data/agent
 import { AgentPanel } from './components/AgentPanel'
 import { useAgentChat } from './hooks/useAgentChat'
 import { initialPanel, savePanel } from './data/panelChoice'
+import { createRangeWaiter } from './data/rangeWaiter'
 import { useAgentBridge } from './hooks/useAgentBridge'
 import { fetchExchange, UNKNOWN_EXCHANGE } from './data/exchange'
 import {
@@ -99,14 +100,11 @@ export default function App() {
   const [snapshots, setSnapshots] = useState<Record<string, PaneSnapshot>>({})
   const [rangeCommand, setRangeCommand] = useState<RangeCommand | null>(null)
   const rangeNonce = useRef(0)
-  /** The assistant's range request, until it is shown or replaced. */
-  const rangeWaiter = useRef<{ nonce: number; done: (applied: boolean) => void } | null>(null)
-  useEffect(() => {
-    const waiter = rangeWaiter.current
-    if (!waiter || rangeCommand?.nonce === waiter.nonce) return
-    rangeWaiter.current = null
-    waiter.done(false)
-  }, [rangeCommand])
+  // A command dropped here is also dropped by its pane, so it cannot apply later.
+  const [rangeWaiter] = useState(() =>
+    createRangeWaiter((nonce) => setRangeCommand((current) => (current?.nonce === nonce ? null : current))),
+  )
+  useEffect(() => rangeWaiter.changed(rangeCommand?.nonce), [rangeWaiter, rangeCommand])
   const replayingRef = useRef(new Set<string>())
 
   const [tool, setTool] = useState<Tool>('cursor')
@@ -637,14 +635,7 @@ export default function App() {
         setTool(next.hidden || next.locked ? 'cursor' : next.tool)
       },
       view: (index) => controllers.current.get(panes[index]?.id ?? ''),
-      showRange(range) {
-        const nonce = handleRange(range)
-        return new Promise((resolve, reject) => {
-          const done = (applied: boolean) =>
-            applied ? resolve() : reject(new Error('The chart was moved before the range could be shown.'))
-          rangeWaiter.current = { nonce, done }
-        })
-      },
+      showRange: (range) => rangeWaiter.wait(handleRange(range)),
       replay(index, action, speed) {
         const pane = panes[index]
         if (pane) sendReplay(pane.id, action, speed)
@@ -655,15 +646,11 @@ export default function App() {
 
   // A replaced pane can still finish an old command, so match the command itself.
   const handleRangeApplied = useCallback((paneId: string, nonce: number, applied: boolean) => {
-    const waiter = rangeWaiter.current
-    if (waiter?.nonce === nonce) {
-      rangeWaiter.current = null
-      waiter.done(applied)
-    }
+    rangeWaiter.finished(nonce, applied)
     setRangeCommand((current) =>
       current && current.paneId === paneId && current.nonce === nonce ? null : current,
     )
-  }, [])
+  }, [rangeWaiter])
 
   const handleReplayChange = useCallback((paneId: string, replaying: boolean) => {
     if (replaying) replayingRef.current.add(paneId)

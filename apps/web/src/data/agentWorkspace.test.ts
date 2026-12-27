@@ -116,7 +116,10 @@ describe('runWorkspaceAction', () => {
       expect(() => runWorkspaceAction('update_drawings', { ids: ['a'], ...change }, target)).toThrow()
     }
     expect(() => runWorkspaceAction('replay', { action: 'play' }, target)).toThrow('loading')
-    expect(() => runWorkspaceAction('save_screenshot', {}, app({ screenshot: () => false }))).toThrow('loading')
+    const loaded = [{ symbol: 'BTCUSDT', interval: '1h' as const, replaying: false, candles: [{ time: 1, open: 1, high: 1, low: 1, close: 1, volume: 1 }] }]
+    const screenshot = vi.fn(() => false)
+    expect(() => runWorkspaceAction('save_screenshot', {}, app({ charts: loaded, screenshot }))).toThrow('loading')
+    expect(screenshot).toHaveBeenCalled()
   })
 
   it('finds a saved layout however its name is spaced', () => {
@@ -156,5 +159,12 @@ describe('runWorkspaceAction', () => {
     expect(screenshot).not.toHaveBeenCalled()
     const one = app({ charts: [{ ...chart, candles: [candle], lastCandle: candle }] })
     expect(() => runWorkspaceAction('replay', { action: 'start' }, one)).toThrow('loading')
+  })
+
+  it('keeps replay controls working while only the first candle is shown', () => {
+    const candles = [{ time: 1, open: 1, high: 1, low: 1, close: 1, volume: 1 }]
+    const target = app({ charts: [{ symbol: 'BTCUSDT', interval: '1h', replaying: true, candles }] })
+    runWorkspaceAction('replay', { action: 'forward' }, target)
+    expect(target.replay).toHaveBeenCalledWith(0, 'forward', undefined)
   })
 })

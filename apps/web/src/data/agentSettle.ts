@@ -12,13 +12,8 @@ export async function settle(
   pause: (ms: number) => Promise<void> = sleep,
   now: () => number = Date.now,
 ): Promise<unknown> {
-  // A range reports its own completion, or that something replaced it.
-  if (result instanceof Promise) {
-    const late = pause(LOAD_WAIT_MS).then(() => {
-      throw new Error('Older history is still loading, so the range is not shown yet.')
-    })
-    return Promise.race([result, late])
-  }
+  // A range reports its own completion, within its own time limit.
+  if (result instanceof Promise) return result
   await pause(60)
   const deadline = now() + LOAD_WAIT_MS
   while (!ready() && now() < deadline) await pause(100)

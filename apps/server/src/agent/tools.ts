@@ -100,7 +100,8 @@ async function loadCandles(args: Args, context: ToolContext) {
   let symbol = optionalSymbol(args)
   let interval = optionalInterval(args)
   if (!symbol || !interval) {
-    const chart = (await context.bridge.call({ type: 'get_chart' })) as { symbol: string; interval: Interval }
+    const asking = context.bridge.call({ type: 'get_chart' })
+    const chart = (await abortable(asking, context.signal)) as { symbol: string; interval: Interval }
     symbol ??= chart.symbol
     interval ??= chart.interval
   }
