@@ -153,4 +153,10 @@ option {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+
+  /* These two set their own tint rather than using the tokens above. */
+  .side-panel,
+  .chart-message {
+    background: #171b26;
+  }
 }
