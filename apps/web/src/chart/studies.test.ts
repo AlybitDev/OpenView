@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { studyExtent, type StudyPane } from './studies.ts'
+import { paneStudies, studyExtent, type StudyPane } from './studies.ts'
 
 const base: StudyPane = {
   id: 'rsi',
@@ -45,5 +45,12 @@ describe('studyExtent', () => {
 
   it('falls back to a unit range when nothing is defined', () => {
     expect(studyExtent({ ...base, values: [null, null] }, 0, 2)).toEqual({ min: 0, max: 1 })
+  })
+})
+
+describe('paneStudies', () => {
+  it('leaves volume out, since it is drawn over the price', () => {
+    const study = (id: 'volume' | 'rsi') => ({ id, label: id, color: '#000', values: [] })
+    expect(paneStudies([study('volume'), study('rsi')]).map((pane) => pane.id)).toEqual(['rsi'])
   })
 })

@@ -8,6 +8,9 @@
 
 .workspace {
   display: flex;
+  gap: 4px;
+  border-top: 4px solid var(--border);
+  background: var(--border);
   flex: 1;
   min-height: 0;
 }
@@ -24,7 +27,7 @@
   display: grid;
   flex: 1;
   min-height: 0;
-  gap: 1px;
+  gap: 4px;
   background: var(--border);
 }
 
@@ -49,7 +52,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: rgb(217 221 229 / 28%);
+  color: rgb(209 212 220 / 28%);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;

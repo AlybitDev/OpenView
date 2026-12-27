@@ -62,8 +62,8 @@ export const shapeTools = {
     { type: 'path', points: arrowOutline(a, b), closed: true, fill: drawing.color, alpha: 0.9 },
   ]),
   arrow: two('Arrow', (a, b) => [line(a, b, { arrow: true })]),
-  'arrow-up': marker('Arrow mark up', 1, '#2ebd85'),
-  'arrow-down': marker('Arrow mark down', -1, '#f6465d'),
+  'arrow-up': marker('Arrow mark up', 1, '#26a69a'),
+  'arrow-down': marker('Arrow mark down', -1, '#ef5350'),
 
   rectangle: two('Rectangle', (a, b, _h, _env, drawing) => [closed([a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }], drawing.color)]),
   'rotated-rectangle': three('Rotated rectangle', (a, b, c, _h, _env, drawing) => {
@@ -114,7 +114,7 @@ export const shapeTools = {
     h[0]
       ? [
           { type: 'path', points: arc(h[0], 5, 5), closed: true, fill: drawing.color, alpha: 1 },
-          label({ x: h[0].x + 10, y: h[0].y }, drawing.text || 'Note', { background: '#262c38', color: '#e6edf3', align: 'left' }),
+          label({ x: h[0].x + 10, y: h[0].y }, drawing.text || 'Note', { background: '#2a2e39', color: '#d1d4dc', align: 'left' }),
         ]
       : [],
   ),
@@ -136,7 +136,7 @@ export const shapeTools = {
     return [
       line(a, head, { width: 2 }),
       { type: 'path', points: arc(head, 7, 7), closed: true, fill: drawing.color, alpha: 1 },
-      label({ x: head.x, y: head.y - 18 }, drawing.text ?? '', { background: '#262c38', color: '#e6edf3' }),
+      label({ x: head.x, y: head.y - 18 }, drawing.text ?? '', { background: '#2a2e39', color: '#d1d4dc' }),
     ]
   }),
   callout: note(

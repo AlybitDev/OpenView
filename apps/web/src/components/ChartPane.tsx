@@ -248,7 +248,7 @@ export function ChartPane({
       list.push({
         id: 'stoch',
         label: `Stoch ${indicators.stoch.period}`,
-        color: '#4c8dff',
+        color: '#2962ff',
         signalColor: '#f2a65a',
         values: result.k,
         signal: result.d,
@@ -263,7 +263,7 @@ export function ChartPane({
       list.push({
         id: 'volume',
         label: 'Volume',
-        color: '#8a91a0',
+        color: '#787b86',
         values: shown.map((entry) => entry.volume),
         bars: true,
       })

@@ -65,7 +65,7 @@
   gap: 5px;
   padding: 1px 7px;
   border-radius: 3px;
-  background: rgb(46 189 133 / 12%);
+  background: rgb(38 166 154 / 12%);
   color: var(--up);
   font-size: 10.5px;
   line-height: 17px;
@@ -84,7 +84,7 @@
 }
 
 .status-badge.is-offline {
-  background: rgb(246 70 93 / 12%);
+  background: rgb(239 83 80 / 12%);
   color: var(--down);
 }
 
@@ -98,7 +98,7 @@
 }
 
 .source-badge.is-replay {
-  background: rgb(76 141 255 / 14%);
+  background: rgb(41 98 255 / 14%);
   color: var(--focus);
 }
 

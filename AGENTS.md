@@ -8,7 +8,7 @@ OpenView is an open-source, browser-based charting platform: candlestick and lin
 
 ### Rules of origin (non-negotiable)
 
-- **Clean-room implementation.** Never copy TradingView source code, minified bundles, assets, icons, fonts, colour palettes, or proprietary market data. Read their docs and public UI for behaviour; write our own code.
+- **Clean-room implementation.** Never copy TradingView source code, minified bundles, assets, icons, fonts, or proprietary market data. The dark theme deliberately uses the familiar colours of that workflow (maintainer decision). Read their docs and public UI for behaviour; write our own code.
 - **No borrowed branding.** The UI must not use the "TradingView" name, logo, or trade dress. Refer to it descriptively in docs only ("TradingView-compatible workflow").
 - **Permissive dependencies only.** MIT, Apache-2.0, BSD, ISC. No GPL/AGPL/SSPL without an explicit maintainer decision, and never a dependency that ships our code as a closed product.
 - **Data sources must be licensed.** Do not scrape or redistribute exchanges' proprietary feeds. Use public/licensed APIs and let users bring their own keys.

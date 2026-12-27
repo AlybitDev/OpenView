@@ -4,7 +4,7 @@ import type { Candle } from './types'
 import { candleWidth, clamp, indexToX, priceToY, type PlotRect, type PriceExtent } from './scales'
 import type { TimeTick } from './timeAxis'
 import { studyLayout } from './layout'
-import { studyExtent, type StudyPane } from './studies'
+import { paneStudies, studyExtent, type StudyPane } from './studies'
 import { formatCompact, formatPrice } from '../lib/format'
 
 export interface ChartTheme {
@@ -20,15 +20,15 @@ export interface ChartTheme {
 }
 
 export const darkTheme: ChartTheme = {
-  background: '#0e1116',
-  grid: 'rgba(138, 145, 160, 0.1)',
-  border: '#222835',
-  label: '#d9dde5',
-  labelBackground: '#262c38',
-  up: '#2ebd85',
-  down: '#f6465d',
-  crosshair: 'rgba(217, 221, 229, 0.35)',
-  text: '#8a91a0',
+  background: '#131722',
+  grid: 'rgba(42, 46, 57, 0.6)',
+  border: '#2a2e39',
+  label: '#d1d4dc',
+  labelBackground: '#363a45',
+  up: '#26a69a',
+  down: '#ef5350',
+  crosshair: '#9598a1',
+  text: '#787b86',
 }
 
 export interface OverlaySeries {
@@ -86,7 +86,8 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
     theme,
   } = input
 
-  const { main, studies: studyRects } = studyLayout(plot, studies.length)
+  const panes = paneStudies(studies)
+  const { main, studies: studyRects } = studyLayout(plot, panes.length)
 
   ctx.save()
   ctx.fillStyle = theme.background
@@ -96,6 +97,8 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
 
   drawPriceGrid(ctx, main, extent, priceTicks, theme)
   drawTimeAxis(ctx, plot, from, to, timeTicks, theme)
+  // Volume sits behind the price, along the foot of the main pane.
+  if (panes.length !== studies.length) drawVolume(ctx, main, candles, from, to, main.height * VOLUME_SHARE, theme)
   drawSeries(ctx, input.chartType ?? 'candles', {
     plot: main,
     candles,
@@ -104,15 +107,15 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
     extent,
     up: theme.up,
     down: theme.down,
-    line: '#4c8dff',
+    line: '#2962ff',
     background: theme.background,
   })
   if (overlays.length > 0) drawOverlays(ctx, main, overlays, extent, from, to)
   drawAxisBorder(ctx, main, theme)
 
-  for (let index = 0; index < studies.length; index += 1) {
+  for (let index = 0; index < panes.length; index += 1) {
     const pane = studyRects[index]
-    const study = studies[index]
+    const study = panes[index]
     if (!pane || !study) continue
     drawStudy(ctx, pane, study, candles, from, to, theme)
     drawAxisBorder(ctx, pane, theme)
@@ -206,7 +209,7 @@ export function volumeBars(
 
   const baseline = plot.y + plot.height
   const slot = plot.width / Math.max(1, to - from)
-  const width = Math.max(1, Math.round(Math.min(6, slot * 0.62)))
+  const width = Math.max(1, Math.round(slot * 0.7))
   const bars: VolumeBar[] = []
 
   for (let index = first; index < end; index += 1) {
@@ -223,6 +226,29 @@ export function volumeBars(
   }
 
   return bars
+}
+
+const VOLUME_SHARE = 0.18
+
+function drawVolume(
+  ctx: CanvasRenderingContext2D,
+  plot: PlotRect,
+  candles: readonly Candle[],
+  from: number,
+  to: number,
+  height: number,
+  theme: ChartTheme,
+): void {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(plot.x, plot.y, plot.width, plot.height)
+  ctx.clip()
+  ctx.globalAlpha = 0.5
+  for (const bar of volumeBars(candles, from, to, plot, height)) {
+    ctx.fillStyle = bar.up ? theme.up : theme.down
+    ctx.fillRect(bar.x, bar.y, bar.width, bar.height)
+  }
+  ctx.restore()
 }
 
 function drawStudy(
@@ -253,14 +279,7 @@ function drawStudy(
   ctx.stroke()
 
   if (study.bars) {
-    const bars = volumeBars(candles, from, to, pane, pane.height)
-    ctx.save()
-    ctx.globalAlpha = 0.45
-    for (const bar of bars) {
-      ctx.fillStyle = bar.up ? theme.up : theme.down
-      ctx.fillRect(bar.x, bar.y, bar.width, bar.height)
-    }
-    ctx.restore()
+    drawVolume(ctx, pane, candles, from, to, pane.height, theme)
   } else {
     const zero = priceToY(0, extent, pane)
     const width = Math.max(1, Math.round(candleWidth(pane, to - from) * 0.6))

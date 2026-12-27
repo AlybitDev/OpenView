@@ -1,20 +1,20 @@
 :root {
-  /* Chart and chrome surfaces: our own dark palette, not a borrowed theme. */
-  --bg: #0e1116;
-  --bg-bar: #10141b;
-  --bg-panel: #171b23;
-  --bg-elevated: #1c212b;
-  --bg-active: #262c38;
-  --border: #222835;
-  --border-strong: #313848;
+  /* Chart and chrome surfaces: the classic dark trading palette. */
+  --bg: #131722;
+  --bg-bar: #131722;
+  --bg-panel: #1e222d;
+  --bg-elevated: #1e222d;
+  --bg-active: #2a2e39;
+  --border: #2a2e39;
+  --border-strong: #434651;
 
-  --text: #d9dde5;
-  --text-muted: #8a91a0;
-  --text-dim: #5f6675;
+  --text: #d1d4dc;
+  --text-muted: #787b86;
+  --text-dim: #5d606b;
 
-  --up: #2ebd85;
-  --down: #f6465d;
-  --focus: #4c8dff;
+  --up: #26a69a;
+  --down: #ef5350;
+  --focus: #2962ff;
 
   /* Room reserved at the bottom of a phone for the primary navigation. */
   --mobile-nav-height: calc(56px + env(safe-area-inset-bottom, 0px));

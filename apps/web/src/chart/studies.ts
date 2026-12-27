@@ -20,6 +20,11 @@ export interface StudyPane {
   bars?: boolean
 }
 
+/** Studies that need a pane of their own; volume is drawn over the price. */
+export function paneStudies(studies: readonly StudyPane[]): readonly StudyPane[] {
+  return studies.filter((study) => study.id !== 'volume')
+}
+
 /**
  * Vertical range for a study pane over the visible window. Auto-fit panes pad
  * the extremes; histogram panes always include zero so the bars share a
