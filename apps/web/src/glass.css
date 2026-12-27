@@ -240,6 +240,10 @@ option {
     --glass: #fff;
     --glass-float: #fff;
   }
+
+  :root[data-theme='light'] :is(.side-panel, .chart-message) {
+    background: #fff;
+  }
 }
 
 /* The cross-fade between the two. */
