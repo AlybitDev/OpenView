@@ -105,7 +105,7 @@ describe('saved layout storage', () => {
         { ...layout({ id: 'bad-panes' }), panes: [{ symbol: 'NOPE', interval: '15m' }] },
         {
           ...layout({ id: 'bad-count' }),
-          panes: Array.from({ length: 11 }, () => ({ symbol: 'BTCUSDT', interval: '15m' })),
+          panes: Array.from({ length: 17 }, () => ({ symbol: 'BTCUSDT', interval: '15m' })),
         },
         layout({ id: 'duplicate', name: 'Duplicate' }),
         layout({ id: 'duplicate', name: 'Again' }),
@@ -149,5 +149,12 @@ describe('saved layout storage', () => {
     }
     expect(loadSavedLayouts(blocked)).toEqual([])
     expect(() => saveSavedLayouts(blocked, [layout()])).not.toThrow()
+  })
+})
+
+describe('normaliseLayoutName', () => {
+  it('gives the same name when applied twice to a name cut at a space', () => {
+    const once = normaliseLayoutName(`${'a'.repeat(31)}  b`)
+    expect(normaliseLayoutName(once)).toBe(once)
   })
 })

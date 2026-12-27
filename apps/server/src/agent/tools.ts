@@ -1,17 +1,25 @@
-import { INTERVALS, isInterval, type AgentDrawing, type Interval } from '@openview/shared'
+import {
+  INTERVALS,
+  isInterval,
+  type AgentDrawing,
+  type Interval,
+  type WorkspaceAction,
+} from '@openview/shared'
 import { parseCandlesQuery } from '../market/query.ts'
 import type { CandleSource } from '../market/types.ts'
 import type { AgentBridge } from './bridge.ts'
 import { findLevels } from './levels.ts'
 
 export interface ToolContext {
-  bridge: AgentBridge
+  bridge: Pick<AgentBridge, 'call'>
+  /** Set by the chat panel, so Stop also ends work in progress. */
+  signal?: AbortSignal
   candles: CandleSource
 }
 
 type Args = Record<string, unknown>
 
-interface Tool {
+export interface Tool {
   name: string
   description: string
   inputSchema: { type: 'object'; properties: Args; required?: string[] }
@@ -76,18 +84,33 @@ function drawing(raw: Args): AgentDrawing {
   }
 }
 
+/** Stops this caller waiting; the load itself is shared and carries on. */
+function abortable<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return work
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason)
+    if (signal.aborted) stop()
+    else signal.addEventListener('abort', stop, { once: true })
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
 /** Reads candles for the arguments, defaulting to what the open chart shows. */
 async function loadCandles(args: Args, context: ToolContext) {
   let symbol = optionalSymbol(args)
   let interval = optionalInterval(args)
   if (!symbol || !interval) {
-    const chart = (await context.bridge.call({ type: 'get_chart' })) as { symbol: string; interval: Interval }
+    const asking = context.bridge.call({ type: 'get_chart' })
+    const chart = (await abortable(asking, context.signal)) as { symbol: string; interval: Interval }
     symbol ??= chart.symbol
     interval ??= chart.interval
   }
-  const query = parseCandlesQuery({ symbol, interval, limit: args.limit ?? 300 })
+  context.signal?.throwIfAborted()
+  const endTime = time(args.end_time)
+  const query = parseCandlesQuery({ symbol, interval, limit: args.limit ?? 300, endTime })
   if (!query.ok) throw new Error(query.message)
-  return { symbol, interval, candles: await context.candles.fetchCandles(query.value) }
+  const loading = context.candles.fetchCandles(query.value)
+  return { symbol, interval, candles: await abortable(loading, context.signal) }
 }
 
 const symbolProperty = { type: 'string', description: 'Market such as BTCUSDT. Defaults to the open chart.' }
@@ -106,7 +129,12 @@ export const TOOLS: Tool[] = [
     description: 'OHLCV bars as [time ms, open, high, low, close, volume], oldest first.',
     inputSchema: {
       type: 'object',
-      properties: { symbol: symbolProperty, interval: intervalProperty, limit: limitProperty },
+      properties: {
+        symbol: symbolProperty,
+        interval: intervalProperty,
+        limit: limitProperty,
+        end_time: { type: ['number', 'string'], description: 'Latest bar time, to page back through history.' },
+      },
     },
     run: async (args, context) => {
       const { symbol, interval, candles } = await loadCandles(args, context)
@@ -245,15 +273,188 @@ export const TOOLS: Tool[] = [
       return bridge.call({ type: 'remove', ...(symbol ? { symbol } : {}), ...(ids ? { ids } : {}) })
     },
   },
-  {
-    name: 'set_chart',
-    description: 'Switch the open chart to another market or interval.',
-    inputSchema: { type: 'object', properties: { symbol: symbolProperty, interval: intervalProperty } },
-    run: (args, { bridge }) => {
-      const symbol = optionalSymbol(args)
-      const interval = optionalInterval(args)
-      if (!symbol && !interval) throw new Error('pass a symbol, an interval, or both')
-      return bridge.call({ type: 'set_chart', ...(symbol ? { symbol } : {}), ...(interval ? { interval } : {}) })
-    },
-  },
+  ...workspaceTools(),
 ]
+
+/** Validates a call and runs it; both the MCP endpoint and the chat use this. */
+export async function callTool(tool: Tool, args: unknown, context: ToolContext): Promise<unknown> {
+  // A misspelled or mistyped argument must not silently widen what a tool does.
+  if (!isRecord(args)) throw new Error('arguments must be an object')
+  const unknown = Object.keys(args).filter((key) => !(key in tool.inputSchema.properties))
+  if (unknown.length > 0) throw new Error(`Unknown argument: ${unknown.join(', ')}`)
+  return tool.run(args, context)
+}
+
+/** Tools the browser carries out; it owns the state, so it checks the values. */
+function workspaceTools(): Tool[] {
+  const chart = { type: 'integer', minimum: 1, description: 'Chart number from get_workspace; default the active one.' }
+  const text = { type: 'string' }
+  const flag = { type: 'boolean' }
+  const number = { type: 'number' }
+  const texts = { type: 'array', items: text }
+  const choice = (...values: string[]) => ({ type: 'string', enum: values })
+  const market = {
+    type: 'object',
+    properties: { symbol: symbolProperty, interval: intervalProperty },
+  }
+
+  const tool = (
+    name: WorkspaceAction,
+    description: string,
+    properties: Args = {},
+    required: string[] = [],
+  ): Tool => ({
+    name,
+    description,
+    inputSchema: { type: 'object', properties, ...(required.length > 0 ? { required } : {}) },
+    run: (args, { bridge }) => bridge.call({ type: 'workspace', action: name, args }),
+  })
+
+  return [
+    tool(
+      'get_workspace',
+      'Everything on screen: open charts with their latest indicator values, chart style, indicators, watchlist, alerts, saved layouts, open panel and replay.',
+    ),
+    tool('set_chart', 'Switch a chart to another market or interval.', {
+      symbol: symbolProperty,
+      interval: intervalProperty,
+      chart,
+    }),
+    tool(
+      'set_layout',
+      'Arrange several charts at once, e.g. four markets in a grid. Any number of charts from 1 to 16.',
+      {
+        count: { type: 'integer', description: 'Number of charts; default the length of charts.' },
+        charts: { type: 'array', items: market, description: 'Market and interval per chart, in order.' },
+        sync_symbol: flag,
+        sync_interval: flag,
+      },
+    ),
+    tool('open_chart', 'Add one more chart to the grid and make it active.', {
+      symbol: symbolProperty,
+      interval: intervalProperty,
+    }),
+    tool('close_chart', 'Close one chart.', { chart }),
+    tool('focus_chart', 'Make a chart the active one.', { chart }, ['chart']),
+    tool(
+      'set_chart_type',
+      'Change how price is drawn.',
+      {
+        type: choice(
+          'candles',
+          'hollow',
+          'bars',
+          'heikin-ashi',
+          'line',
+          'line-markers',
+          'step',
+          'area',
+          'hlc-area',
+          'baseline',
+          'columns',
+          'high-low',
+        ),
+      },
+      ['type'],
+    ),
+    tool(
+      'set_indicators',
+      'Turn indicators on or off and set their periods.',
+      {
+        indicators: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: choice('sma', 'ema', 'bb', 'vwap', 'rsi', 'stoch', 'atr', 'macd', 'volume'),
+              enabled: flag,
+              period: number,
+              fast: number,
+              slow: number,
+              signal: number,
+            },
+            required: ['id'],
+          },
+        },
+      },
+      ['indicators'],
+    ),
+    tool(
+      'control_view',
+      'Zoom, scroll or rescale a chart. scroll: negative bars go back in time.',
+      {
+        action: choice('zoom_in', 'zoom_out', 'scroll', 'reset', 'auto_scale', 'log_scale', 'linear_scale'),
+        bars: number,
+        chart,
+      },
+      ['action'],
+    ),
+    tool(
+      'set_range',
+      'Show a time span on the active chart (switches to a fitting interval).',
+      { range: choice('1D', '5D', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'All') },
+      ['range'],
+    ),
+    tool(
+      'replay',
+      'Bar replay on a chart: start or stop it, play, pause, step, or set the speed.',
+      { action: choice('start', 'stop', 'play', 'pause', 'forward', 'back', 'speed'), speed: number, chart },
+      ['action'],
+    ),
+    tool('manage_watchlist', 'Add or remove watchlist symbols.', { add: texts, remove: texts }),
+    tool('manage_alerts', 'Create price alerts or delete them by id.', {
+      create: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { symbol: symbolProperty, price: number, condition: choice('crossing', 'above', 'below') },
+          required: ['price'],
+        },
+      },
+      remove: texts,
+    }),
+    tool(
+      'manage_layouts',
+      'Save the current grid under a name, or apply or delete a saved one.',
+      { action: choice('save', 'apply', 'delete'), name: text },
+      ['action', 'name'],
+    ),
+    tool(
+      'update_drawings',
+      'Restyle, relabel, lock or move drawings by id.',
+      {
+        symbol: symbolProperty,
+        ids: texts,
+        color: text,
+        width: number,
+        style: choice('solid', 'dashed', 'dotted'),
+        text,
+        locked: flag,
+        price_offset: { type: 'number', description: 'Move up (positive) or down by this much.' },
+        time_offset_ms: number,
+      },
+      ['ids'],
+    ),
+    tool('history', 'Undo or redo the last drawing change.', { action: choice('undo', 'redo'), symbol: symbolProperty }, [
+      'action',
+    ]),
+    tool('drawing_settings', 'Hide or lock all drawings, set the magnet, or hand the user a drawing tool.', {
+      tool: { type: 'string', description: 'cursor, measure, eraser, or a tool id from list_tools.' },
+      keep_drawing: flag,
+      hidden: flag,
+      locked: flag,
+      magnet: choice('off', 'weak', 'strong'),
+    }),
+    tool(
+      'show_panel',
+      'Open a side panel, or close it with "none".',
+      { panel: choice('watchlist', 'alerts', 'objects', 'agent', 'none'), width: number },
+      ['panel'],
+    ),
+    tool('save_screenshot', 'Download the active chart as a PNG.'),
+    tool('search_symbols', 'The markets the symbol picker offers; any other exchange symbol also works.', {
+      query: text,
+      category: choice('all', 'majors', 'layer1', 'defi', 'meme', 'stablecoins'),
+    }),
+  ]
+}

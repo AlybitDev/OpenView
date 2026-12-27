@@ -2,7 +2,10 @@ import type { Candle, Interval } from '@openview/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { describeError, fetchCandles } from '../data/api.ts'
 import { fetchOlderCandles, HISTORY_PAGE_SIZE, mergeOlderCandles } from '../data/history.ts'
-import { applyCandle, parseLiveCandle } from '../data/liveCandles.ts'
+import { applyCandle } from '../data/liveCandles.ts'
+import { subscribeLive, type StreamStatus } from '../data/liveStream.ts'
+
+export type { StreamStatus } from '../data/liveStream.ts'
 
 export interface UseCandlesOptions {
   symbol: string
@@ -30,9 +33,6 @@ export interface CandlesState {
   cancelHistory: () => void
   reload: () => void
 }
-
-/** `connecting` covers both the first connect and EventSource's own retries. */
-export type StreamStatus = 'connecting' | 'live' | 'offline'
 
 interface Result {
   /** Request this result belongs to; anything else means a request is in flight. */
@@ -153,26 +153,24 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
   useEffect(() => {
     const controller = new AbortController()
 
-    let source: EventSource | null = null
+    let unsubscribe: (() => void) | null = null
 
     fetchCandles({ symbol, interval, limit, signal: controller.signal })
       .then((response) => {
         if (controller.signal.aborted) return
         setResult({ key: requestKey, candles: response.candles, error: null })
-        source = openLiveStream(
-          symbol,
-          interval,
-          (candle) => {
+        unsubscribe = subscribeLive(symbol, interval, {
+          onCandle(candle) {
             setResult((current) =>
               current.key === requestKey
                 ? { ...current, candles: applyCandle(current.candles, candle) }
                 : current,
             )
           },
-          () => setRequestNonce((value) => value + 1),
-          (status) => setStreamState({ key: requestKey, status }),
-        )
-        if (!source) setStreamState({ key: requestKey, status: 'offline' })
+          onResync: () => setRequestNonce((value) => value + 1),
+          onStatus: (status) => setStreamState({ key: requestKey, status }),
+        })
+        if (!unsubscribe) setStreamState({ key: requestKey, status: 'offline' })
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return
@@ -182,7 +180,7 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
 
     return () => {
       controller.abort()
-      source?.close()
+      unsubscribe?.()
       historyAbortRef.current?.abort()
       historyAbortRef.current = null
       setLoadingHistory(false)
@@ -198,45 +196,5 @@ export function useCandles({ symbol, interval, limit = 500 }: UseCandlesOptions)
     loadOlderUntil,
     cancelHistory,
     reload,
-  }
-}
-
-/**
- * Subscribes to `/api/stream` for live candle updates. Returns null when
- * `EventSource` is unavailable (tests, older runtimes) or the stream cannot be
- * created; the chart still works, just without live ticks.
- */
-function openLiveStream(
-  symbol: string,
-  interval: string,
-  onCandle: (candle: Candle) => void,
-  onResync: () => void,
-  onStatus: (status: StreamStatus) => void,
-): EventSource | null {
-  if (typeof EventSource === 'undefined') return null
-
-  try {
-    const source = new EventSource(
-      `/api/stream?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`,
-    )
-    source.onmessage = (event: MessageEvent<string>) => {
-      const candle = parseLiveCandle(event.data)
-      if (candle) onCandle(candle)
-    }
-    // The upstream reconnected: candles may have been missed, so reload history.
-    source.addEventListener('resync', onResync)
-
-    // EventSource also reconnects on its own (server restart, stalled client);
-    // the first open is the initial connection, later ones mean a gap.
-    let opened = false
-    source.onopen = () => {
-      onStatus('live')
-      if (opened) onResync()
-      opened = true
-    }
-    source.onerror = () => onStatus('offline')
-    return source
-  } catch {
-    return null
   }
 }

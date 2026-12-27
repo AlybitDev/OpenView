@@ -1,6 +1,10 @@
 # OpenView
 
-An open-source, self-hosted charting platform for crypto markets. Candlestick and line charts, technical indicators, drawing tools and watchlists — rendered on Canvas 2D, with market data fetched by a local server rather than the browser.
+**A charting platform made for people and AI agents to work together.** You and the assistant share one screen: anything you can do by hand, you can also ask for, and you see everything it does. Its drawings can be adjusted and undone like your own.
+
+Open-source and self-hosted, for crypto markets: candlestick and line charts, technical indicators, drawing tools, watchlists, alerts, bar replay and multi-chart layouts, rendered on Canvas 2D, with market data fetched by a local server rather than the browser.
+
+![The assistant panel beside four charts, with indicators and support levels it added](docs/agent-panel.png)
 
 OpenView is an independent, clean-room implementation. It is not affiliated with, endorsed by, or derived from TradingView.
 
@@ -30,15 +34,15 @@ npm run build
 npm start          # http://127.0.0.1:8787
 ```
 
-Environment: `PORT` (default `8787`), `HOST` (default `127.0.0.1`), `EXCHANGE` (`binance` or `binance_us`, default `binance`). Nothing is sent to a hosted service — the server talks to the exchange, your browser only talks to the server.
+Environment: `PORT` (default `8787`), `HOST` (default `127.0.0.1`), `EXCHANGE` (`binance` or `binance_us`, default `binance`). A `.env` file in the repository root is read at start. The server talks to the exchange and, only if you set up the assistant, to your model provider; your browser only talks to the server.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
 | `apps/web` | Vite + React app: chart engine, drawing tools, UI |
-| `apps/server` | Fastify API: market data adapters, cache, live stream, static hosting |
-| `packages/shared` | Wire contract shared by both sides (`Candle`, `Interval`) |
+| `apps/server` | Fastify API: market data adapters, cache, live stream, assistant and MCP, static hosting |
+| `packages/shared` | Wire contract shared by both sides (candles, agent commands) |
 
 ## Data
 
@@ -56,7 +60,7 @@ Public market data needs no API keys. Adding an exchange with a different wire f
 
 ## Status
 
-Early. Live crypto data, streaming, pan/zoom, drawing tools and the first indicators work. Expect breaking changes.
+Early. Live crypto data, drawing tools, indicators, layouts and the assistant work. Expect breaking changes.
 
 ## Using the chart
 
@@ -78,11 +82,27 @@ Early. Live crypto data, streaming, pan/zoom, drawing tools and the first indica
 
 Candles, hollow candles, bars, Heikin Ashi, line, markers, step, area, HLC area, baseline, columns and high-low. Moving averages, Bollinger Bands, VWAP, RSI, Stochastic, ATR, MACD and volume. Timeframes from 1 minute to 1 week; the range buttons pick a fitting timeframe. The camera button saves the chart as a PNG.
 
-## Talk to your chart (MCP)
+## Work with an agent
 
-OpenView includes an [MCP](https://modelcontextprotocol.io/) server, so an AI assistant can read your chart and draw on it: support and resistance levels, trend lines, boxes, Fibonacci retracements or any other tool.
+There are two ways in, and both use the same actions.
 
-1. Run OpenView (`npm run dev` or `npm run build && npm start`) and keep it open in a browser.
+### The assistant panel
+
+Copy `.env.example` to `.env`, set one of these and restart:
+
+| Model | Settings |
+| --- | --- |
+| Anthropic | `ANTHROPIC_API_KEY` (model `claude-opus-5-6` unless `AGENT_MODEL` says otherwise) |
+| OpenAI-compatible | `OPENAI_API_KEY`, `AGENT_MODEL`, and `OPENAI_BASE_URL` if not OpenAI |
+| Local, through Ollama | `OPENAI_BASE_URL=http://localhost:11434/v1` and `AGENT_MODEL`, a model that supports tools |
+
+The panel is on the right (on a phone, under Menu). The key stays on the server. Your messages and whatever the assistant reads from the screen go to the provider you chose, and are billed by it.
+
+### Your own agent, over MCP
+
+OpenView includes an [MCP](https://modelcontextprotocol.io/) server, so Claude Code, OpenCode or any MCP client can work the charts without a key in OpenView.
+
+1. Run OpenView and keep it open in a browser.
 2. Connect your assistant to `http://127.0.0.1:8787/mcp`. This repository already has the config for OpenCode (`opencode.json`) and Claude Code (`.mcp.json`), so starting either one in this folder is enough (Claude Code asks you to approve it once). Elsewhere:
 
    ```bash
@@ -90,11 +110,17 @@ OpenView includes an [MCP](https://modelcontextprotocol.io/) server, so an AI as
    opencode mcp add openview --url http://127.0.0.1:8787/mcp
    ```
 
-3. Ask, for example: *"Find the main support and resistance levels and draw them"*, *"Draw a trend line under the last three lows"* or *"Switch to ETH on the 1 hour chart"*.
+### What to ask
 
-AI drawings animate in and behave like your own: drag them, restyle them, or press Ctrl+Z. Asking the assistant to clear its drawings leaves yours alone.
+- *"Open a chart for every major on the 1 hour"*
+- *"Find the main support and resistance levels and draw them"*
+- *"Add RSI and a 21 EMA, and alert me if BTC crosses 70,000"*
+- *"Replay this chart at 2x"*
+- *"Save this as my morning layout"*
 
-The connection has no password, so it only accepts requests from the same computer. Whatever the assistant reads (prices and your drawings) goes to the AI provider you use. Its levels are observations, not financial advice.
+An agent can switch markets and timeframes, open, close and arrange charts, change the chart style and indicators, zoom and scroll, read candles, draw and edit drawings, undo and redo, run replay, and manage the watchlist, alerts and saved layouts. It can open any number of charts from 1 to 16, read indicator values, search markets and hand you a drawing tool. Full screen is the one thing it cannot do, because browsers require your own click.
+
+AI drawings animate in and behave like your own: drag them, restyle them, or press Ctrl+Z. Undo covers drawings only: an alert or saved layout the assistant deletes because you asked is gone. The endpoints have no password, so they only accept requests from the same computer. Levels and patterns are observations, not financial advice, and nothing here places trades.
 
 ![Assistant drawings](docs/assistant.png)
 

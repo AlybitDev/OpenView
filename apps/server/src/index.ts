@@ -1,3 +1,4 @@
+import { providerFromEnv } from './agent/providers.ts'
 import { createServer } from './app.ts'
 import { loadConfig } from './config.ts'
 import { createCandleService } from './market/candles.ts'
@@ -23,6 +24,7 @@ const liveStream = createCandleStreamHub({
 
 const app = await createServer({
   ...config,
+  agent: providerFromEnv(process.env),
   exchange: exchangeSummary(exchange),
   candleSource,
   liveStream,

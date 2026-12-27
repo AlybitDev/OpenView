@@ -2,9 +2,10 @@ import type { Candle, Interval } from '@openview/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type { ChartController, MagnetMode, Tool } from '../chart/controller'
 import type { Drawing } from '../chart/drawing/types'
+import type { ReplayCommand } from '../data/agentWorkspace'
 import { atr, bollinger, ema, macd, rsi, sma, stochastic, vwap } from '../chart/indicators'
 import type { ChartType } from '../chart/chartTypes'
-import { presetCovered, presetCutoff, presetLost, rangeForPreset, type RangePreset } from '../chart/ranges'
+import { presetCovered, presetCutoff, presetLost, showPreset, type RangePreset } from '../chart/ranges'
 import {
   advanceReplay,
   REPLAY_SPEEDS,
@@ -67,6 +68,8 @@ export interface RangeCommand {
   paneId: string
   preset: RangePreset
   nonce: number
+  /** Aborted at once when the request is given up, ahead of any re-render. */
+  withdrawal: AbortController
 }
 
 interface ChartPaneProps {
@@ -78,8 +81,8 @@ interface ChartPaneProps {
   span?: number
   now: number
   chartType: ChartType
-  /** Bumped to start or stop bar replay on this pane. */
-  replayRequest: number
+  /** The latest replay request for this pane, from the top bar or the assistant. */
+  replayCommand?: ReplayCommand
   tool: Tool
   magnet: MagnetMode
   hidden: boolean
@@ -89,7 +92,8 @@ interface ChartPaneProps {
   rangeCommand?: RangeCommand | null
   onActivate: (paneId: string) => void
   onSnapshot: (paneId: string, snapshot: PaneSnapshot) => void
-  onRangeApplied: (paneId: string, nonce: number) => void
+  /** `applied` is false when the user moved the chart before it could be. */
+  onRangeApplied: (paneId: string, nonce: number, applied: boolean) => void
   onReplayChange: (paneId: string, replaying: boolean) => void
   onController: (paneId: string, controller: ChartController | null) => void
   onToolDone: () => void
@@ -108,7 +112,7 @@ export function ChartPane({
   span,
   now,
   chartType,
-  replayRequest,
+  replayCommand,
   tool,
   magnet,
   hidden,
@@ -157,6 +161,8 @@ export function ChartPane({
   /** Bumped by anything that should win over a range still loading. */
   const generationRef = useRef(0)
   const pagingRef = useRef(false)
+  /** The range command still loading its history. */
+  const pendingRangeRef = useRef<number | null>(null)
 
   function loadMore() {
     const oldest = candlesRef.current[0]
@@ -308,17 +314,36 @@ export function ChartPane({
     if (liveViewRef.current) controller?.restoreView(liveViewRef.current)
   }
 
-  // The top bar owns the Replay button; a request toggles this pane's replay.
-  const handledReplayRef = useRef(replayRequest)
+  // Replay is asked for from outside the pane: the top bar or the assistant.
+  const handledReplayRef = useRef(replayCommand?.nonce)
+  // Runs after every render and acts once per request, so it cannot loop.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (handledReplayRef.current === replayRequest) return
-    // Pressed before the candles arrived: stay pending until replay can start.
+    if (!replayCommand || handledReplayRef.current === replayCommand.nonce) return
+    const { action, speed } = replayCommand
+    if (action === 'stop' || (action === 'toggle' && replay)) {
+      handledReplayRef.current = replayCommand.nonce
+      // oxlint-disable-next-line react/set-state-in-effect
+      if (replay) stopReplay()
+      return
+    }
+    // Asked before the candles arrived: stay pending until replay can start.
     if (!replay && candles.length < 2) return
-    handledReplayRef.current = replayRequest
+    handledReplayRef.current = replayCommand.nonce
     // oxlint-disable-next-line react/set-state-in-effect
-    if (replay) stopReplay()
+    if (!replay) beginReplay()
+    // Live candles can be empty during a resync; a running replay has its own.
+    const length = replay ? replayCandles.length : candles.length
     // oxlint-disable-next-line react/set-state-in-effect
-    else beginReplay()
+    setReplay((current) => {
+      if (!current) return current
+      const timed = speed ? setReplaySpeed(current, speed) : current
+      if (action === 'play') return { ...timed, playing: true }
+      if (action === 'pause') return { ...timed, playing: false }
+      if (action === 'forward') return stepReplay(timed, length, 1)
+      if (action === 'back') return stepReplay(timed, length, -1)
+      return timed
+    })
   })
 
   const replaying = replay !== null
@@ -347,17 +372,27 @@ export function ChartPane({
   // A range can change the interval, so it waits for that series to arrive.
   const ready = candles.length > 0
   useEffect(() => {
-    if (!rangeCommand || !controller || !ready) return
-    const { preset: wanted, nonce } = rangeCommand
+    if (!rangeCommand) {
+      // A withdrawn command must not move the chart when its history arrives.
+      if (pendingRangeRef.current !== null) {
+        pendingRangeRef.current = null
+        generationRef.current += 1
+        cancelHistory()
+      }
+      return
+    }
+    if (!controller || !ready) return
+    const { preset: wanted, nonce, withdrawal } = rangeCommand
     const generation = (generationRef.current += 1)
     cancelHistory()
+    pendingRangeRef.current = nonce
 
     const apply = (series: readonly Candle[]) => {
-      const range = rangeForPreset(series, wanted)
-      if (range) controller.showFrom(range.from, series.length)
+      if (!showPreset(controller, series, wanted, withdrawal.signal)) return
       // A short series must not claim a span it cannot show.
       setPreset(presetCovered(series, wanted) ? wanted : null)
-      onRangeApplied(paneId, nonce)
+      pendingRangeRef.current = null
+      onRangeApplied(paneId, nonce, true)
     }
 
     const series = replay ? replayCandles.slice(0, replay.cursor + 1) : candlesRef.current
@@ -417,6 +452,10 @@ export function ChartPane({
             // A manual pan or zoom wins over a preset still fetching history.
             generationRef.current += 1
             setPreset(null)
+            if (pendingRangeRef.current !== null) {
+              onRangeApplied(paneId, pendingRangeRef.current, false)
+              pendingRangeRef.current = null
+            }
           },
           onNeedHistory: loadMore,
         }}

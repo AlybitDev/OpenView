@@ -3,7 +3,7 @@
  * `initialize` handshake. Newer clients are told the version is unsupported and
  * fall back to it.
  */
-import { TOOLS, type ToolContext } from './tools.ts'
+import { callTool, TOOLS, type ToolContext } from './tools.ts'
 
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
 
@@ -48,13 +48,7 @@ export async function handleMcp(message: unknown, context: ToolContext): Promise
     if (!tool) return failure(id, -32602, 'Unknown tool')
     const args = params?.arguments === undefined ? {} : params.arguments
     try {
-      // A misspelled or mistyped argument must not silently widen what a tool does.
-      if (typeof args !== 'object' || args === null || Array.isArray(args)) {
-        throw new Error('arguments must be an object')
-      }
-      const unknown = Object.keys(args).filter((key) => !(key in tool.inputSchema.properties))
-      if (unknown.length > 0) throw new Error(`Unknown argument: ${unknown.join(', ')}`)
-      const result = await tool.run(args as Record<string, unknown>, context)
+      const result = await callTool(tool, args, context)
       return ok({ content: [{ type: 'text', text: JSON.stringify(result) }] })
     } catch (error) {
       // Tool failures go back to the model so it can correct itself.

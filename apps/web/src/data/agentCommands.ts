@@ -10,7 +10,10 @@ export interface AgentChart {
   interval: Interval
   candles: readonly Candle[]
   store: Pick<DrawingStore, 'get' | 'commit'>
-  setChart(symbol: string | undefined, interval: Interval | undefined): void
+  /** Candles of another open chart, when one shows that market. */
+  candlesFor?(symbol: string): readonly Candle[] | undefined
+  /** Whether every open chart has its candles. */
+  ready?(): boolean
   /** Animates drawings that are about to appear. */
   reveal(symbol: string, ids: string[]): void
   notify(message: string): void
@@ -55,10 +58,10 @@ const summary = (drawing: Drawing) => ({
   ...(drawing.locked ? { locked: true } : {}),
 })
 
-function build(request: AgentDrawing, chart: AgentChart): Drawing {
+function build(request: AgentDrawing, chart: AgentChart, candles: readonly Candle[]): Drawing {
   if (!isDrawingKind(request.tool)) throw new Error(`Unknown tool "${request.tool}"; see list_tools.`)
   const tool = TOOLS[request.tool]
-  const newest = chart.candles.at(-1)?.time
+  const newest = candles.at(-1)?.time
   const points = request.points.map((point) => {
     const time = point.time ?? newest
     if (time === undefined) throw new Error(LOADING)
@@ -71,8 +74,8 @@ function build(request: AgentDrawing, chart: AgentChart): Drawing {
   const [entry] = points
   // Positions are entry, target, stop and the right edge of the box.
   if (tool.complete && points.length === 3 && entry) {
-    if (chart.candles.length < 2) throw new Error(LOADING)
-    const step = barInterval(chart.candles)
+    if (candles.length < 2) throw new Error(LOADING)
+    const step = barInterval(candles)
     points.push({ time: entry.time + POSITION_BARS * step, price: entry.price })
   }
   const needed = tool.complete ? 4 : tool.points
@@ -109,10 +112,8 @@ export function runAgentCommand(command: AgentCommand, chart: AgentChart): unkno
       points: tool.complete ? 3 : tool.points === 'free' || tool.points === 'multi' ? '2 or more' : tool.points,
     }))
   }
-  if (command.type === 'set_chart') {
-    chart.setChart(command.symbol, command.interval)
-    return { symbol: command.symbol ?? chart.symbol, interval: command.interval ?? chart.interval }
-  }
+  // Workspace actions are handled by runWorkspaceAction.
+  if (command.type === 'workspace') throw new Error('Not a chart command.')
 
   const symbol = command.symbol ?? chart.symbol
   const current = chart.store.get(symbol)
@@ -120,11 +121,12 @@ export function runAgentCommand(command: AgentCommand, chart: AgentChart): unkno
   if (command.type === 'list_drawings') return { symbol, drawings: current.map(summary) }
 
   if (command.type === 'draw') {
-    if (symbol !== chart.symbol && command.drawings.some((d) => d.points.some((p) => p.time === undefined))) {
-      throw new Error(`The chart shows ${chart.symbol}. Give every point a time, or switch with set_chart first.`)
+    const own = symbol === chart.symbol ? chart.candles : chart.candlesFor?.(symbol)
+    if (!own && command.drawings.some((d) => d.points.some((p) => p.time === undefined))) {
+      throw new Error(`No chart shows ${symbol}. Give every point a time, or open it first.`)
     }
     // All or nothing: a bad entry must not leave half a sketch behind.
-    const added = command.drawings.map((request) => build(request, chart))
+    const added = command.drawings.map((request) => build(request, chart, own ?? chart.candles))
     chart.reveal(symbol, added.map((drawing) => drawing.id))
     chart.store.commit(symbol, [...current, ...added])
     chart.notify(`Assistant added ${plural(added.length)} to ${symbol}`)

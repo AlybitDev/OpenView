@@ -1,0 +1,465 @@
+import { isInterval, type Candle, type Interval, type WorkspaceAction } from '@openview/shared'
+import { isChartType, type ChartType } from '../chart/chartTypes'
+import type { MagnetMode, Tool } from '../chart/controller'
+import { TOOLS } from '../chart/drawing/registry'
+import { atr, bollinger, ema, lastValue, macd, rsi, sma, stochastic, vwap } from '../chart/indicators'
+import { LAYOUT_COUNTS, type LayoutSync } from '../chart/layouts'
+import { RANGE_PRESETS, type RangePreset } from '../chart/ranges'
+import { REPLAY_SPEEDS, type ReplaySpeed } from '../chart/replay'
+import type { SidePanelId } from '../sidePanels'
+import { patchPanes } from './agentCommands'
+import { searchSymbols, SYMBOL_CATEGORIES } from './symbolSearch'
+import type { PriceAlert } from './alerts'
+import type { DrawingStore } from './drawingStore'
+import { MAX_PERIOD, MIN_PERIOD, type IndicatorId, type IndicatorSettings } from './indicatorSettings'
+import { normaliseLayoutName, removeSavedLayout, saveNamedLayout, type SavedLayout } from './savedLayouts'
+import { normaliseSymbol } from './watchlistStore'
+
+export interface Market {
+  /** The pane's identity; keeping it keeps that chart's zoom and replay. */
+  id?: string
+  symbol: string
+  interval: Interval
+}
+
+export type ReplayAction = 'toggle' | 'start' | 'stop' | 'play' | 'pause' | 'forward' | 'back' | 'speed'
+
+export interface ReplayCommand {
+  nonce: number
+  action: ReplayAction
+  speed?: ReplaySpeed
+}
+
+export interface ViewControls {
+  zoomBy(factor: number): void
+  scrollBy(bars: number): void
+  reset(): void
+  autoScale(): void
+  toggleLog(): void
+  readonly modes: { log: boolean }
+}
+
+export interface DrawingSettings {
+  hidden: boolean
+  locked: boolean
+  magnet: MagnetMode
+  tool: Tool
+  keepDrawing: boolean
+}
+
+/** The app as the assistant sees it: what is on screen and how to change it. */
+export interface AgentApp {
+  charts: (Market & { lastCandle?: Candle; candles?: readonly Candle[]; replaying: boolean })[]
+  active: number
+  sync: LayoutSync
+  chartType: ChartType
+  indicators: IndicatorSettings
+  watchlist: string[]
+  alerts: PriceAlert[]
+  savedLayouts: SavedLayout[]
+  panel: SidePanelId | null
+  drawing: DrawingSettings
+  store: Pick<DrawingStore, 'get' | 'commit' | 'undo' | 'redo'>
+  setCharts(charts: Market[], active: number, sync?: LayoutSync): void
+  setChartType(type: ChartType): void
+  setIndicators(settings: IndicatorSettings): void
+  setWatchlist(symbols: string[]): void
+  setAlerts(alerts: PriceAlert[]): void
+  setSavedLayouts(layouts: SavedLayout[]): void
+  setPanel(panel: SidePanelId | null): void
+  setPanelWidth(width: number): void
+  setDrawing(settings: DrawingSettings): void
+  view(chart: number): ViewControls | undefined
+  /** Resolves once the range is on screen; rejects if something replaced it. */
+  showRange(range: RangePreset): Promise<void>
+  replay(chart: number, action: ReplayAction, speed?: ReplaySpeed): void
+  /** False when there is no chart to capture. */
+  screenshot(): boolean
+}
+
+type Args = Record<string, unknown>
+
+const ok = { ok: true }
+
+function oneOf<T extends string>(value: unknown, options: readonly T[], name: string): T {
+  const match = options.find((option) => option === value)
+  if (match === undefined) throw new Error(`${name} must be one of ${options.join(', ')}`)
+  return match
+}
+
+function symbolOf(value: unknown): string {
+  const symbol = typeof value === 'string' ? normaliseSymbol(value) : null
+  if (!symbol) throw new Error(`"${String(value)}" is not a symbol such as BTCUSDT`)
+  return symbol
+}
+
+function intervalOf(value: unknown): Interval {
+  if (typeof value !== 'string' || !isInterval(value)) throw new Error(`Unknown interval ${String(value)}`)
+  return value
+}
+
+function marketPatch(value: unknown): Partial<Market> {
+  const { symbol, interval } = (value ?? {}) as Args
+  return {
+    ...(symbol === undefined ? {} : { symbol: symbolOf(symbol) }),
+    ...(interval === undefined ? {} : { interval: intervalOf(interval) }),
+  }
+}
+
+function finite(value: unknown, name: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${name} must be a number`)
+  return value
+}
+
+function strings(value: unknown, name: string): string[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
+    throw new Error(`${name} must be a list of strings`)
+  }
+  return value
+}
+
+/** A 1-based chart number, defaulting to the active chart. */
+function chartIndex(value: unknown, app: AgentApp): number {
+  if (value === undefined) return app.active
+  const index = finite(value, 'chart') - 1
+  if (!app.charts[index]) throw new Error(`There is no chart ${String(value)}; ${app.charts.length} open.`)
+  return index
+}
+
+function checkCount(count: number): void {
+  if (!(LAYOUT_COUNTS as readonly number[]).includes(count)) {
+    throw new Error(`The grid holds ${LAYOUT_COUNTS.join(', ')} charts, not ${count}.`)
+  }
+}
+
+const markets = (app: AgentApp): Market[] =>
+  app.charts.map(({ id, symbol, interval }) => ({ ...(id ? { id } : {}), symbol, interval }))
+
+const market = ({ symbol, interval }: Market): Market => ({ symbol, interval })
+
+/** Gives new charts an id no other chart is using. */
+export function withPaneIds<T extends Market>(charts: readonly T[]): (T & { id: string })[] {
+  const used = new Set(charts.map((chart) => chart.id))
+  let next = 1
+  return charts.map((chart) => {
+    if (chart.id) return { ...chart, id: chart.id }
+    while (used.has(`pane-${next}`)) next += 1
+    const id = `pane-${next}`
+    used.add(id)
+    return { ...chart, id }
+  })
+}
+
+/** The latest reading of each indicator that is switched on, as the legend shows it. */
+function indicatorValues(candles: readonly Candle[], settings: IndicatorSettings): Record<string, unknown> {
+  const closes = candles.map((candle) => candle.close)
+  const values: Record<string, unknown> = {}
+  if (settings.sma.enabled) values.sma = lastValue(sma(closes, settings.sma.period))
+  if (settings.ema.enabled) values.ema = lastValue(ema(closes, settings.ema.period))
+  if (settings.bb.enabled) {
+    const bands = bollinger(closes, settings.bb.period)
+    values.bb = { upper: lastValue(bands.upper), middle: lastValue(bands.middle), lower: lastValue(bands.lower) }
+  }
+  if (settings.vwap.enabled) values.vwap = lastValue(vwap(candles))
+  if (settings.rsi.enabled) values.rsi = lastValue(rsi(closes, settings.rsi.period))
+  if (settings.macd.enabled) {
+    const { fast, slow, signal } = settings.macd
+    const result = macd(closes, fast, slow, signal)
+    values.macd = {
+      macd: lastValue(result.macd),
+      signal: lastValue(result.signal),
+      histogram: lastValue(result.histogram),
+    }
+  }
+  if (settings.stoch.enabled) {
+    const result = stochastic(candles, settings.stoch.period)
+    values.stoch = { k: lastValue(result.k), d: lastValue(result.d) }
+  }
+  if (settings.atr.enabled) values.atr = lastValue(atr(candles, settings.atr.period))
+  if (settings.volume.enabled) values.volume = candles.at(-1)?.volume
+  return values
+}
+
+function describe(app: AgentApp): unknown {
+  return {
+    charts: app.charts.map((chart, i) => ({
+      chart: i + 1,
+      symbol: chart.symbol,
+      interval: chart.interval,
+      lastPrice: chart.lastCandle?.close,
+      ...(chart.candles?.length ? { values: indicatorValues(chart.candles, app.indicators) } : {}),
+      ...(i === app.active ? { active: true } : {}),
+      ...(chart.replaying ? { replaying: true } : {}),
+    })),
+    sync: { symbol: app.sync.symbol, interval: app.sync.interval },
+    chartType: app.chartType,
+    indicators: app.indicators,
+    watchlist: app.watchlist,
+    alerts: app.alerts.map(({ id, symbol, condition, price, status }) => ({ id, symbol, condition, price, status })),
+    savedLayouts: app.savedLayouts.map((layout) => layout.name),
+    panel: app.panel ?? 'none',
+    drawings: app.drawing,
+  }
+}
+
+function setIndicators(args: Args, app: AgentApp): unknown {
+  if (!Array.isArray(args.indicators)) throw new Error('indicators must be a list')
+  const next = structuredClone(app.indicators)
+  for (const change of args.indicators as Args[]) {
+    const id = oneOf(change.id, Object.keys(next) as IndicatorId[], 'id')
+    const target = next[id] as unknown as Record<string, unknown>
+    if (typeof change.enabled === 'boolean') target.enabled = change.enabled
+    for (const key of ['period', 'fast', 'slow', 'signal']) {
+      if (change[key] === undefined) continue
+      if (!(key in target)) throw new Error(`${id} has no ${key}`)
+      const value = finite(change[key], key)
+      if (!Number.isInteger(value) || value < MIN_PERIOD || value > MAX_PERIOD) {
+        throw new Error(`${key} must be a whole number from ${MIN_PERIOD} to ${MAX_PERIOD}`)
+      }
+      target[key] = value
+    }
+  }
+  app.setIndicators(next)
+  return next
+}
+
+function updateDrawings(args: Args, app: AgentApp): unknown {
+  const symbol = args.symbol === undefined ? (app.charts[app.active]?.symbol ?? '') : symbolOf(args.symbol)
+  const ids = new Set(strings(args.ids, 'ids'))
+  const price = args.price_offset === undefined ? 0 : finite(args.price_offset, 'price_offset')
+  const time = args.time_offset_ms === undefined ? 0 : finite(args.time_offset_ms, 'time_offset_ms')
+  const { color, width } = args
+  if (color !== undefined && !(typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))) {
+    throw new Error('color must look like #2962ff')
+  }
+  if (width !== undefined && !(typeof width === 'number' && width > 0 && width <= 16)) {
+    throw new Error('width must be above 0 and at most 16')
+  }
+  const patch = {
+    ...(color === undefined ? {} : { color }),
+    ...(width === undefined ? {} : { width }),
+    ...(args.style === undefined ? {} : { style: oneOf(args.style, ['solid', 'dashed', 'dotted'], 'style') }),
+    ...(typeof args.text === 'string' ? { text: args.text.slice(0, 80) } : {}),
+    ...(typeof args.locked === 'boolean' ? { locked: args.locked } : {}),
+  }
+  let updated = 0
+  const next = app.store.get(symbol).map((drawing) => {
+    // A locked drawing only changes when the request unlocks it.
+    if (!ids.has(drawing.id) || (drawing.locked && args.locked !== false)) return drawing
+    updated += 1
+    const points = drawing.points.map((p) => ({ time: p.time + time, price: p.price + price }))
+    if (points.some((p) => !Number.isFinite(p.time) || !Number.isFinite(p.price))) {
+      throw new Error('That offset moves a drawing out of range.')
+    }
+    return { ...drawing, ...patch, points }
+  })
+  if (updated > 0) app.store.commit(symbol, next)
+  return { symbol, updated }
+}
+
+type Handler = (args: Args, app: AgentApp) => unknown
+
+const ACTIONS: Record<WorkspaceAction, Handler> = {
+  get_workspace: (_args, app) => describe(app),
+
+  set_chart(args, app) {
+    const patch = marketPatch(args)
+    if (!patch.symbol && !patch.interval) throw new Error('pass a symbol, an interval, or both')
+    const index = chartIndex(args.chart, app)
+    const current = markets(app)
+    const next = patchPanes(current, index, patch, app.sync)
+    if (next.some((market, i) => market !== current[i])) app.setCharts(next, app.active)
+    return { chart: index + 1, ...market(next[index] as Market) }
+  },
+
+  set_layout(args, app) {
+    const charts = args.charts === undefined ? [] : args.charts
+    if (!Array.isArray(charts)) throw new Error('charts must be a list')
+    const count = args.count === undefined ? charts.length : finite(args.count, 'count')
+    checkCount(count)
+    if (charts.length > count) throw new Error('charts has more entries than count')
+    const base = market(markets(app)[app.active] as Market)
+    const next = Array.from({ length: count }, (_, i) => ({
+      ...(markets(app)[i] ?? base),
+      ...marketPatch(charts[i]),
+    }))
+    // Linked settings would overwrite the differences on the next change.
+    const linked = (key: 'symbol' | 'interval', asked: unknown) =>
+      typeof asked === 'boolean' ? asked : new Set(next.map((m) => m[key])).size > 1 ? false : app.sync[key]
+    const sync = {
+      ...app.sync,
+      symbol: linked('symbol', args.sync_symbol),
+      interval: linked('interval', args.sync_interval),
+    }
+    app.setCharts(next, Math.min(app.active, count - 1), sync)
+    return { charts: next.map(market) }
+  },
+
+  open_chart(args, app) {
+    checkCount(app.charts.length + 1)
+    const patch = marketPatch(args)
+    const current = markets(app)
+    const added = { ...market(current[app.active] as Market), ...patch }
+    const sync = {
+      ...app.sync,
+      symbol: app.sync.symbol && !patch.symbol,
+      interval: app.sync.interval && !patch.interval,
+    }
+    app.setCharts([...current, added], current.length, sync)
+    return { chart: current.length + 1, ...added }
+  },
+
+  close_chart(args, app) {
+    if (app.charts.length === 1) throw new Error('This is the only chart, so it stays open.')
+    checkCount(app.charts.length - 1)
+    const index = chartIndex(args.chart, app)
+    const next = markets(app).filter((_, i) => i !== index)
+    const active = app.active > index ? app.active - 1 : Math.min(app.active, next.length - 1)
+    app.setCharts(next, active)
+    return { closed: index + 1, open: next.length }
+  },
+
+  focus_chart(args, app) {
+    const index = chartIndex(args.chart, app)
+    app.setCharts(markets(app), index)
+    return { active: index + 1 }
+  },
+
+  set_chart_type(args, app) {
+    if (!isChartType(args.type)) throw new Error('Unknown chart type')
+    app.setChartType(args.type)
+    return ok
+  },
+
+  set_indicators: setIndicators,
+
+  control_view(args, app) {
+    const action = oneOf(
+      args.action,
+      ['zoom_in', 'zoom_out', 'scroll', 'reset', 'auto_scale', 'log_scale', 'linear_scale'],
+      'action',
+    )
+    const view = app.view(chartIndex(args.chart, app))
+    if (!view) throw new Error('That chart is still loading.')
+    if (action === 'zoom_in') view.zoomBy(0.6)
+    else if (action === 'zoom_out') view.zoomBy(1.6)
+    else if (action === 'scroll') view.scrollBy(finite(args.bars, 'bars'))
+    else if (action === 'reset') view.reset()
+    else if (action === 'auto_scale') view.autoScale()
+    else if (view.modes.log !== (action === 'log_scale')) view.toggleLog()
+    return ok
+  },
+
+  set_range(args, app) {
+    return app.showRange(oneOf(args.range, RANGE_PRESETS, 'range')).then(() => ok)
+  },
+
+  replay(args, app) {
+    const action = oneOf(args.action, ['start', 'stop', 'play', 'pause', 'forward', 'back', 'speed'], 'action')
+    const speed = REPLAY_SPEEDS.find((value) => value === args.speed)
+    if ((action === 'speed' || args.speed !== undefined) && speed === undefined) {
+      throw new Error(`speed must be one of ${REPLAY_SPEEDS.join(', ')}`)
+    }
+    const index = chartIndex(args.chart, app)
+    // Replay needs a bar to step from and one to step to.
+    // A running replay has its own series and may be showing just one bar.
+    const chart = app.charts[index]
+    if (action !== 'stop' && !chart?.replaying && (chart?.candles?.length ?? 0) < 2) throw new Error('That chart is still loading.')
+    app.replay(index, action, speed)
+    return ok
+  },
+
+  manage_watchlist(args, app) {
+    const add = strings(args.add, 'add').map(symbolOf)
+    const remove = new Set(strings(args.remove, 'remove').map(symbolOf))
+    const next = [...new Set([...app.watchlist, ...add])].filter((symbol) => !remove.has(symbol))
+    app.setWatchlist(next)
+    return { watchlist: next }
+  },
+
+  manage_alerts(args, app) {
+    const remove = new Set(strings(args.remove, 'remove'))
+    const requests = args.create === undefined ? [] : args.create
+    if (!Array.isArray(requests)) throw new Error('create must be a list')
+    const created = (requests as Args[]).map((request): PriceAlert => {
+      const price = finite(request.price, 'price')
+      if (price <= 0) throw new Error('price must be positive')
+      return {
+        id: crypto.randomUUID(),
+        symbol: request.symbol === undefined ? (app.charts[app.active]?.symbol ?? '') : symbolOf(request.symbol),
+        condition: oneOf(request.condition ?? 'crossing', ['crossing', 'above', 'below'], 'condition'),
+        price,
+        createdAt: Date.now(),
+        status: 'active',
+      }
+    })
+    const kept = app.alerts.filter((alert) => !remove.has(alert.id))
+    app.setAlerts([...created, ...kept])
+    return { created: created.map((alert) => alert.id), removed: app.alerts.length - kept.length }
+  },
+
+  manage_layouts(args, app) {
+    const action = oneOf(args.action, ['save', 'apply', 'delete'], 'action')
+    const name = typeof args.name === 'string' ? normaliseLayoutName(args.name) : ''
+    if (!name) throw new Error('name is required')
+    if (action === 'save') {
+      app.setSavedLayouts(saveNamedLayout(app.savedLayouts, { name, panes: markets(app).map(market), sync: app.sync }))
+      return ok
+    }
+    const saved = app.savedLayouts.find((layout) => layout.name.toLowerCase() === name.toLowerCase())
+    if (!saved) throw new Error(`No saved layout called "${name}"`)
+    if (action === 'delete') app.setSavedLayouts(removeSavedLayout(app.savedLayouts, saved.id))
+    else app.setCharts(saved.panes.map((pane) => ({ ...pane })), 0, { ...saved.sync })
+    return ok
+  },
+
+  update_drawings: updateDrawings,
+
+  history(args, app) {
+    const action = oneOf(args.action, ['undo', 'redo'], 'action')
+    const symbol = args.symbol === undefined ? (app.charts[app.active]?.symbol ?? '') : symbolOf(args.symbol)
+    app.store[action](symbol)
+    return { symbol, drawings: app.store.get(symbol).length }
+  },
+
+  drawing_settings(args, app) {
+    const next = {
+      hidden: typeof args.hidden === 'boolean' ? args.hidden : app.drawing.hidden,
+      locked: typeof args.locked === 'boolean' ? args.locked : app.drawing.locked,
+      magnet: args.magnet === undefined ? app.drawing.magnet : oneOf(args.magnet, ['off', 'weak', 'strong'], 'magnet'),
+      tool:
+        args.tool === undefined
+          ? app.drawing.tool
+          : oneOf(args.tool, ['cursor', 'measure', 'eraser', ...Object.keys(TOOLS)] as Tool[], 'tool'),
+      keepDrawing: typeof args.keep_drawing === 'boolean' ? args.keep_drawing : app.drawing.keepDrawing,
+    }
+    app.setDrawing(next)
+    return next
+  },
+
+  show_panel(args, app) {
+    const panel = oneOf(args.panel, ['watchlist', 'alerts', 'objects', 'agent', 'none'], 'panel')
+    const width = args.width === undefined ? undefined : finite(args.width, 'width')
+    app.setPanel(panel === 'none' ? null : panel)
+    if (width !== undefined) app.setPanelWidth(width)
+    return ok
+  },
+
+  search_symbols(args) {
+    const category = oneOf(args.category ?? 'all', SYMBOL_CATEGORIES.map((entry) => entry.id), 'category')
+    const query = typeof args.query === 'string' ? args.query : ''
+    return { symbols: searchSymbols(query, category).map(({ symbol, name }) => ({ symbol, name })) }
+  },
+
+  save_screenshot(_args, app) {
+    // A chart exists before its candles do, and would be captured empty.
+    if (!app.charts[app.active]?.candles?.length || !app.screenshot()) throw new Error('That chart is still loading.')
+    return { downloaded: true }
+  },
+}
+
+/** Carries out one action. Errors explain themselves to the assistant. */
+export function runWorkspaceAction(action: WorkspaceAction, args: Args, app: AgentApp): unknown {
+  return ACTIONS[action](args, app)
+}

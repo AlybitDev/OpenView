@@ -34,4 +34,32 @@ describe('GET /api/stream', () => {
     expect(response.statusCode).toBe(404)
     await app.close()
   })
+
+  it('subscribes every market of a shared stream', async () => {
+    const { hub, subscribe } = stubHub()
+    const app = await createServer({ liveStream: hub })
+    const address = await app.listen({ port: 0, host: '127.0.0.1' })
+    const abort = new AbortController()
+
+    const response = await fetch(`${address}/api/stream?streams=BTCUSDT:1h,ethusdt:15m`, { signal: abort.signal })
+    await response.body?.getReader().read()
+
+    expect(subscribe.mock.calls.map(([key]) => key)).toEqual([
+      { symbol: 'BTCUSDT', interval: '1h' },
+      { symbol: 'ETHUSDT', interval: '15m' },
+    ])
+    abort.abort()
+    await app.close()
+  })
+
+  it('rejects a bad entry in the list', async () => {
+    const { hub, subscribe } = stubHub()
+    const app = await createServer({ liveStream: hub })
+
+    const response = await app.inject({ url: '/api/stream?streams=BTCUSDT:1h,ETHUSDT:7m' })
+
+    expect(response.statusCode).toBe(400)
+    expect(subscribe).not.toHaveBeenCalled()
+    await app.close()
+  })
 })

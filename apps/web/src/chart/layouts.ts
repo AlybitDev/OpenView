@@ -1,5 +1,5 @@
-/** Grid layouts offered by the layout picker, matching the reference counts. */
-export const LAYOUT_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16] as const
+/** Grid layouts offered by the layout picker: every count up to a 4x4 grid. */
+export const LAYOUT_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const
 
 export type LayoutCount = (typeof LAYOUT_COUNTS)[number]
 
@@ -20,8 +20,11 @@ const SHAPES: Record<LayoutCount, readonly [number, number]> = {
   8: [3, 3],
   9: [3, 3],
   10: [4, 3],
+  11: [4, 3],
   12: [4, 3],
+  13: [4, 4],
   14: [4, 4],
+  15: [4, 4],
   16: [4, 4],
 }
 

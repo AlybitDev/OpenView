@@ -33,7 +33,11 @@ import {
 } from './data/alerts'
 import { AgentToast } from './components/AgentToast'
 import { drawingStore } from './data/drawingStore'
-import { patchPanes } from './data/agentCommands'
+import { withPaneIds, type ReplayAction, type ReplayCommand } from './data/agentWorkspace'
+import { AgentPanel } from './components/AgentPanel'
+import { useAgentChat } from './hooks/useAgentChat'
+import { initialPanel, savePanel } from './data/panelChoice'
+import { createRangeWaiter } from './data/rangeWaiter'
 import { useAgentBridge } from './hooks/useAgentBridge'
 import { fetchExchange, UNKNOWN_EXCHANGE } from './data/exchange'
 import {
@@ -96,6 +100,9 @@ export default function App() {
   const [snapshots, setSnapshots] = useState<Record<string, PaneSnapshot>>({})
   const [rangeCommand, setRangeCommand] = useState<RangeCommand | null>(null)
   const rangeNonce = useRef(0)
+  // A command dropped here is also dropped by its pane, so it cannot apply later.
+  const [rangeWaiter] = useState(createRangeWaiter)
+  useEffect(() => rangeWaiter.changed(rangeCommand?.nonce), [rangeWaiter, rangeCommand])
   const replayingRef = useRef(new Set<string>())
 
   const [tool, setTool] = useState<Tool>('cursor')
@@ -107,8 +114,8 @@ export default function App() {
       return 'candles'
     }
   })
-  /** Per pane: how many times its replay was toggled. */
-  const [replayRequests, setReplayRequests] = useState<Record<string, number>>({})
+  /** Per pane: the latest replay request. */
+  const [replayCommands, setReplayCommands] = useState<Record<string, ReplayCommand>>({})
   const phone = useMediaQuery('(max-width: 760px)')
   const indicatorStorage = useMemo(() => browserIndicatorStorage(), [])
   const [indicators, setIndicators] = useState(() =>
@@ -120,7 +127,9 @@ export default function App() {
   const [keepDrawing, setKeepDrawing] = useState(false)
   const [locked, setLocked] = useState(false)
   const [drawingsHidden, setDrawingsHidden] = useState(false)
-  const [panel, setPanel] = useState<SidePanelId | null>(null)
+  const [panel, setPanel] = useState<SidePanelId | null>(initialPanel)
+  useEffect(() => savePanel(panel), [panel])
+  const chat = useAgentChat()
   const [toolRailOpen, setToolRailOpen] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -430,14 +439,10 @@ export default function App() {
     const next = panes.slice(0, count)
     const base = panes[activeIndex] ?? panes[0] ?? INITIAL_PANE
     while (next.length < count) {
-      next.push({
-        id: `pane-${next.length + 1}`,
-        symbol: base.symbol,
-        interval: base.interval,
-      })
+      next.push({ id: '', symbol: base.symbol, interval: base.interval })
     }
 
-    applyPanes(next, Math.min(activeIndex, count - 1))
+    applyPanes(withPaneIds(next), Math.min(activeIndex, count - 1))
   }
 
   function handleSaveLayout(name: string) {
@@ -471,13 +476,15 @@ export default function App() {
     setLayoutSync((current) => ({ ...current, [key]: !current[key] }))
   }
 
-  function handleRange(preset: RangePreset) {
+  function handleRange(preset: RangePreset): RangeCommand {
     rangeNonce.current += 1
-    setRangeCommand({ paneId: activePane.id, preset, nonce: rangeNonce.current })
+    const command = { paneId: activePane.id, preset, nonce: rangeNonce.current, withdrawal: new AbortController() }
+    setRangeCommand(command)
     const interval = PRESET_INTERVAL[preset]
     // Changing the timeframe rebuilds the pane, which would end its replay.
-    if (replayingRef.current.has(activePane.id)) return
+    if (replayingRef.current.has(activePane.id)) return command
     if (interval !== timeframe) updateActivePane({ interval }, layoutSync.interval)
+    return command
   }
 
   function handleChartType(next: ChartType) {
@@ -489,14 +496,23 @@ export default function App() {
     }
   }
 
+  function sendReplay(paneId: string, action: ReplayAction, speed?: ReplayCommand['speed']) {
+    setReplayCommands((current) => ({
+      ...current,
+      [paneId]: { nonce: (current[paneId]?.nonce ?? 0) + 1, action, ...(speed ? { speed } : {}) },
+    }))
+  }
+
   function toggleReplay() {
-    setReplayRequests((current) => ({ ...current, [activePane.id]: (current[activePane.id] ?? 0) + 1 }))
+    sendReplay(activePane.id, 'toggle')
   }
 
   /** Saves the active chart, drawings included, as a PNG. */
-  function saveScreenshot() {
-    activeChart()
-      ?.snapshot()
+  function saveScreenshot(): boolean {
+    const chart = activeChart()
+    if (!chart) return false
+    chart
+      .snapshot()
       .toBlob((blob) => {
         if (!blob) return
         const link = document.createElement('a')
@@ -505,6 +521,7 @@ export default function App() {
         link.click()
         URL.revokeObjectURL(link.href)
       })
+    return true
   }
 
   function handleZoom(factor: number) {
@@ -554,39 +571,91 @@ export default function App() {
   }
 
   const [agentNotice, setAgentNotice] = useState<{ id: number; message: string } | null>(null)
-  useAgentBridge({
-    symbol,
-    interval: timeframe,
-    candles: activeSnapshot?.candles ?? [],
-    store: drawingStore,
-    setChart(nextSymbol, nextInterval) {
-      const patch = {
-        ...(nextSymbol ? { symbol: nextSymbol } : {}),
-        ...(nextInterval ? { interval: nextInterval } : {}),
-      }
-      const next = patchPanes(panes, activeIndex, patch, layoutSync)
-      if (next.every((pane, i) => pane === panes[i])) return
-      setTool('cursor')
-      setRangeCommand(null)
-      replacePanes(next)
+  const candlesShowing = (market: string) =>
+    panes.map((pane) => snapshots[pane.id]).find((snapshot) => snapshot?.symbol === market)?.candles
+  useAgentBridge(
+    {
+      symbol,
+      interval: timeframe,
+      candles: activeSnapshot?.candles ?? [],
+      candlesFor: candlesShowing,
+      ready: () => panes.every((pane) => (snapshots[pane.id]?.candles.length ?? 0) > 0),
+      store: drawingStore,
+      reveal(market, ids) {
+        // Drawings switched off would make the assistant look like it did nothing.
+        setDrawingsHidden(false)
+        for (const controller of controllers.current.values()) controller.reveal(market, ids)
+      },
+      notify(message) {
+        setAgentNotice((current) => ({ id: (current?.id ?? 0) + 1, message }))
+      },
+      newId: () => `ai-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     },
-    reveal(market, ids) {
-      // Drawings switched off would make the assistant look like it did nothing.
-      setDrawingsHidden(false)
-      for (const controller of controllers.current.values()) controller.reveal(market, ids)
+    {
+      charts: panes.map((pane) => ({
+        id: pane.id,
+        symbol: pane.symbol,
+        interval: pane.interval,
+        lastCandle: snapshots[pane.id]?.lastCandle,
+        candles: snapshots[pane.id]?.candles,
+        replaying: snapshots[pane.id]?.replay ?? false,
+      })),
+      active: activeIndex,
+      sync: layoutSync,
+      chartType,
+      indicators,
+      watchlist,
+      alerts,
+      savedLayouts,
+      panel,
+      drawing: { hidden: drawingsHidden, locked, magnet, tool, keepDrawing },
+      store: drawingStore,
+      setCharts(charts, active, sync) {
+        setTool('cursor')
+        applyPanes(
+          withPaneIds(charts),
+          active,
+        )
+        if (sync) setLayoutSync(sync)
+      },
+      setChartType: handleChartType,
+      setIndicators,
+      setWatchlist,
+      setAlerts,
+      setSavedLayouts,
+      setPanel,
+      setPanelWidth: resizeTo,
+      setDrawing(next) {
+        setDrawingsHidden(next.hidden)
+        setLocked(next.locked)
+        setMagnet(next.magnet)
+        setKeepDrawing(next.keepDrawing)
+        // Placing needs visible, unlocked drawings.
+        setTool(next.hidden || next.locked ? 'cursor' : next.tool)
+      },
+      view: (index) => controllers.current.get(panes[index]?.id ?? ''),
+      showRange(range) {
+        const command = handleRange(range)
+        return rangeWaiter.wait(command.nonce, () => {
+          command.withdrawal.abort()
+          setRangeCommand((current) => (current?.nonce === command.nonce ? null : current))
+        })
+      },
+      replay(index, action, speed) {
+        const pane = panes[index]
+        if (pane) sendReplay(pane.id, action, speed)
+      },
+      screenshot: saveScreenshot,
     },
-    notify(message) {
-      setAgentNotice((current) => ({ id: (current?.id ?? 0) + 1, message }))
-    },
-    newId: () => `ai-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-  })
+  )
 
   // A replaced pane can still finish an old command, so match the command itself.
-  const handleRangeApplied = useCallback((paneId: string, nonce: number) => {
+  const handleRangeApplied = useCallback((paneId: string, nonce: number, applied: boolean) => {
+    rangeWaiter.finished(nonce, applied)
     setRangeCommand((current) =>
       current && current.paneId === paneId && current.nonce === nonce ? null : current,
     )
-  }, [])
+  }, [rangeWaiter])
 
   const handleReplayChange = useCallback((paneId: string, replaying: boolean) => {
     if (replaying) replayingRef.current.add(paneId)
@@ -736,7 +805,7 @@ export default function App() {
                 compact={panes.length > 1}
                 now={now}
                 chartType={chartType}
-                replayRequest={replayRequests[pane.id] ?? 0}
+                replayCommand={replayCommands[pane.id]}
                 tool={tool}
                 magnet={magnet}
                 hidden={drawingsHidden}
@@ -776,6 +845,10 @@ export default function App() {
             onResizeBy={resizeBy}
             onResizeTo={resizeTo}
           />
+        )}
+
+        {panel === 'agent' && (
+          <AgentPanel width={panelWidth} chat={chat} onClose={() => setPanel(null)} />
         )}
 
         {panel === 'watchlist' && (
@@ -848,6 +921,7 @@ export default function App() {
           <MobileMenu
             open={mobileMenuOpen}
             onClose={() => setMobileMenuOpen(false)}
+            onAssistant={() => setPanel('agent')}
             onWatchlist={() => setPanel('watchlist')}
             onAlerts={() => setPanel('alerts')}
             onObjects={() => setPanel('objects')}

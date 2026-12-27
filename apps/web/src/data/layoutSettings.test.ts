@@ -37,7 +37,7 @@ describe('layout settings', () => {
 
   it('rejects counts that are not offered', () => {
     expect(
-      loadLayoutSettings(memoryStorage({ 'openview:layout': '{"count":11}' })).count,
+      loadLayoutSettings(memoryStorage({ 'openview:layout': '{"count":17}' })).count,
     ).toBe(1)
   })
 

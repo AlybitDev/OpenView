@@ -1,5 +1,4 @@
 /** Messages between the server's MCP endpoint and the open chart. */
-import type { Interval } from './market.ts'
 
 export interface AgentDrawing {
   /** A drawing tool id such as `trendline`; `list_tools` names them all. */
@@ -19,7 +18,33 @@ export type AgentCommand =
   | { type: 'draw'; symbol?: string; drawings: AgentDrawing[] }
   /** Without `ids`, removes only what the assistant drew. */
   | { type: 'remove'; symbol?: string; ids?: string[] }
-  | { type: 'set_chart'; symbol?: string; interval?: Interval }
+  /** Anything else a person can do in the app; the browser validates `args`. */
+  | { type: 'workspace'; action: WorkspaceAction; args: Record<string, unknown> }
+
+export const WORKSPACE_ACTIONS = [
+  'get_workspace',
+  'set_chart',
+  'set_layout',
+  'open_chart',
+  'close_chart',
+  'focus_chart',
+  'set_chart_type',
+  'set_indicators',
+  'control_view',
+  'set_range',
+  'replay',
+  'manage_watchlist',
+  'manage_alerts',
+  'manage_layouts',
+  'update_drawings',
+  'history',
+  'drawing_settings',
+  'show_panel',
+  'save_screenshot',
+  'search_symbols',
+] as const
+
+export type WorkspaceAction = (typeof WORKSPACE_ACTIONS)[number]
 
 export interface AgentRequest {
   id: string
@@ -27,3 +52,20 @@ export interface AgentRequest {
 }
 
 export type AgentReply = { id: string } & ({ ok: true; result: unknown } | { ok: false; error: string })
+
+/** One line of the chat panel's conversation. */
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  text: string
+}
+
+/** What the server streams back while the assistant works, one JSON per line. */
+export type ChatEvent =
+  | { type: 'text'; delta: string }
+  | { type: 'tool'; id: string; name: string; status: 'running' | 'done' | 'failed' }
+  | { type: 'error'; message: string }
+  | { type: 'done' }
+
+export type AgentStatus =
+  | { enabled: true; provider: 'anthropic' | 'openai'; model: string }
+  | { enabled: false; reason: string }

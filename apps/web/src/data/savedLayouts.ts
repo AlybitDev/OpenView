@@ -39,7 +39,8 @@ const INTERVAL_VALUES: readonly string[] = INTERVALS
 
 /** Trims and collapses whitespace, then caps the length. */
 export function normaliseLayoutName(raw: string): string {
-  return raw.trim().replace(/\s+/g, ' ').slice(0, MAX_LAYOUT_NAME)
+  // Trimmed again after the cut, so normalising twice gives the same name.
+  return raw.trim().replace(/\s+/g, ' ').slice(0, MAX_LAYOUT_NAME).trim()
 }
 
 function isInterval(value: unknown): value is Interval {

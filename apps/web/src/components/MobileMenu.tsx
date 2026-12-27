@@ -6,6 +6,7 @@ import './MobileMenu.css'
 interface MobileMenuProps {
   open: boolean
   onClose: () => void
+  onAssistant: () => void
   onWatchlist: () => void
   onAlerts: () => void
   onObjects: () => void
@@ -29,6 +30,7 @@ interface MenuRow {
 export function MobileMenu({
   open,
   onClose,
+  onAssistant,
   onWatchlist,
   onAlerts,
   onObjects,
@@ -58,6 +60,7 @@ export function MobileMenu({
   }
 
   const panels: MenuRow[] = [
+    { label: 'Assistant', icon: 'chat', onSelect: onAssistant, focus: 'panel' },
     { label: 'Watchlist', icon: 'candle', onSelect: onWatchlist, focus: 'panel' },
     { label: 'Alerts', icon: 'bell', onSelect: onAlerts, focus: 'panel' },
     { label: 'Object tree', icon: 'layers', onSelect: onObjects, focus: 'panel' },

@@ -1,7 +1,8 @@
-import type { AgentRequest, Candle } from '@openview/shared'
+import type { AgentRequest, Candle, ChatMessage } from '@openview/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { AgentBridge } from '../agent/bridge.ts'
+import type { Conversation, Provider } from '../agent/providers.ts'
 import { findLevels } from '../agent/levels.ts'
 import { createServer } from '../app.ts'
 import { registerAgentRoutes } from './agent.ts'
@@ -176,5 +177,102 @@ describe('findLevels', () => {
 
   it('returns nothing without data', () => {
     expect(findLevels([])).toEqual([])
+  })
+})
+
+describe('chat routes', () => {
+  const ask = (messages: unknown, client = 'tab') => ({ client, messages })
+  const user = (text: string) => ({ role: 'user', text })
+
+  async function chatServer(next: Conversation['next'], bridge = new AgentBridge(50)) {
+    const histories: ChatMessage[][] = []
+    const provider: Provider = {
+      name: 'anthropic',
+      model: 'test',
+      start: (_system, history) => (histories.push(history), { next, addResults: () => {} }),
+    }
+    app = Fastify()
+    registerAgentRoutes(app, source, new Set(), bridge, { provider })
+    return { server: app, histories }
+  }
+
+  it('reports the model and rejects a malformed request', async () => {
+    const { server } = await chatServer(async () => ({ calls: [] }))
+    const status = await server.inject({ url: '/api/agent/status', headers })
+    expect(status.json()).toEqual({ enabled: true, provider: 'anthropic', model: 'test' })
+    const bad = await server.inject({ method: 'POST', url: '/api/agent/chat', headers, payload: ask([]) })
+    expect(bad.statusCode).toBe(400)
+  })
+
+  it('streams the reply and trims a long history to start with the user', async () => {
+    const { server, histories } = await chatServer(async (onText) => (onText('hi'), { calls: [] }))
+    const long = Array.from({ length: 61 }, (_, i) => (i % 2 ? { role: 'assistant', text: 'a' } : user('q')))
+    const response = await server.inject({ method: 'POST', url: '/api/agent/chat', headers, payload: ask(long) })
+    expect(response.body).toBe('{"type":"text","delta":"hi"}\n{"type":"done"}\n')
+    expect(histories[0]?.length).toBe(39)
+    expect(histories[0]?.[0]?.role).toBe('user')
+  })
+
+  it('acts on the tab that asked, not the focused one', async () => {
+    const bridge = new AgentBridge(50)
+    const seen: string[] = []
+    for (const id of ['', 'other']) {
+      bridge.connect({
+        id,
+        send: (request) => {
+          seen.push(id)
+          queueMicrotask(() => bridge.reply({ id: request.id, ok: true, result: null }))
+        },
+      })
+    }
+    bridge.focus('other')
+    let step = 0
+    const { server } = await chatServer(
+      async () => ({ calls: step++ ? [] : [{ id: '1', name: 'get_chart', args: {} }] }),
+      bridge,
+    )
+    await server.inject({ method: 'POST', url: '/api/agent/chat', headers, payload: ask([user('look')], '') })
+    expect(seen).toEqual([''])
+  })
+
+  it('aborts the model when the browser stops listening', async () => {
+    let aborted: () => void = () => {}
+    const stopped = new Promise<void>((resolve) => (aborted = resolve))
+    const { server } = await chatServer(async (onText, signal) => {
+      onText('working')
+      await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()))
+      aborted()
+      signal.throwIfAborted()
+      return { calls: [] }
+    })
+    const address = await server.listen({ port: 0, host: '127.0.0.1' })
+    const abort = new AbortController()
+    const response = await fetch(`${address}/api/agent/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(ask([user('go')])),
+      signal: abort.signal,
+    })
+    await response.body?.getReader().read()
+    abort.abort()
+    await stopped
+    server.server.closeAllConnections()
+  })
+
+  it('tells a tab from before an upgrade to reload', async () => {
+    const bridge = new AgentBridge(50)
+    bridge.connect({ id: 'old', outdated: true, send: () => {} })
+    await expect(bridge.call({ type: 'workspace', action: 'set_chart', args: {} })).rejects.toThrow('Reload')
+  })
+})
+
+describe('older candles', () => {
+  it('passes end_time on to the exchange', async () => {
+    const queries: { endTime?: number }[] = []
+    app = Fastify()
+    const recording = { fetchCandles: async (query: { endTime?: number }) => (queries.push(query), candles) }
+    registerAgentRoutes(app, recording, new Set(), new AgentBridge(50))
+    await call(app, 'get_candles', { symbol: 'BTCUSDT', interval: '1h', end_time: 1000 })
+    expect(queries[0]?.endTime).toBe(1000)
   })
 })

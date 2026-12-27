@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { ApiErrorBody, ExchangeSummary } from '@openview/shared'
 import fastifyStatic from '@fastify/static'
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify'
+import type { ProviderSetup } from './agent/providers.ts'
 import { ApiError } from './errors.ts'
 import type { CandleStreamHub } from './market/stream.ts'
 import type { CandleSource } from './market/types.ts'
@@ -22,6 +23,8 @@ export interface ServerOptions {
   liveStream?: CandleStreamHub
   /** Public metadata for the active exchange; `/api/exchange` is registered when present. */
   exchange?: ExchangeSummary
+  /** The model behind the chat panel; MCP works without one. */
+  agent?: ProviderSetup
   logger?: FastifyServerOptions['logger']
 }
 
@@ -55,7 +58,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   }
 
   if (candleSource) {
-    registerAgentRoutes(app, candleSource, activeStreams)
+    registerAgentRoutes(app, candleSource, activeStreams, undefined, options.agent)
   }
 
   // An open SSE response never completes on its own; end them before Fastify

@@ -11,7 +11,6 @@ function chart(): AgentChart {
     interval: '1m',
     candles,
     store: createDrawingStore(null),
-    setChart: vi.fn(),
     reveal: vi.fn(),
     notify: vi.fn(),
     newId: () => `a${(id += 1)}`,
@@ -62,7 +61,7 @@ describe('runAgentCommand', () => {
   })
 
   it('will not guess times for a market that is not on screen', () => {
-    expect(() => runAgentCommand({ type: 'draw', symbol: 'ETHUSDT', drawings: [line] }, chart())).toThrow('set_chart')
+    expect(() => runAgentCommand({ type: 'draw', symbol: 'ETHUSDT', drawings: [line] }, chart())).toThrow('open it first')
   })
 
   it('clears only its own drawings unless ids are given, and never locked ones', () => {
