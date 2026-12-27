@@ -11,6 +11,8 @@ const TIMEOUT_MS = 10_000
 /** Relays commands to the open chart the user touched last, and awaits its answer. */
 export class AgentBridge {
   private clients: ChartClient[] = []
+  /** The tab the user touched last; kept across its reconnects. */
+  private focused: string | undefined
   private readonly pending = new Map<string, { client: ChartClient; settle: (reply: AgentReply) => void }>()
   private readonly timeoutMs: number
 
@@ -29,9 +31,9 @@ export class AgentBridge {
     }
   }
 
+  /** Only the user's focus moves commands; a background reconnect cannot. */
   focus(clientId: string): void {
-    const client = this.clients.find((other) => other.id === clientId)
-    if (client) this.clients = [...this.clients.filter((other) => other !== client), client]
+    this.focused = clientId
   }
 
   reply(reply: AgentReply): void {
@@ -39,7 +41,7 @@ export class AgentBridge {
   }
 
   call(command: AgentCommand): Promise<unknown> {
-    const client = this.clients.at(-1)
+    const client = this.clients.find((other) => other.id === this.focused) ?? this.clients[0]
     if (!client) {
       return Promise.reject(new Error('No chart is open. Open OpenView in a browser and try again.'))
     }

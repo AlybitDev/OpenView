@@ -83,6 +83,7 @@ describe('MCP endpoint', () => {
   it.each([
     ['a foreign origin', { ...headers, origin: 'https://evil.example' }, undefined, 403],
     ['a rebound host', { ...headers, host: 'evil.example' }, undefined, 403],
+    ['a cross-site page', { ...headers, 'sec-fetch-site': 'cross-site' }, undefined, 403],
     ['another machine', headers, '192.168.1.20', 403],
     ['a preflight-free content type', { ...headers, 'content-type': 'text/plain' }, undefined, 415],
   ])('rejects %s', async (_name, requestHeaders, remoteAddress, status) => {
@@ -117,6 +118,11 @@ describe('MCP endpoint', () => {
     expect(await call(server, 'draw_levels', { levels: [{ price: -1 }] })).toMatchObject({ isError: true })
   })
 
+  it.each([null, [], 'all', { id: 'x' }])('refuses remove_drawings arguments %j', async (args) => {
+    const server = await withChart()
+    expect(await call(server, 'remove_drawings', args)).toMatchObject({ isError: true })
+  })
+
   it('reads candles for the open chart when none is named', async () => {
     const server = await withChart(() => ({ symbol: 'ETHUSDT', interval: '1h' }))
     const { text } = await call(server, 'find_levels', {})
@@ -139,6 +145,21 @@ describe('AgentBridge', () => {
     const pending = bridge.call({ type: 'get_chart' })
     disconnect()
     await expect(pending).rejects.toThrow('closed')
+    expect(seen).toEqual(['a'])
+  })
+})
+
+describe('background tabs', () => {
+  it('do not take over by connecting or reconnecting', () => {
+    const bridge = new AgentBridge(1)
+    const seen: string[] = []
+    const tab = (id: string) => ({ id, send: () => seen.push(id) })
+    const first = bridge.connect(tab('a'))
+    bridge.focus('a')
+    bridge.connect(tab('b'))
+    first()
+    bridge.connect(tab('a'))
+    void bridge.call({ type: 'get_chart' }).catch(() => {})
     expect(seen).toEqual(['a'])
   })
 })

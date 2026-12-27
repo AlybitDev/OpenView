@@ -12,13 +12,37 @@ export interface AgentChart {
   store: Pick<DrawingStore, 'get' | 'commit'>
   setChart(symbol: string | undefined, interval: Interval | undefined): void
   /** Animates drawings that are about to appear. */
-  reveal(ids: string[]): void
+  reveal(symbol: string, ids: string[]): void
   notify(message: string): void
   newId(): string
 }
 
 /** Bars a long or short position spans when only its prices are given. */
 const POSITION_BARS = 30
+const TEN_YEARS = 10 * 365 * 86_400_000
+const LOADING = 'The chart is still loading. Try again in a moment.'
+
+interface Market {
+  symbol: string
+  interval: Interval
+}
+
+/**
+ * Applies a symbol and interval to the active pane, and each to the other panes
+ * only when that setting is synchronised. Unchanged panes keep their identity.
+ */
+export function patchPanes<Pane extends Market>(
+  panes: readonly Pane[],
+  active: number,
+  patch: Partial<Market>,
+  sync: { symbol: boolean; interval: boolean },
+): Pane[] {
+  return panes.map((pane, index) => {
+    const symbol = (index === active || sync.symbol ? patch.symbol : undefined) ?? pane.symbol
+    const interval = (index === active || sync.interval ? patch.interval : undefined) ?? pane.interval
+    return symbol === pane.symbol && interval === pane.interval ? pane : { ...pane, symbol, interval }
+  })
+}
 
 const plural = (count: number) => `${count} drawing${count === 1 ? '' : 's'}`
 
@@ -34,13 +58,21 @@ const summary = (drawing: Drawing) => ({
 function build(request: AgentDrawing, chart: AgentChart): Drawing {
   if (!isDrawingKind(request.tool)) throw new Error(`Unknown tool "${request.tool}"; see list_tools.`)
   const tool = TOOLS[request.tool]
-  const newest = chart.candles.at(-1)?.time ?? Date.now()
-  const points = request.points.map((point) => ({ time: point.time ?? newest, price: point.price }))
+  const newest = chart.candles.at(-1)?.time
+  const points = request.points.map((point) => {
+    const time = point.time ?? newest
+    if (time === undefined) throw new Error(LOADING)
+    // Far-off anchors are mistakes, and cost the renderer dearly.
+    if (time < 0 || time > Date.now() + TEN_YEARS) throw new Error('time is out of range; use ms since 1970.')
+    if (Math.abs(point.price) > 1e12) throw new Error('price is out of range.')
+    return { time, price: point.price }
+  })
 
   const [entry] = points
   // Positions are entry, target, stop and the right edge of the box.
   if (tool.complete && points.length === 3 && entry) {
-    const step = chart.candles.length > 1 ? barInterval(chart.candles) : 60_000
+    if (chart.candles.length < 2) throw new Error(LOADING)
+    const step = barInterval(chart.candles)
     points.push({ time: entry.time + POSITION_BARS * step, price: entry.price })
   }
   const needed = tool.complete ? 4 : tool.points
@@ -93,7 +125,7 @@ export function runAgentCommand(command: AgentCommand, chart: AgentChart): unkno
     }
     // All or nothing: a bad entry must not leave half a sketch behind.
     const added = command.drawings.map((request) => build(request, chart))
-    chart.reveal(added.map((drawing) => drawing.id))
+    chart.reveal(symbol, added.map((drawing) => drawing.id))
     chart.store.commit(symbol, [...current, ...added])
     chart.notify(`Assistant added ${plural(added.length)} to ${symbol}`)
     return { symbol, added: added.map(summary) }

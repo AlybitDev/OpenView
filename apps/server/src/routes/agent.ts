@@ -24,7 +24,10 @@ function hostname(url: string): string {
  */
 function assertLocal(request: FastifyRequest): void {
   const { origin, host } = request.headers
+  // A cross-site GET carries no Origin, but browsers do say where it came from.
+  const site = request.headers['sec-fetch-site']
   const local =
+    (site === undefined || site === 'same-origin' || site === 'none') &&
     LOOPBACK_ADDRESSES.has(request.ip) &&
     LOOPBACK_NAMES.has(hostname(`http://${host ?? ''}`)) &&
     (origin === undefined || LOOPBACK_NAMES.has(hostname(origin)))

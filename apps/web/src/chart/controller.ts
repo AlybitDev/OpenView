@@ -234,7 +234,8 @@ export class ChartController {
   }
 
   /** Wipes in drawings, one after another, as they appear. */
-  reveal(ids: readonly string[]): void {
+  reveal(symbol: string, ids: readonly string[]): void {
+    if (symbol !== this.data.symbol) return
     if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return
     ids.forEach((id, i) => this.reveals.set(id, { delay: i * REVEAL_STAGGER_MS, start: null }))
   }
@@ -275,6 +276,8 @@ export class ChartController {
       ...source,
       id: crypto.randomUUID(),
       locked: false,
+      // A copy is the user's, so clearing the assistant's drawings keeps it.
+      agent: false,
       points: source.points.map((p) => ({ time: p.time + step, price: p.price })),
     }
     this.replace([...this.drawings, copy])

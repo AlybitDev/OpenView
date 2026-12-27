@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { runAgentCommand, type AgentChart } from './agentCommands'
+import { patchPanes, runAgentCommand, type AgentChart } from './agentCommands'
 import { createDrawingStore } from './drawingStore'
 
 const candles = [0, 1].map((i) => ({ time: i * 60_000, open: 1, high: 2, low: 1, close: 1.5, volume: 1 }))
@@ -30,7 +30,7 @@ describe('runAgentCommand', () => {
       text: 'Support',
       points: [{ time: 60_000, price: 5 }],
     })
-    expect(target.reveal).toHaveBeenCalledWith(['a1'])
+    expect(target.reveal).toHaveBeenCalledWith('BTCUSDT', ['a1'])
   })
 
   it('adds nothing when any drawing is wrong', () => {
@@ -38,6 +38,13 @@ describe('runAgentCommand', () => {
     const bad = { tool: 'trendline', points: [{ price: 1 }] }
     expect(() => runAgentCommand({ type: 'draw', drawings: [line, bad] }, target)).toThrow('2 points')
     expect(target.store.get('BTCUSDT')).toEqual([])
+  })
+
+  it('refuses far-off times, and guesses nothing while loading', () => {
+    const far = { tool: 'date-range', points: [{ time: 1e21, price: 1 }, { time: 1e21, price: 2 }] }
+    expect(() => runAgentCommand({ type: 'draw', drawings: [far] }, chart())).toThrow('out of range')
+    const loading = { ...chart(), candles: [] }
+    expect(() => runAgentCommand({ type: 'draw', drawings: [line] }, loading)).toThrow('still loading')
   })
 
   it('completes a position from entry, target and stop', () => {
@@ -62,5 +69,24 @@ describe('runAgentCommand', () => {
     expect(runAgentCommand({ type: 'remove' }, target)).toMatchObject({ removed: 1 })
     expect(target.store.get('BTCUSDT').map((d) => d.id)).toEqual(['mine', 'a2'])
     expect(runAgentCommand({ type: 'remove', ids: ['mine', 'a2'] }, target)).toMatchObject({ removed: 1 })
+  })
+})
+
+describe('patchPanes', () => {
+  const panes = [
+    { symbol: 'BTCUSDT', interval: '1m' as const },
+    { symbol: 'BTCUSDT', interval: '1m' as const },
+  ]
+
+  it('synchronises each setting on its own', () => {
+    const next = patchPanes(panes, 0, { symbol: 'ETHUSDT', interval: '1h' }, { symbol: true, interval: false })
+    expect(next).toEqual([
+      { symbol: 'ETHUSDT', interval: '1h' },
+      { symbol: 'ETHUSDT', interval: '1m' },
+    ])
+  })
+
+  it('leaves a pane untouched when nothing changes', () => {
+    expect(patchPanes(panes, 0, { symbol: 'BTCUSDT' }, { symbol: true, interval: true })[0]).toBe(panes[0])
   })
 })

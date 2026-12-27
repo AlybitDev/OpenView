@@ -36,7 +36,7 @@ export async function handleMcp(message: unknown, context: ToolContext): Promise
       capabilities: { tools: {} },
       serverInfo: { name: 'openview', version: '0.1.0' },
       instructions:
-        'Read and annotate the chart the user has open. Read candles before drawing, and say what you drew and why. Levels are observations, not financial advice.',
+        'Read and annotate the chart the user has open. Read candles before drawing, pass the symbol you analysed, and say what you drew and why. Levels are observations, not financial advice.',
     })
   }
   if (method === 'ping') return ok({})
@@ -46,9 +46,15 @@ export async function handleMcp(message: unknown, context: ToolContext): Promise
   if (method === 'tools/call') {
     const tool = TOOLS.find((candidate) => candidate.name === params?.name)
     if (!tool) return failure(id, -32602, 'Unknown tool')
-    const args = (params?.arguments ?? {}) as Record<string, unknown>
+    const args = params?.arguments === undefined ? {} : params.arguments
     try {
-      const result = await tool.run(args, context)
+      // A misspelled or mistyped argument must not silently widen what a tool does.
+      if (typeof args !== 'object' || args === null || Array.isArray(args)) {
+        throw new Error('arguments must be an object')
+      }
+      const unknown = Object.keys(args).filter((key) => !(key in tool.inputSchema.properties))
+      if (unknown.length > 0) throw new Error(`Unknown argument: ${unknown.join(', ')}`)
+      const result = await tool.run(args as Record<string, unknown>, context)
       return ok({ content: [{ type: 'text', text: JSON.stringify(result) }] })
     } catch (error) {
       // Tool failures go back to the model so it can correct itself.

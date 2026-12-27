@@ -45,7 +45,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Still fades out on time, without moving. */
   .agent-toast {
-    animation: none;
+    animation-name: agent-toast-fade;
+  }
+}
+
+@keyframes agent-toast-fade {
+  0%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }

@@ -33,6 +33,7 @@ import {
 } from './data/alerts'
 import { AgentToast } from './components/AgentToast'
 import { drawingStore } from './data/drawingStore'
+import { patchPanes } from './data/agentCommands'
 import { useAgentBridge } from './hooks/useAgentBridge'
 import { fetchExchange, UNKNOWN_EXCHANGE } from './data/exchange'
 import {
@@ -365,12 +366,12 @@ export default function App() {
   )
 
   function updateActivePane(patch: Partial<Pick<PaneConfig, 'symbol' | 'interval'>>, sync: boolean) {
-    const changed = new Set<string>()
-    const next = panes.map((pane, index) => {
-      if (index !== activeIndex && !sync) return pane
-      changed.add(pane.id)
-      return { ...pane, ...patch }
-    })
+    replacePanes(panes.map((pane, index) => (index !== activeIndex && !sync ? pane : { ...pane, ...patch })))
+  }
+
+  /** Swaps in edited panes and drops what was cached for the ones that changed. */
+  function replacePanes(next: PaneConfig[]) {
+    const changed = new Set(next.filter((pane, i) => pane !== panes[i]).map((pane) => pane.id))
     if (changed.size === 0) return
 
     setPanes(next)
@@ -563,14 +564,16 @@ export default function App() {
         ...(nextSymbol ? { symbol: nextSymbol } : {}),
         ...(nextInterval ? { interval: nextInterval } : {}),
       }
+      const next = patchPanes(panes, activeIndex, patch, layoutSync)
+      if (next.every((pane, i) => pane === panes[i])) return
       setTool('cursor')
       setRangeCommand(null)
-      updateActivePane(patch, (!nextSymbol || layoutSync.symbol) && (!nextInterval || layoutSync.interval))
+      replacePanes(next)
     },
-    reveal(ids) {
+    reveal(market, ids) {
       // Drawings switched off would make the assistant look like it did nothing.
       setDrawingsHidden(false)
-      for (const controller of controllers.current.values()) controller.reveal(ids)
+      for (const controller of controllers.current.values()) controller.reveal(market, ids)
     },
     notify(message) {
       setAgentNotice((current) => ({ id: (current?.id ?? 0) + 1, message }))
