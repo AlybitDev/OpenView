@@ -1,6 +1,6 @@
 # OpenView
 
-**A charting platform made for people and AI agents to work together.** You and the assistant share one screen: anything you can do by hand, you can also ask for, and whatever it does you can see, adjust and undo.
+**A charting platform made for people and AI agents to work together.** You and the assistant share one screen: anything you can do by hand, you can also ask for, and you see everything it does. Its drawings can be adjusted and undone like your own.
 
 Open-source and self-hosted, for crypto markets: candlestick and line charts, technical indicators, drawing tools, watchlists, alerts, bar replay and multi-chart layouts, rendered on Canvas 2D, with market data fetched by a local server rather than the browser.
 
@@ -120,7 +120,7 @@ OpenView includes an [MCP](https://modelcontextprotocol.io/) server, so Claude C
 
 An agent can switch markets and timeframes, open, close and arrange charts, change the chart style and indicators, zoom and scroll, read candles, draw and edit drawings, undo and redo, run replay, and manage the watchlist, alerts and saved layouts. Full screen is the one thing it cannot do, because browsers require your own click.
 
-AI drawings animate in and behave like your own: drag them, restyle them, or press Ctrl+Z. The endpoints have no password, so they only accept requests from the same computer. Levels and patterns are observations, not financial advice, and nothing here places trades.
+AI drawings animate in and behave like your own: drag them, restyle them, or press Ctrl+Z. Undo covers drawings only: an alert or saved layout the assistant deletes because you asked is gone. The endpoints have no password, so they only accept requests from the same computer. Levels and patterns are observations, not financial advice, and nothing here places trades.
 
 ![Assistant drawings](docs/assistant.png)
 

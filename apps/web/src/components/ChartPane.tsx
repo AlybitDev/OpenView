@@ -327,14 +327,16 @@ export function ChartPane({
     handledReplayRef.current = replayCommand.nonce
     // oxlint-disable-next-line react/set-state-in-effect
     if (!replay) beginReplay()
+    // Live candles can be empty during a resync; a running replay has its own.
+    const length = replay ? replayCandles.length : candles.length
     // oxlint-disable-next-line react/set-state-in-effect
     setReplay((current) => {
       if (!current) return current
       const timed = speed ? setReplaySpeed(current, speed) : current
       if (action === 'play') return { ...timed, playing: true }
       if (action === 'pause') return { ...timed, playing: false }
-      if (action === 'forward') return stepReplay(timed, candles.length, 1)
-      if (action === 'back') return stepReplay(timed, candles.length, -1)
+      if (action === 'forward') return stepReplay(timed, length, 1)
+      if (action === 'back') return stepReplay(timed, length, -1)
       return timed
     })
   })

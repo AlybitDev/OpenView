@@ -75,9 +75,11 @@ function connect(keys: Set<string>): Connection {
   }
   source.onerror = () => {
     connection.open = false
-    if (next !== null && next !== connection) return
     for (const subscriber of subscribers) {
       if (!keys.has(subscriber.key)) continue
+      // During a swap the other connection may still be delivering this market.
+      const served = [current, next].some((other) => other?.open && other.keys.has(subscriber.key))
+      if (served) continue
       subscriber.missed ||= subscriber.live
       subscriber.live = false
       subscriber.onStatus('offline')

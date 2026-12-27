@@ -2,7 +2,7 @@ import { WORKSPACE_ACTIONS } from '@openview/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LAYOUT_SYNC } from '../chart/layouts'
 import { newDrawing } from '../chart/drawing/registry'
-import { runWorkspaceAction, type AgentApp } from './agentWorkspace'
+import { runWorkspaceAction, withPaneIds, type AgentApp } from './agentWorkspace'
 import { createDrawingStore } from './drawingStore'
 import { defaultIndicatorSettings } from './indicatorSettings'
 
@@ -30,7 +30,7 @@ function app(overrides: Partial<AgentApp> = {}): AgentApp {
     view: () => undefined,
     showRange: vi.fn(),
     replay: vi.fn(),
-    screenshot: vi.fn(),
+    screenshot: () => true,
     ...overrides,
   }
 }
@@ -90,5 +90,36 @@ describe('runWorkspaceAction', () => {
       updated: 1,
     })
     expect(target.store.get('BTCUSDT').map((d) => d.points[0]?.price)).toEqual([15, 10])
+  })
+
+  it('keeps the identity of the charts that stay open', () => {
+    const charts = symbols.slice(0, 2).map((symbol, i) => ({
+      id: `pane-${i + 1}`,
+      symbol,
+      interval: '1h' as const,
+      replaying: false,
+    }))
+    const target = app({ charts })
+    runWorkspaceAction('close_chart', { chart: 1 }, target)
+    expect(target.setCharts).toHaveBeenCalledWith([{ id: 'pane-2', symbol: 'ETHUSDT', interval: '1h' }], 0)
+    const next = withPaneIds([{ ...charts[1]! }, { symbol: 'SOLUSDT', interval: '1h' as const }])
+    expect(next.map((chart) => chart.id)).toEqual(['pane-2', 'pane-1'])
+  })
+
+  it('refuses values it cannot apply', () => {
+    const target = app()
+    target.store.commit('BTCUSDT', [newDrawing('horizontal', [{ time: 1, price: 1e308 }], 'a')])
+    for (const change of [{ color: 'red' }, { width: -1 }, { price_offset: 1e308 }]) {
+      expect(() => runWorkspaceAction('update_drawings', { ids: ['a'], ...change }, target)).toThrow()
+    }
+    expect(() => runWorkspaceAction('replay', { action: 'play' }, target)).toThrow('loading')
+    expect(() => runWorkspaceAction('save_screenshot', {}, app({ screenshot: () => false }))).toThrow('loading')
+  })
+
+  it('finds a saved layout however its name is spaced', () => {
+    const saved = { id: '1', name: 'Morning layout', panes: [], sync: DEFAULT_LAYOUT_SYNC }
+    const target = app({ savedLayouts: [saved] })
+    runWorkspaceAction('manage_layouts', { action: 'delete', name: 'Morning  layout' }, target)
+    expect(target.setSavedLayouts).toHaveBeenCalledWith([])
   })
 })

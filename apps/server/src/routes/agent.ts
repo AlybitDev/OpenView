@@ -93,7 +93,7 @@ export function registerAgentRoutes(
         provider: setup.provider,
         history: chat.messages,
         // Act on the tab that asked, whichever one has focus by now.
-        context: { bridge: { call: (command) => bridge.call(command, chat.client) }, candles },
+        context: { bridge: { call: (command) => bridge.call(command, chat.client) }, candles, signal: stopped.signal },
         emit,
         signal: stopped.signal,
       })
@@ -108,7 +108,7 @@ export function registerAgentRoutes(
     reply.raw.end()
   })
 
-  app.get<{ Querystring: { client?: string } }>('/api/agent/stream', (request, reply) => {
+  app.get<{ Querystring: { client?: string; v?: string } }>('/api/agent/stream', (request, reply) => {
     assertLocal(request)
     reply.hijack()
     reply.raw.writeHead(200, {
@@ -121,6 +121,7 @@ export function registerAgentRoutes(
 
     const disconnect = bridge.connect({
       id: request.query.client ?? '',
+      outdated: request.query.v !== '2',
       send: (command) => void reply.raw.write(`data: ${JSON.stringify(command)}\n\n`),
     })
     const heartbeat = setInterval(() => reply.raw.write(': ping\n\n'), HEARTBEAT_MS)

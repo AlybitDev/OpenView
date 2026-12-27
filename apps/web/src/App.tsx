@@ -33,7 +33,7 @@ import {
 } from './data/alerts'
 import { AgentToast } from './components/AgentToast'
 import { drawingStore } from './data/drawingStore'
-import type { ReplayAction, ReplayCommand } from './data/agentWorkspace'
+import { withPaneIds, type ReplayAction, type ReplayCommand } from './data/agentWorkspace'
 import { AgentPanel } from './components/AgentPanel'
 import { useAgentChat } from './hooks/useAgentChat'
 import { initialPanel, savePanel } from './data/panelChoice'
@@ -435,14 +435,10 @@ export default function App() {
     const next = panes.slice(0, count)
     const base = panes[activeIndex] ?? panes[0] ?? INITIAL_PANE
     while (next.length < count) {
-      next.push({
-        id: `pane-${next.length + 1}`,
-        symbol: base.symbol,
-        interval: base.interval,
-      })
+      next.push({ id: '', symbol: base.symbol, interval: base.interval })
     }
 
-    applyPanes(next, Math.min(activeIndex, count - 1))
+    applyPanes(withPaneIds(next), Math.min(activeIndex, count - 1))
   }
 
   function handleSaveLayout(name: string) {
@@ -506,9 +502,11 @@ export default function App() {
   }
 
   /** Saves the active chart, drawings included, as a PNG. */
-  function saveScreenshot() {
-    activeChart()
-      ?.snapshot()
+  function saveScreenshot(): boolean {
+    const chart = activeChart()
+    if (!chart) return false
+    chart
+      .snapshot()
       .toBlob((blob) => {
         if (!blob) return
         const link = document.createElement('a')
@@ -517,6 +515,7 @@ export default function App() {
         link.click()
         URL.revokeObjectURL(link.href)
       })
+    return true
   }
 
   function handleZoom(factor: number) {
@@ -574,7 +573,8 @@ export default function App() {
       interval: timeframe,
       candles: activeSnapshot?.candles ?? [],
       candlesFor: candlesShowing,
-      ready: () => panes.every((pane) => (snapshots[pane.id]?.candles.length ?? 0) > 0),
+      ready: () =>
+        rangeCommand === null && panes.every((pane) => (snapshots[pane.id]?.candles.length ?? 0) > 0),
       store: drawingStore,
       reveal(market, ids) {
         // Drawings switched off would make the assistant look like it did nothing.
@@ -588,6 +588,7 @@ export default function App() {
     },
     {
       charts: panes.map((pane) => ({
+        id: pane.id,
         symbol: pane.symbol,
         interval: pane.interval,
         lastCandle: snapshots[pane.id]?.lastCandle,
@@ -606,7 +607,7 @@ export default function App() {
       setCharts(charts, active, sync) {
         setTool('cursor')
         applyPanes(
-          charts.map((market, i) => ({ id: `pane-${i + 1}`, ...market })),
+          withPaneIds(charts),
           active,
         )
         if (sync) setLayoutSync(sync)

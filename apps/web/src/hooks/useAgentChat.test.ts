@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyChatEvent, type ChatEntry } from './useAgentChat'
+import { applyChatEvent, settleSteps, type ChatEntry } from './useAgentChat'
 
 const empty: ChatEntry = { id: 1, role: 'assistant', text: '', steps: [] }
 
@@ -14,5 +14,10 @@ describe('applyChatEvent', () => {
     ].reduce(applyChatEvent, empty)
     expect(entry.text).toBe('Four charts.')
     expect(entry.steps).toEqual([{ id: 'a', name: 'set_layout', status: 'done' }])
+  })
+
+  it('marks a step left running as stopped', () => {
+    const running = applyChatEvent(empty, { type: 'tool', id: 'a', name: 'replay', status: 'running' })
+    expect(settleSteps(running).steps[0]?.status).toBe('stopped')
   })
 })

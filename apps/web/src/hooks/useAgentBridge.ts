@@ -28,7 +28,7 @@ export function useAgentBridge(chart: AgentChart, app: AgentApp): void {
 
   useEffect(() => {
     const client = AGENT_CLIENT_ID
-    const source = new EventSource(`/api/agent/stream?client=${client}`)
+    const source = new EventSource(`/api/agent/stream?client=${client}&v=2`)
     // With several tabs, commands go to the one the user touched last.
     const focus = () => post('/api/agent/focus', { client })
     source.onopen = () => {
@@ -40,7 +40,7 @@ export function useAgentBridge(chart: AgentChart, app: AgentApp): void {
       try {
         const { chart: view, app: state } = latest.current
         const workspace = command.type === 'workspace'
-        const result = workspace
+        let result = workspace
           ? runWorkspaceAction(command.action, command.args, state)
           : runAgentCommand(command, view)
         // Answer once the screen shows the change, so the next step can rely on it.
@@ -48,6 +48,8 @@ export function useAgentBridge(chart: AgentChart, app: AgentApp): void {
           await pause(60)
           const deadline = Date.now() + LOAD_WAIT_MS
           while (latest.current.chart.ready?.() === false && Date.now() < deadline) await pause(100)
+          // The change was made, but say so if the data is still on its way.
+          if (latest.current.chart.ready?.() === false) result = { ...(result as object), loaded: false }
         }
         reply = { id, ok: true, result }
       } catch (error) {

@@ -12,6 +12,8 @@ import { findLevels } from './levels.ts'
 
 export interface ToolContext {
   bridge: Pick<AgentBridge, 'call'>
+  /** Set by the chat panel, so Stop also ends work in progress. */
+  signal?: AbortSignal
   candles: CandleSource
 }
 
@@ -91,6 +93,7 @@ async function loadCandles(args: Args, context: ToolContext) {
     symbol ??= chart.symbol
     interval ??= chart.interval
   }
+  context.signal?.throwIfAborted()
   const query = parseCandlesQuery({ symbol, interval, limit: args.limit ?? 300 })
   if (!query.ok) throw new Error(query.message)
   return { symbol, interval, candles: await context.candles.fetchCandles(query.value) }

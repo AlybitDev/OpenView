@@ -3,6 +3,8 @@ import type { AgentCommand, AgentReply, AgentRequest } from '@openview/shared'
 
 export interface ChartClient {
   id: string
+  /** A tab loaded before an upgrade; it would misread newer commands. */
+  outdated?: boolean
   send(request: AgentRequest): void
 }
 
@@ -42,11 +44,15 @@ export class AgentBridge {
 
   /** `clientId` pins the command to one tab; otherwise the focused one gets it. */
   call(command: AgentCommand, clientId?: string): Promise<unknown> {
-    const client = clientId
+    // An empty id is still an id: only an omitted one falls back to focus.
+    const client = clientId !== undefined
       ? this.clients.find((other) => other.id === clientId)
       : (this.clients.find((other) => other.id === this.focused) ?? this.clients[0])
     if (!client) {
       return Promise.reject(new Error('No chart is open. Open OpenView in a browser and try again.'))
+    }
+    if (client.outdated && command.type === 'workspace') {
+      return Promise.reject(new Error('Reload the OpenView tab: it is running an older version.'))
     }
     const id = randomUUID()
     return new Promise((resolve, reject) => {

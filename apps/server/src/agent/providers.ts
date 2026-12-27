@@ -41,17 +41,29 @@ type Json = Record<string, unknown>
 
 const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-6'
 const MAX_TOKENS = 16_000
+const MAX_LINE = 4_000_000
+const CUT_OFF = 'The reply was cut off at the length limit.'
+const UNFINISHED = 'The model stream ended before the reply finished.'
+
+/** A key must not cross the network unencrypted. */
+function exposesKey(base: string): boolean {
+  return /^http:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(base)
+}
 
 /** Picks a provider from the environment; keys never leave the server. */
 export function providerFromEnv(env: NodeJS.ProcessEnv, send: Fetch = fetch): ProviderSetup {
   if (env.ANTHROPIC_API_KEY) {
     const base = env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'
     const model = env.AGENT_MODEL || DEFAULT_ANTHROPIC_MODEL
+    if (exposesKey(base)) return { reason: 'Use https for ANTHROPIC_BASE_URL: the key would be sent in the clear.' }
     return { provider: anthropic(base.replace(/\/+$/, ''), env.ANTHROPIC_API_KEY, model, send) }
   }
   if (env.OPENAI_API_KEY || env.OPENAI_BASE_URL) {
     if (!env.AGENT_MODEL) return { reason: 'Set AGENT_MODEL to the model your OpenAI-compatible endpoint serves.' }
     const base = env.OPENAI_BASE_URL || 'https://api.openai.com/v1'
+    if (env.OPENAI_API_KEY && exposesKey(base)) {
+      return { reason: 'Use https for OPENAI_BASE_URL: the key would be sent in the clear.' }
+    }
     return { provider: openai(base.replace(/\/+$/, ''), env.OPENAI_API_KEY, env.AGENT_MODEL, send) }
   }
   return { reason: 'No model is configured.' }
@@ -71,6 +83,8 @@ export async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator
     buffer += decoder.decode(chunk, { stream: true })
     const lines = buffer.split('\n')
     buffer = lines.pop() ?? ''
+    // Leaving the loop by throwing also cancels the stream.
+    if (buffer.length > MAX_LINE) throw new Error('The model API sent an oversized line.')
     for (const line of lines) {
       const data = line.startsWith('data:') ? line.slice(5).trim() : ''
       if (data && data !== '[DONE]') yield JSON.parse(data) as Json
@@ -170,9 +184,9 @@ function anthropic(base: string, key: string, model: string, send: Fetch): Provi
           messages.push({ role: 'assistant', content: blocks.filter(Boolean) })
           // Tool calls in a cut-off reply may be incomplete, so none are run.
           if (stop === 'tool_use') return { calls }
-          if (stop === 'max_tokens') return { calls: [], problem: 'The reply was cut off at the length limit.' }
+          if (stop === 'max_tokens') return { calls: [], problem: CUT_OFF }
           if (stop === 'refusal') return { calls: [], problem: 'The model declined to continue.' }
-          return { calls: [] }
+          return stop ? { calls: [] } : { calls: [], problem: UNFINISHED }
         },
         addResults(results) {
           messages.push({
@@ -236,7 +250,9 @@ function openai(base: string, key: string | undefined, model: string, send: Fetc
           }
 
           // Some local servers report `stop` even when they asked for tools.
-          const calls = stop === 'length' ? [] : pending.filter(Boolean)
+          // A missing reason means the stream broke off, so nothing is run.
+          const finished = stop === 'tool_calls' || stop === 'stop'
+          const calls = finished ? pending.filter(Boolean) : []
           calls.forEach((call, i) => (call.id ||= `call_${messages.length}_${i}`))
           messages.push({
             role: 'assistant',
@@ -253,7 +269,7 @@ function openai(base: string, key: string | undefined, model: string, send: Fetc
           })
           return {
             calls: calls.map((c) => ({ id: c.id, name: c.name, args: parseArgs(c.json) })),
-            ...(stop === 'length' ? { problem: 'The reply was cut off at the length limit.' } : {}),
+            ...(finished ? {} : { problem: stop === 'length' ? CUT_OFF : UNFINISHED }),
           }
         },
         addResults(results) {

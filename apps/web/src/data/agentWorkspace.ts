@@ -9,10 +9,12 @@ import { patchPanes } from './agentCommands'
 import type { PriceAlert } from './alerts'
 import type { DrawingStore } from './drawingStore'
 import { MAX_PERIOD, MIN_PERIOD, type IndicatorId, type IndicatorSettings } from './indicatorSettings'
-import { removeSavedLayout, saveNamedLayout, type SavedLayout } from './savedLayouts'
+import { normaliseLayoutName, removeSavedLayout, saveNamedLayout, type SavedLayout } from './savedLayouts'
 import { normaliseSymbol } from './watchlistStore'
 
 export interface Market {
+  /** The pane's identity; keeping it keeps that chart's zoom and replay. */
+  id?: string
   symbol: string
   interval: Interval
 }
@@ -64,7 +66,8 @@ export interface AgentApp {
   view(chart: number): ViewControls | undefined
   showRange(range: RangePreset): void
   replay(chart: number, action: ReplayAction, speed?: ReplaySpeed): void
-  screenshot(): void
+  /** False when there is no chart to capture. */
+  screenshot(): boolean
 }
 
 type Args = Record<string, unknown>
@@ -123,7 +126,23 @@ function checkCount(count: number): void {
   }
 }
 
-const markets = (app: AgentApp): Market[] => app.charts.map(({ symbol, interval }) => ({ symbol, interval }))
+const markets = (app: AgentApp): Market[] =>
+  app.charts.map(({ id, symbol, interval }) => ({ ...(id ? { id } : {}), symbol, interval }))
+
+const market = ({ symbol, interval }: Market): Market => ({ symbol, interval })
+
+/** Gives new charts an id no other chart is using. */
+export function withPaneIds<T extends Market>(charts: readonly T[]): (T & { id: string })[] {
+  const used = new Set(charts.map((chart) => chart.id))
+  let next = 1
+  return charts.map((chart) => {
+    if (chart.id) return { ...chart, id: chart.id }
+    while (used.has(`pane-${next}`)) next += 1
+    const id = `pane-${next}`
+    used.add(id)
+    return { ...chart, id }
+  })
+}
 
 function describe(app: AgentApp): unknown {
   return {
@@ -172,9 +191,16 @@ function updateDrawings(args: Args, app: AgentApp): unknown {
   const ids = new Set(strings(args.ids, 'ids'))
   const price = args.price_offset === undefined ? 0 : finite(args.price_offset, 'price_offset')
   const time = args.time_offset_ms === undefined ? 0 : finite(args.time_offset_ms, 'time_offset_ms')
+  const { color, width } = args
+  if (color !== undefined && !(typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))) {
+    throw new Error('color must look like #2962ff')
+  }
+  if (width !== undefined && !(typeof width === 'number' && width > 0 && width <= 16)) {
+    throw new Error('width must be above 0 and at most 16')
+  }
   const patch = {
-    ...(typeof args.color === 'string' && /^#[0-9a-f]{6}$/i.test(args.color) ? { color: args.color } : {}),
-    ...(typeof args.width === 'number' && args.width > 0 && args.width <= 16 ? { width: args.width } : {}),
+    ...(color === undefined ? {} : { color }),
+    ...(width === undefined ? {} : { width }),
     ...(args.style === undefined ? {} : { style: oneOf(args.style, ['solid', 'dashed', 'dotted'], 'style') }),
     ...(typeof args.text === 'string' ? { text: args.text.slice(0, 80) } : {}),
     ...(typeof args.locked === 'boolean' ? { locked: args.locked } : {}),
@@ -185,6 +211,9 @@ function updateDrawings(args: Args, app: AgentApp): unknown {
     if (!ids.has(drawing.id) || (drawing.locked && args.locked !== false)) return drawing
     updated += 1
     const points = drawing.points.map((p) => ({ time: p.time + time, price: p.price + price }))
+    if (points.some((p) => !Number.isFinite(p.time) || !Number.isFinite(p.price))) {
+      throw new Error('That offset moves a drawing out of range.')
+    }
     return { ...drawing, ...patch, points }
   })
   if (updated > 0) app.store.commit(symbol, next)
@@ -203,7 +232,7 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
     const current = markets(app)
     const next = patchPanes(current, index, patch, app.sync)
     if (next.some((market, i) => market !== current[i])) app.setCharts(next, app.active)
-    return { chart: index + 1, ...next[index] }
+    return { chart: index + 1, ...market(next[index] as Market) }
   },
 
   set_layout(args, app) {
@@ -212,7 +241,7 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
     const count = args.count === undefined ? charts.length : finite(args.count, 'count')
     checkCount(count)
     if (charts.length > count) throw new Error('charts has more entries than count')
-    const base = markets(app)[app.active] as Market
+    const base = market(markets(app)[app.active] as Market)
     const next = Array.from({ length: count }, (_, i) => ({
       ...(markets(app)[i] ?? base),
       ...marketPatch(charts[i]),
@@ -226,14 +255,14 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
       interval: linked('interval', args.sync_interval),
     }
     app.setCharts(next, Math.min(app.active, count - 1), sync)
-    return { charts: next }
+    return { charts: next.map(market) }
   },
 
   open_chart(args, app) {
     checkCount(app.charts.length + 1)
     const patch = marketPatch(args)
     const current = markets(app)
-    const added = { ...(current[app.active] as Market), ...patch }
+    const added = { ...market(current[app.active] as Market), ...patch }
     const sync = {
       ...app.sync,
       symbol: app.sync.symbol && !patch.symbol,
@@ -295,7 +324,9 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
     if ((action === 'speed' || args.speed !== undefined) && speed === undefined) {
       throw new Error(`speed must be one of ${REPLAY_SPEEDS.join(', ')}`)
     }
-    app.replay(chartIndex(args.chart, app), action, speed)
+    const index = chartIndex(args.chart, app)
+    if (action !== 'stop' && !app.charts[index]?.lastCandle) throw new Error('That chart is still loading.')
+    app.replay(index, action, speed)
     return ok
   },
 
@@ -330,10 +361,10 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
 
   manage_layouts(args, app) {
     const action = oneOf(args.action, ['save', 'apply', 'delete'], 'action')
-    const name = typeof args.name === 'string' ? args.name.trim() : ''
+    const name = typeof args.name === 'string' ? normaliseLayoutName(args.name) : ''
     if (!name) throw new Error('name is required')
     if (action === 'save') {
-      app.setSavedLayouts(saveNamedLayout(app.savedLayouts, { name, panes: markets(app), sync: app.sync }))
+      app.setSavedLayouts(saveNamedLayout(app.savedLayouts, { name, panes: markets(app).map(market), sync: app.sync }))
       return ok
     }
     const saved = app.savedLayouts.find((layout) => layout.name.toLowerCase() === name.toLowerCase())
@@ -369,7 +400,7 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
   },
 
   save_screenshot(_args, app) {
-    app.screenshot()
+    if (!app.screenshot()) throw new Error('That chart is still loading.')
     return { downloaded: true }
   },
 }

@@ -53,15 +53,18 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
   const [draft, setDraft] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
   const { status, entries, busy } = chat
+  /** Follow new text only while the reader is at the bottom. */
+  const following = useRef(true)
   const ready = status?.enabled === true
 
   useEffect(() => {
     const list = listRef.current
-    if (list) list.scrollTop = list.scrollHeight
+    if (list && following.current) list.scrollTop = list.scrollHeight
   }, [entries])
 
   function submit(text: string) {
     if (!ready || busy || text.trim() === '') return
+    following.current = true
     chat.send(text)
     setDraft('')
   }
@@ -89,7 +92,11 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
         </div>
       </div>
 
-      <div className="agent-log" ref={listRef} role="log" aria-live="polite">
+      <div className="agent-log" ref={listRef}
+        onScroll={({ currentTarget: log }) => {
+          following.current = log.scrollHeight - log.scrollTop - log.clientHeight < 40
+        }}
+        role="log" aria-live="polite">
         {status?.enabled === false && (
           <div className="agent-setup">
             <h3>Connect a model</h3>
@@ -125,6 +132,7 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
                       <i aria-hidden="true">{step.status === 'done' ? '✓' : step.status === 'failed' ? '!' : ''}</i>
                       {STEP_LABELS[step.name] ?? step.name}
                       {step.status === 'failed' && <span> (retrying or skipped)</span>}
+                      {step.status === 'stopped' && <span> (interrupted)</span>}
                     </li>
                   ))}
                 </ul>

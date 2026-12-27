@@ -127,3 +127,19 @@ describe('providerFromEnv', () => {
     await expect(run(provider({ ANTHROPIC_API_KEY: 'bad' }, send))).rejects.toThrow('invalid x-api-key')
   })
 })
+
+describe('unfinished streams and unsafe settings', () => {
+  it('runs no tool when an OpenAI stream breaks off', async () => {
+    const part = { index: 0, id: 'c', function: { name: 'set_layout', arguments: '' } }
+    const model = api([{ choices: [{ delta: { tool_calls: [part] } }] }])
+    const env = { OPENAI_BASE_URL: 'http://localhost:11434/v1', AGENT_MODEL: 'local' }
+    const { events, commands } = await run(provider(env, model.send))
+    expect(commands).toEqual([])
+    expect(events).toMatchObject([{ type: 'error' }])
+  })
+
+  it('will not send a key over plain http to another machine', () => {
+    const env = { OPENAI_API_KEY: 'k', AGENT_MODEL: 'm', OPENAI_BASE_URL: 'http://example.com/v1' }
+    expect(providerFromEnv(env)).toHaveProperty('reason', expect.stringContaining('https'))
+  })
+})

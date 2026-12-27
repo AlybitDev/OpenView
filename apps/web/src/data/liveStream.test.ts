@@ -65,4 +65,23 @@ describe('subscribeLive', () => {
     for (const unsubscribe of stop) unsubscribe?.()
     await flush()
   })
+
+  it('stays live when only the replacement fails, and notices a gap during a swap', async () => {
+    const btc = listener()
+    const stop = [subscribeLive('BTCUSDT', '1h', btc)]
+    await flush()
+    FakeSource.all[0]?.onopen?.()
+    stop.push(subscribeLive('ETHUSDT', '1h', listener()))
+    await flush()
+
+    FakeSource.all[1]?.onerror?.()
+    expect(btc.onStatus).toHaveBeenLastCalledWith('live')
+
+    FakeSource.all[0]?.onerror?.()
+    FakeSource.all[1]?.onopen?.()
+    expect(btc.onResync).toHaveBeenCalledTimes(1)
+
+    for (const unsubscribe of stop) unsubscribe?.()
+    await flush()
+  })
 })

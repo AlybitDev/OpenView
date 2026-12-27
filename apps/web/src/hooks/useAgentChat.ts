@@ -5,7 +5,7 @@ import { AGENT_CLIENT_ID } from './useAgentBridge'
 export interface ToolStep {
   id: string
   name: string
-  status: 'running' | 'done' | 'failed'
+  status: 'running' | 'done' | 'failed' | 'stopped'
 }
 
 export interface ChatEntry extends ChatMessage {
@@ -31,6 +31,12 @@ export function applyChatEvent(entry: ChatEntry, event: ChatEvent): ChatEntry {
   const step = { id: event.id, name: event.name, status: event.status }
   const known = entry.steps.some((s) => s.id === step.id)
   return { ...entry, steps: known ? entry.steps.map((s) => (s.id === step.id ? step : s)) : [...entry.steps, step] }
+}
+
+/** A reply that has ended cannot still be working on something. */
+export function settleSteps(entry: ChatEntry): ChatEntry {
+  const steps = entry.steps.map((step) => (step.status === 'running' ? { ...step, status: 'stopped' as const } : step))
+  return { ...entry, steps }
 }
 
 /** The conversation behind the chat panel; it outlives the panel being closed. */
@@ -87,6 +93,7 @@ export function useAgentChat(): AgentChat {
       const message = controller.signal.aborted ? 'Stopped.' : error instanceof Error ? error.message : 'Failed'
       update({ ...reply, error: message })
     } finally {
+      update(settleSteps(reply))
       // Clearing the chat may already have started a new exchange.
       if (running.current === controller) {
         running.current = null
