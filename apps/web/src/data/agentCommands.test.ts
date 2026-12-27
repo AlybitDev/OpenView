@@ -47,6 +47,13 @@ describe('runAgentCommand', () => {
     expect(() => runAgentCommand({ type: 'draw', drawings: [line] }, loading)).toThrow('still loading')
   })
 
+  it('will not size a position until it knows the bar spacing', () => {
+    const points = [10, 12, 9].map((price) => ({ price, time: 60_000 }))
+    const loading = { ...chart(), candles: [] }
+    const draw = () => runAgentCommand({ type: 'draw', drawings: [{ tool: 'long-position', points }] }, loading)
+    expect(draw).toThrow('still loading')
+  })
+
   it('completes a position from entry, target and stop', () => {
     const target = chart()
     const prices = [{ price: 10 }, { price: 12 }, { price: 9 }]
