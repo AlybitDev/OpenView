@@ -90,8 +90,8 @@ export function renderChart(ctx: CanvasRenderingContext2D, input: RenderInput): 
   const { main, studies: studyRects } = studyLayout(plot, panes.length)
 
   ctx.save()
-  ctx.fillStyle = theme.background
-  ctx.fillRect(0, 0, width, height)
+  // Left see-through: the pane behind supplies the glass surface.
+  ctx.clearRect(0, 0, width, height)
   ctx.font = AXIS_FONT
   ctx.lineWidth = 1
 

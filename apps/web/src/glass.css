@@ -1,0 +1,156 @@
+/*
+ * The glass look. Docked surfaces are only tinted, since what lies behind them
+ * is a still, smooth backdrop. Blur is kept for things that float over content.
+ * Loaded after the component styles so it has the last word on surfaces.
+ */
+:root {
+  --glass: rgb(255 255 255 / 4%);
+  --glass-float: rgb(30 34 45 / 68%);
+  --glass-edge: rgb(255 255 255 / 9%);
+  --glass-shine: inset 0 1px 0 rgb(255 255 255 / 6%);
+  --glass-blur: blur(22px) saturate(160%);
+  --glass-radius: 14px;
+  --glass-gap: 8px;
+
+  --bg-panel: rgb(255 255 255 / 5%);
+  --bg-elevated: rgb(255 255 255 / 7%);
+  --bg-active: rgb(255 255 255 / 11%);
+  --border: rgb(255 255 255 / 8%);
+  --border-strong: rgb(255 255 255 / 15%);
+}
+
+body {
+  background:
+    radial-gradient(60% 55% at 8% 0%, rgb(41 98 255 / 30%), transparent 70%),
+    radial-gradient(50% 60% at 100% 100%, rgb(38 166 154 / 22%), transparent 70%),
+    radial-gradient(45% 45% at 72% 12%, rgb(126 87 194 / 20%), transparent 70%),
+    var(--bg);
+}
+
+.app {
+  gap: var(--glass-gap);
+  padding: var(--glass-gap);
+  background: transparent;
+}
+
+.workspace,
+.chart-grid {
+  gap: var(--glass-gap);
+  border: 0;
+  background: transparent;
+}
+
+.chart-column {
+  gap: var(--glass-gap);
+}
+
+/* Docked surfaces. No blur here: menus inside them must stay free to escape. */
+.topbar,
+.tool-rail,
+.right-rail,
+.side-panel,
+.chart-pane,
+.chart-footer,
+.mobile-nav {
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--glass-radius);
+  background: var(--glass);
+  box-shadow: var(--glass-shine);
+}
+
+.chart-pane.is-active {
+  border-color: rgb(41 98 255 / 55%);
+  box-shadow:
+    var(--glass-shine),
+    0 0 24px rgb(41 98 255 / 14%);
+}
+
+/* Floating surfaces frost whatever is under them. */
+.popover,
+.tool-menu,
+.drawing-toolbar,
+.replay-bar,
+.chart-history,
+.agent-toast,
+.indicator-dialog,
+.mobile-sheet {
+  border: 1px solid var(--border-strong);
+  background: var(--glass-float);
+  box-shadow:
+    var(--glass-shine),
+    0 16px 48px rgb(0 0 0 / 45%);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.popover,
+.indicator-dialog {
+  border-radius: var(--glass-radius);
+}
+
+.tool-menu {
+  margin-left: 6px;
+  border-radius: var(--glass-radius);
+}
+
+.chart-message {
+  background: rgb(19 23 34 / 70%);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.agent-composer textarea,
+.agent-message.is-user {
+  border-color: var(--glass-edge);
+}
+
+.agent-message.is-user {
+  background: rgb(41 98 255 / 26%);
+}
+
+/* A solid list: a translucent one is unreadable in most native pickers. */
+select,
+option {
+  background-color: #1e222d;
+}
+
+@media (max-width: 760px) {
+  :root {
+    --glass-gap: 4px;
+    --glass-radius: 10px;
+  }
+
+  /* The panel is a sheet over the chart on phones, so it needs to hide it. */
+  .side-panel {
+    inset: 52px 4px var(--mobile-nav-height) 4px;
+    background: rgb(19 23 34 / 82%);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+
+  .popover {
+    border-radius: 18px 18px 0 0;
+  }
+}
+
+/* For people who ask their system for less see-through. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass: #171b26;
+    --glass-float: #1e222d;
+  }
+
+  .popover,
+  .tool-menu,
+  .drawing-toolbar,
+  .replay-bar,
+  .chart-history,
+  .agent-toast,
+  .indicator-dialog,
+  .mobile-sheet,
+  .side-panel,
+  .chart-message {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
