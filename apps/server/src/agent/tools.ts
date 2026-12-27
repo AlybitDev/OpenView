@@ -1,0 +1,259 @@
+import { INTERVALS, isInterval, type AgentDrawing, type Interval } from '@openview/shared'
+import { parseCandlesQuery } from '../market/query.ts'
+import type { CandleSource } from '../market/types.ts'
+import type { AgentBridge } from './bridge.ts'
+import { findLevels } from './levels.ts'
+
+export interface ToolContext {
+  bridge: AgentBridge
+  candles: CandleSource
+}
+
+type Args = Record<string, unknown>
+
+interface Tool {
+  name: string
+  description: string
+  inputSchema: { type: 'object'; properties: Args; required?: string[] }
+  run(args: Args, context: ToolContext): Promise<unknown>
+}
+
+const LEVEL_COLORS = { support: '#26a69a', resistance: '#ef5350', neutral: '#2962ff' } as const
+
+const isRecord = (value: unknown): value is Args =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function optionalSymbol(args: Args): string | undefined {
+  if (args.symbol === undefined) return undefined
+  const symbol = typeof args.symbol === 'string' ? args.symbol.trim().toUpperCase() : ''
+  if (!/^[A-Z0-9]{2,20}$/.test(symbol)) throw new Error('symbol must look like BTCUSDT')
+  return symbol
+}
+
+function optionalInterval(args: Args): Interval | undefined {
+  if (args.interval === undefined) return undefined
+  if (typeof args.interval !== 'string' || !isInterval(args.interval)) {
+    throw new Error(`interval must be one of ${INTERVALS.join(', ')}`)
+  }
+  return args.interval
+}
+
+function list(value: unknown, name: string): Args[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 50 || !value.every(isRecord)) {
+    throw new Error(`${name} must be a list of 1 to 50 objects`)
+  }
+  return value
+}
+
+function price(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new Error('price must be a positive number')
+  }
+  return value
+}
+
+/** Accepts milliseconds or an ISO date string. */
+function time(value: unknown): number | undefined {
+  if (value === undefined) return undefined
+  const ms = typeof value === 'string' ? Date.parse(value) : value
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) throw new Error('time must be ms or an ISO date')
+  return ms
+}
+
+function drawing(raw: Args): AgentDrawing {
+  if (typeof raw.tool !== 'string') throw new Error('each drawing needs a tool id; see list_tools')
+  const { style, color, width, text } = raw
+  return {
+    tool: raw.tool,
+    points: list(raw.points, 'points').map((point) => {
+      const at = time(point.time)
+      return { price: price(point.price), ...(at === undefined ? {} : { time: at }) }
+    }),
+    ...(typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? { color } : {}),
+    ...(typeof width === 'number' && width > 0 && width <= 16 ? { width } : {}),
+    ...(style === 'solid' || style === 'dashed' || style === 'dotted' ? { style } : {}),
+    ...(typeof text === 'string' ? { text: text.slice(0, 80) } : {}),
+  }
+}
+
+/** Reads candles for the arguments, defaulting to what the open chart shows. */
+async function loadCandles(args: Args, context: ToolContext) {
+  let symbol = optionalSymbol(args)
+  let interval = optionalInterval(args)
+  if (!symbol || !interval) {
+    const chart = (await context.bridge.call({ type: 'get_chart' })) as { symbol: string; interval: Interval }
+    symbol ??= chart.symbol
+    interval ??= chart.interval
+  }
+  const query = parseCandlesQuery({ symbol, interval, limit: args.limit ?? 300 })
+  if (!query.ok) throw new Error(query.message)
+  return { symbol, interval, candles: await context.candles.fetchCandles(query.value) }
+}
+
+const symbolProperty = { type: 'string', description: 'Market such as BTCUSDT. Defaults to the open chart.' }
+const intervalProperty = { type: 'string', enum: [...INTERVALS] }
+const limitProperty = { type: 'integer', minimum: 1, maximum: 1000, description: 'Bars to read; default 300.' }
+
+export const TOOLS: Tool[] = [
+  {
+    name: 'get_chart',
+    description: 'What the user is looking at: symbol, interval, last price and drawings.',
+    inputSchema: { type: 'object', properties: {} },
+    run: (_args, { bridge }) => bridge.call({ type: 'get_chart' }),
+  },
+  {
+    name: 'get_candles',
+    description: 'OHLCV bars as [time ms, open, high, low, close, volume], oldest first.',
+    inputSchema: {
+      type: 'object',
+      properties: { symbol: symbolProperty, interval: intervalProperty, limit: limitProperty },
+    },
+    run: async (args, context) => {
+      const { symbol, interval, candles } = await loadCandles(args, context)
+      const rows = candles.map((c) => [c.time, c.open, c.high, c.low, c.close, c.volume])
+      return { symbol, interval, candles: rows }
+    },
+  },
+  {
+    name: 'find_levels',
+    description:
+      'Candidate support and resistance levels from swing highs and lows. Does not draw; pass the ones you choose to draw_levels.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        symbol: symbolProperty,
+        interval: intervalProperty,
+        limit: limitProperty,
+        max: { type: 'integer', minimum: 1, maximum: 20, description: 'Levels to return; default 6.' },
+      },
+    },
+    run: async (args, context) => {
+      const { symbol, interval, candles } = await loadCandles(args, context)
+      const max = typeof args.max === 'number' ? Math.min(20, Math.max(1, Math.floor(args.max))) : 6
+      return { symbol, interval, lastClose: candles.at(-1)?.close, levels: findLevels(candles, max) }
+    },
+  },
+  {
+    name: 'draw_levels',
+    description: 'Draw labelled horizontal support or resistance lines on the chart.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        symbol: symbolProperty,
+        levels: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              price: { type: 'number' },
+              kind: { type: 'string', enum: Object.keys(LEVEL_COLORS) },
+              label: { type: 'string' },
+            },
+            required: ['price'],
+          },
+        },
+      },
+      required: ['levels'],
+    },
+    run: (args, { bridge }) => {
+      const symbol = optionalSymbol(args)
+      const drawings = list(args.levels, 'levels').map((level): AgentDrawing => {
+        const kind = level.kind === 'support' || level.kind === 'resistance' ? level.kind : 'neutral'
+        const fallback = kind === 'neutral' ? undefined : kind === 'support' ? 'Support' : 'Resistance'
+        const text = typeof level.label === 'string' ? level.label.slice(0, 80) : fallback
+        return {
+          tool: 'horizontal',
+          points: [{ price: price(level.price) }],
+          color: LEVEL_COLORS[kind],
+          ...(text ? { text } : {}),
+        }
+      })
+      return bridge.call({ type: 'draw', drawings, ...(symbol ? { symbol } : {}) })
+    },
+  },
+  {
+    name: 'draw',
+    description:
+      'Draw with any chart tool: trendline, ray, rectangle, fibonacci, parallel-channel, arrow, text, long-position and more (see list_tools). Points are in click order.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        symbol: symbolProperty,
+        drawings: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              tool: { type: 'string' },
+              points: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    time: { description: 'ms since the epoch or ISO date; default newest candle' },
+                    price: { type: 'number' },
+                  },
+                  required: ['price'],
+                },
+              },
+              color: { type: 'string', description: '#rrggbb' },
+              width: { type: 'number' },
+              style: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+              text: { type: 'string', description: 'Label shown with the drawing' },
+            },
+            required: ['tool', 'points'],
+          },
+        },
+      },
+      required: ['drawings'],
+    },
+    run: (args, { bridge }) => {
+      const symbol = optionalSymbol(args)
+      const drawings = list(args.drawings, 'drawings').map(drawing)
+      return bridge.call({ type: 'draw', drawings, ...(symbol ? { symbol } : {}) })
+    },
+  },
+  {
+    name: 'list_tools',
+    description: 'Every drawing tool id and how many points it needs.',
+    inputSchema: { type: 'object', properties: {} },
+    run: (_args, { bridge }) => bridge.call({ type: 'list_tools' }),
+  },
+  {
+    name: 'list_drawings',
+    description: 'Drawings saved for a market, with ids and who drew them.',
+    inputSchema: { type: 'object', properties: { symbol: symbolProperty } },
+    run: (args, { bridge }) => {
+      const symbol = optionalSymbol(args)
+      return bridge.call({ type: 'list_drawings', ...(symbol ? { symbol } : {}) })
+    },
+  },
+  {
+    name: 'remove_drawings',
+    description:
+      'Remove drawings by id. Without ids, removes only what the assistant drew. Locked drawings stay; the user can undo.',
+    inputSchema: {
+      type: 'object',
+      properties: { symbol: symbolProperty, ids: { type: 'array', items: { type: 'string' } } },
+    },
+    run: (args, { bridge }) => {
+      const symbol = optionalSymbol(args)
+      const { ids } = args
+      if (ids !== undefined && !(Array.isArray(ids) && ids.every((id) => typeof id === 'string'))) {
+        throw new Error('ids must be a list of strings')
+      }
+      return bridge.call({ type: 'remove', ...(symbol ? { symbol } : {}), ...(ids ? { ids } : {}) })
+    },
+  },
+  {
+    name: 'set_chart',
+    description: 'Switch the open chart to another market or interval.',
+    inputSchema: { type: 'object', properties: { symbol: symbolProperty, interval: intervalProperty } },
+    run: (args, { bridge }) => {
+      const symbol = optionalSymbol(args)
+      const interval = optionalInterval(args)
+      if (!symbol && !interval) throw new Error('pass a symbol, an interval, or both')
+      return bridge.call({ type: 'set_chart', ...(symbol ? { symbol } : {}), ...(interval ? { interval } : {}) })
+    },
+  },
+]

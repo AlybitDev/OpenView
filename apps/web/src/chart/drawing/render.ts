@@ -38,7 +38,30 @@ export function handlesFor(drawing: Drawing, env: ToolEnv): Handle[] {
 }
 
 export function shapesFor(drawing: Drawing, env: ToolEnv): Shape[] {
-  return TOOLS[drawing.kind].shapes(handlesFor(drawing, env), env, drawing)
+  const handles = handlesFor(drawing, env)
+  const tool = TOOLS[drawing.kind]
+  const shapes = tool.shapes(handles, env, drawing)
+  // Tools without a text of their own still show the assistant's label.
+  const at = handles.at(-1)
+  if (!drawing.agent || !drawing.text || tool.text !== undefined || !at) return shapes
+  const level = drawing.kind === 'horizontal' || drawing.kind === 'horizontal-ray'
+  const x = level ? env.plot.x + env.plot.width - 88 : at.x
+  return [...shapes, { type: 'text', text: drawing.text, at: { x, y: at.y - 4 }, align: 'right', baseline: 'bottom' }]
+}
+
+/** The horizontal stretch a drawing covers, for wiping it into view. */
+export function xSpan(shapes: readonly Shape[], plot: PlotRect): [number, number] {
+  let min = Infinity
+  let max = -Infinity
+  for (const shape of shapes) {
+    if (shape.type === 'line' && shape.extend) return [plot.x, plot.x + plot.width]
+    const points = shape.type === 'line' ? [shape.a, shape.b] : shape.type === 'path' ? shape.points : [shape.at]
+    for (const point of points) {
+      min = Math.min(min, point.x)
+      max = Math.max(max, point.x)
+    }
+  }
+  return min <= max ? [Math.max(plot.x, min - 40), Math.min(plot.x + plot.width, max + 40)] : [plot.x, plot.x]
 }
 
 export function paintShapes(

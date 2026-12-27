@@ -158,6 +158,7 @@ apps/
       index.ts    entry point: config + listen
       config.ts   env parsing (PORT, HOST, NODE_ENV)
       market/     exchange adapters, candle cache, live streams
+      agent/      MCP server: tools an AI assistant uses on the open chart
 packages/
   shared/         wire contract: Candle, Interval, API request/response types
 .github/          CI, PR template, CodeRabbit config

@@ -31,7 +31,9 @@ import {
   type AlertTrigger,
   type PriceAlert,
 } from './data/alerts'
+import { AgentToast } from './components/AgentToast'
 import { drawingStore } from './data/drawingStore'
+import { useAgentBridge } from './hooks/useAgentBridge'
 import { fetchExchange, UNKNOWN_EXCHANGE } from './data/exchange'
 import {
   browserIndicatorStorage,
@@ -550,6 +552,32 @@ export default function App() {
     drawingStore.commit(symbol, drawings.filter((drawing) => drawing.id !== id || drawing.locked))
   }
 
+  const [agentNotice, setAgentNotice] = useState<{ id: number; message: string } | null>(null)
+  useAgentBridge({
+    symbol,
+    interval: timeframe,
+    candles: activeSnapshot?.candles ?? [],
+    store: drawingStore,
+    setChart(nextSymbol, nextInterval) {
+      const patch = {
+        ...(nextSymbol ? { symbol: nextSymbol } : {}),
+        ...(nextInterval ? { interval: nextInterval } : {}),
+      }
+      setTool('cursor')
+      setRangeCommand(null)
+      updateActivePane(patch, (!nextSymbol || layoutSync.symbol) && (!nextInterval || layoutSync.interval))
+    },
+    reveal(ids) {
+      // Drawings switched off would make the assistant look like it did nothing.
+      setDrawingsHidden(false)
+      for (const controller of controllers.current.values()) controller.reveal(ids)
+    },
+    notify(message) {
+      setAgentNotice((current) => ({ id: (current?.id ?? 0) + 1, message }))
+    },
+    newId: () => `ai-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+  })
+
   // A replaced pane can still finish an old command, so match the command itself.
   const handleRangeApplied = useCallback((paneId: string, nonce: number) => {
     setRangeCommand((current) =>
@@ -834,6 +862,7 @@ export default function App() {
           onClose={closeIndicatorSettings}
         />
       )}
+      {agentNotice && <AgentToast key={agentNotice.id} message={agentNotice.message} />}
     </div>
   )
 }

@@ -1,0 +1,51 @@
+.agent-toast {
+  position: fixed;
+  bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: agent-toast 3.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.agent-toast i {
+  color: var(--focus);
+  font-style: normal;
+}
+
+@keyframes agent-toast {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 12px) scale(0.96);
+  }
+  8%,
+  86% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+
+@media (max-width: 760px) {
+  .agent-toast {
+    bottom: calc(var(--mobile-nav-height) + 52px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-toast {
+    animation: none;
+  }
+}

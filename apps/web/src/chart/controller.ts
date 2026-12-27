@@ -3,7 +3,7 @@ import { formatAdaptive, formatPrice } from '../lib/format'
 import { heikinAshi, type ChartType } from './chartTypes'
 import { barInterval, distance, indexToTime, timeToIndex } from './drawing/geometry'
 import { isDrawingKind, newDrawing, TOOLS } from './drawing/registry'
-import { handlesFor, hitShapes, paintShapes, shapesFor, toolEnv } from './drawing/render'
+import { handlesFor, hitShapes, paintShapes, shapesFor, toolEnv, xSpan } from './drawing/render'
 import type { Anchor, Drawing, DrawingKind, Point, ToolEnv } from './drawing/types'
 import { plotRect, studyLayout } from './layout'
 import { darkTheme, renderChart, type OverlaySeries } from './render'
@@ -68,6 +68,9 @@ const FRICTION = 0.92
 const FONT = '11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
 const SELECTION = '#2962ff'
 
+const REVEAL_MS = 650
+const REVEAL_STAGGER_MS = 140
+
 /**
  * Owns one chart's canvases and every input on them. The view lives here, not
  * in React, so panning and hovering repaint at display rate without rendering
@@ -100,6 +103,8 @@ export class ChartController {
   private hovered: string | null = null
   private hoverIndex: number | null = null
   private clipboard: Drawing | null = null
+  /** Drawings animating in, by id; `null` until their first frame. */
+  private reveals = new Map<string, { delay: number; start: number | null }>()
   private smoothCache: { source: readonly Candle[]; result: Candle[] } | null = null
   private frame = 0
   private baseDirty = true
@@ -226,6 +231,12 @@ export class ChartController {
 
   get modes(): ScaleModes {
     return { auto: this.manual === null, log: this.log }
+  }
+
+  /** Wipes in drawings, one after another, as they appear. */
+  reveal(ids: readonly string[]): void {
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    ids.forEach((id, i) => this.reveals.set(id, { delay: i * REVEAL_STAGGER_MS, start: null }))
   }
 
   get drawings(): Drawing[] {
@@ -886,12 +897,35 @@ export class ChartController {
     if (!hidden) {
       const gesture = this.gesture
       const dragged = gesture?.type === 'move' || gesture?.type === 'handle' ? gesture.current : null
+      const now = performance.now()
+      let animating = false
       for (const stored of this.drawings) {
         const drawing = stored.id === dragged?.id ? dragged : stored
         const active = drawing.id === this.selected
-        paintShapes(ctx, shapesFor(drawing, env), drawing, main, drawing.id === this.hovered && !active ? 0.75 : 0)
+        const shapes = shapesFor(drawing, env)
+        const reveal = this.reveals.get(drawing.id)
+        ctx.save()
+        if (reveal) {
+          reveal.start ??= now + reveal.delay
+          const progress = clamp((now - reveal.start) / REVEAL_MS, 0, 1)
+          if (progress === 1) this.reveals.delete(drawing.id)
+          else {
+            animating = true
+            const [left, right] = xSpan(shapes, main)
+            ctx.beginPath()
+            ctx.rect(main.x, main.y, left - main.x + (right - left) * (1 - (1 - progress) ** 3), main.height)
+            ctx.clip()
+            ctx.shadowColor = drawing.color
+            ctx.shadowBlur = 16 * (1 - progress)
+          }
+        }
+        if (!reveal || now >= (reveal.start ?? now)) {
+          paintShapes(ctx, shapes, drawing, main, drawing.id === this.hovered && !active ? 0.75 : 0)
+        }
+        ctx.restore()
         if (active || drawing.id === this.hovered) this.paintHandles(ctx, drawing, env, active)
       }
+      if (animating) this.invalidate(false)
     }
     if (this.draft) {
       const { kind, anchors, pointer } = this.draft

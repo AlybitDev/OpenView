@@ -18,6 +18,8 @@ export interface Drawing {
   style: LineStyle
   text?: string
   locked?: boolean
+  /** Drawn by the assistant. */
+  agent?: boolean
 }
 
 export interface Point {
