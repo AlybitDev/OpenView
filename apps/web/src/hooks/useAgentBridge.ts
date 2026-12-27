@@ -1,6 +1,7 @@
 import type { AgentReply, AgentRequest } from '@openview/shared'
 import { useEffect, useRef } from 'react'
 import { runAgentCommand, type AgentChart } from '../data/agentCommands'
+import { settle } from '../data/agentSettle'
 import { runWorkspaceAction, type AgentApp } from '../data/agentWorkspace'
 
 const post = (path: string, body: unknown) =>
@@ -15,10 +16,6 @@ const post = (path: string, body: unknown) =>
 export const AGENT_CLIENT_ID = Math.random().toString(36).slice(2)
 
 const READS = new Set(['get_chart', 'list_tools', 'list_drawings', 'get_workspace', 'search_symbols'])
-const LOAD_WAIT_MS = 6000
-
-const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
-
 /** Keeps this tab connected to the assistant and runs what it asks for. */
 export function useAgentBridge(chart: AgentChart, app: AgentApp): void {
   const latest = useRef({ chart, app })
@@ -43,13 +40,9 @@ export function useAgentBridge(chart: AgentChart, app: AgentApp): void {
         let result = workspace
           ? runWorkspaceAction(command.action, command.args, state)
           : runAgentCommand(command, view)
-        // Answer once the screen shows the change, so the next step can rely on it.
-        if (!READS.has(workspace ? command.action : command.type)) {
-          await pause(60)
-          const deadline = Date.now() + LOAD_WAIT_MS
-          while (latest.current.chart.ready?.() === false && Date.now() < deadline) await pause(100)
-          // The change was made, but say so if the data is still on its way.
-          if (latest.current.chart.ready?.() === false) result = { ...(result as object), loaded: false }
+        const action = workspace ? command.action : command.type
+        if (!READS.has(action)) {
+          result = await settle(action, result, () => latest.current.chart.ready?.() !== false)
         }
         reply = { id, ok: true, result }
       } catch (error) {

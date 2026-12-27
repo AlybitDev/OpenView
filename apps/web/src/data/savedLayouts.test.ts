@@ -151,3 +151,10 @@ describe('saved layout storage', () => {
     expect(() => saveSavedLayouts(blocked, [layout()])).not.toThrow()
   })
 })
+
+describe('normaliseLayoutName', () => {
+  it('gives the same name when applied twice to a name cut at a space', () => {
+    const once = normaliseLayoutName(`${'a'.repeat(31)}  b`)
+    expect(normaliseLayoutName(once)).toBe(once)
+  })
+})
