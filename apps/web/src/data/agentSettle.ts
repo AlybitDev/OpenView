@@ -7,18 +7,22 @@ const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(r
  * can rely on it.
  */
 export async function settle(
-  action: string,
   result: unknown,
   ready: () => boolean,
   pause: (ms: number) => Promise<void> = sleep,
   now: () => number = Date.now,
 ): Promise<unknown> {
+  // A range reports its own completion, or that something replaced it.
+  if (result instanceof Promise) {
+    const late = pause(LOAD_WAIT_MS).then(() => {
+      throw new Error('Older history is still loading, so the range is not shown yet.')
+    })
+    return Promise.race([result, late])
+  }
   await pause(60)
   const deadline = now() + LOAD_WAIT_MS
   while (!ready() && now() < deadline) await pause(100)
   if (ready()) return result
-  // A range is only real once applied: the next step would read the old view.
-  if (action === 'set_range') throw new Error('Older history is still loading, so the range is not shown yet.')
-  // Other changes were made; only their data is still on its way.
+  // The change was made; only its data is still on its way.
   return { ...(result as object), loaded: false }
 }

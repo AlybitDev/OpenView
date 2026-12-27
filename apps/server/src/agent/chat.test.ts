@@ -2,6 +2,7 @@ import type { ChatEvent } from '@openview/shared'
 import { describe, expect, it } from 'vitest'
 import { runChat } from './chat.ts'
 import { providerFromEnv, type Provider } from './providers.ts'
+import { callTool, TOOLS } from './tools.ts'
 
 /** A fake model API that replays one event stream per request. */
 function api(...replies: object[][]) {
@@ -141,5 +142,40 @@ describe('unfinished streams and unsafe settings', () => {
   it('will not send a key over plain http to another machine', () => {
     const env = { OPENAI_API_KEY: 'k', AGENT_MODEL: 'm', OPENAI_BASE_URL: 'http://example.com/v1' }
     expect(providerFromEnv(env)).toHaveProperty('reason', expect.stringContaining('https'))
+  })
+})
+
+describe('key transport', () => {
+  it.each(['http:example.com/v1', ' http://example.com/v1', 'not a url'])('rejects %j for both providers', (base) => {
+    const openai = { OPENAI_API_KEY: 'k', AGENT_MODEL: 'm', OPENAI_BASE_URL: base }
+    expect(providerFromEnv(openai)).toHaveProperty('reason')
+    expect(providerFromEnv({ ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: base })).toHaveProperty('reason')
+  })
+
+  it('refuses to follow redirects', async () => {
+    let init: RequestInit | undefined
+    const send = (async (_url: unknown, options?: RequestInit) => ((init = options), new Response(''))) as typeof fetch
+    await run(provider({ ANTHROPIC_API_KEY: 'k' }, send))
+    expect(init?.redirect).toBe('error')
+  })
+
+  it('rejects an oversized line even when it is terminated', async () => {
+    const send = (async () => new Response(`data: ${'x'.repeat(4_000_001)}\n`)) as typeof fetch
+    await expect(run(provider({ ANTHROPIC_API_KEY: 'k' }, send))).rejects.toThrow('oversized')
+  })
+})
+
+describe('stopping during a candle load', () => {
+  it('does not wait for the exchange', async () => {
+    const stop = new AbortController()
+    const tool = TOOLS.find((candidate) => candidate.name === 'get_candles')
+    if (!tool) throw new Error('get_candles is missing')
+    const waiting = callTool(tool, { symbol: 'BTCUSDT', interval: '1h' }, {
+      bridge: { call: async () => null },
+      candles: { fetchCandles: () => new Promise<never>(() => {}) },
+      signal: stop.signal,
+    })
+    stop.abort()
+    await expect(waiting).rejects.toThrow()
   })
 })

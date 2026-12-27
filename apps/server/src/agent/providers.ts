@@ -42,12 +42,19 @@ type Json = Record<string, unknown>
 const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-6'
 const MAX_TOKENS = 16_000
 const MAX_LINE = 4_000_000
+const OVERSIZED = 'The model API sent an oversized line.'
 const CUT_OFF = 'The reply was cut off at the length limit.'
 const UNFINISHED = 'The model stream ended before the reply finished.'
 
 /** A key must not cross the network unencrypted. */
 function exposesKey(base: string): boolean {
-  return /^http:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(base)
+  // Judge the URL as `fetch` will read it, not as it was typed.
+  try {
+    const { protocol, hostname } = new URL(base)
+    return protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+  } catch {
+    return true
+  }
 }
 
 /** Picks a provider from the environment; keys never leave the server. */
@@ -84,8 +91,9 @@ export async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator
     const lines = buffer.split('\n')
     buffer = lines.pop() ?? ''
     // Leaving the loop by throwing also cancels the stream.
-    if (buffer.length > MAX_LINE) throw new Error('The model API sent an oversized line.')
+    if (buffer.length > MAX_LINE) throw new Error(OVERSIZED)
     for (const line of lines) {
+      if (line.length > MAX_LINE) throw new Error(OVERSIZED)
       const data = line.startsWith('data:') ? line.slice(5).trim() : ''
       if (data && data !== '[DONE]') yield JSON.parse(data) as Json
     }
@@ -98,6 +106,8 @@ async function post(send: Fetch, url: string, headers: Record<string, string>, b
     headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
     signal,
+    // A redirect could carry the key to another host, or onto plain http.
+    redirect: 'error',
   })
   if (!response.ok || !response.body) {
     // The provider's own message says what to fix (bad key, unknown model, quota).

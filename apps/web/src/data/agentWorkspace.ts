@@ -70,7 +70,8 @@ export interface AgentApp {
   setPanelWidth(width: number): void
   setDrawing(settings: DrawingSettings): void
   view(chart: number): ViewControls | undefined
-  showRange(range: RangePreset): void
+  /** Resolves once the range is on screen; rejects if something replaced it. */
+  showRange(range: RangePreset): Promise<void>
   replay(chart: number, action: ReplayAction, speed?: ReplaySpeed): void
   /** False when there is no chart to capture. */
   screenshot(): boolean
@@ -351,8 +352,7 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
   },
 
   set_range(args, app) {
-    app.showRange(oneOf(args.range, RANGE_PRESETS, 'range'))
-    return ok
+    return app.showRange(oneOf(args.range, RANGE_PRESETS, 'range')).then(() => ok)
   },
 
   replay(args, app) {
@@ -362,7 +362,8 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
       throw new Error(`speed must be one of ${REPLAY_SPEEDS.join(', ')}`)
     }
     const index = chartIndex(args.chart, app)
-    if (action !== 'stop' && !app.charts[index]?.lastCandle) throw new Error('That chart is still loading.')
+    // Replay needs a bar to step from and one to step to.
+    if (action !== 'stop' && (app.charts[index]?.candles?.length ?? 0) < 2) throw new Error('That chart is still loading.')
     app.replay(index, action, speed)
     return ok
   },
@@ -450,7 +451,8 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
   },
 
   save_screenshot(_args, app) {
-    if (!app.screenshot()) throw new Error('That chart is still loading.')
+    // A chart exists before its candles do, and would be captured empty.
+    if (!app.charts[app.active]?.candles?.length || !app.screenshot()) throw new Error('That chart is still loading.')
     return { downloaded: true }
   },
 }

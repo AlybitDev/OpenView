@@ -99,6 +99,14 @@ export default function App() {
   const [snapshots, setSnapshots] = useState<Record<string, PaneSnapshot>>({})
   const [rangeCommand, setRangeCommand] = useState<RangeCommand | null>(null)
   const rangeNonce = useRef(0)
+  /** The assistant's range request, until it is shown or replaced. */
+  const rangeWaiter = useRef<{ nonce: number; done: (applied: boolean) => void } | null>(null)
+  useEffect(() => {
+    const waiter = rangeWaiter.current
+    if (!waiter || rangeCommand?.nonce === waiter.nonce) return
+    rangeWaiter.current = null
+    waiter.done(false)
+  }, [rangeCommand])
   const replayingRef = useRef(new Set<string>())
 
   const [tool, setTool] = useState<Tool>('cursor')
@@ -472,13 +480,14 @@ export default function App() {
     setLayoutSync((current) => ({ ...current, [key]: !current[key] }))
   }
 
-  function handleRange(preset: RangePreset) {
+  function handleRange(preset: RangePreset): number {
     rangeNonce.current += 1
     setRangeCommand({ paneId: activePane.id, preset, nonce: rangeNonce.current })
     const interval = PRESET_INTERVAL[preset]
     // Changing the timeframe rebuilds the pane, which would end its replay.
-    if (replayingRef.current.has(activePane.id)) return
+    if (replayingRef.current.has(activePane.id)) return rangeNonce.current
     if (interval !== timeframe) updateActivePane({ interval }, layoutSync.interval)
+    return rangeNonce.current
   }
 
   function handleChartType(next: ChartType) {
@@ -573,8 +582,7 @@ export default function App() {
       interval: timeframe,
       candles: activeSnapshot?.candles ?? [],
       candlesFor: candlesShowing,
-      ready: () =>
-        rangeCommand === null && panes.every((pane) => (snapshots[pane.id]?.candles.length ?? 0) > 0),
+      ready: () => panes.every((pane) => (snapshots[pane.id]?.candles.length ?? 0) > 0),
       store: drawingStore,
       reveal(market, ids) {
         // Drawings switched off would make the assistant look like it did nothing.
@@ -629,7 +637,14 @@ export default function App() {
         setTool(next.hidden || next.locked ? 'cursor' : next.tool)
       },
       view: (index) => controllers.current.get(panes[index]?.id ?? ''),
-      showRange: handleRange,
+      showRange(range) {
+        const nonce = handleRange(range)
+        return new Promise((resolve, reject) => {
+          const done = (applied: boolean) =>
+            applied ? resolve() : reject(new Error('The chart was moved before the range could be shown.'))
+          rangeWaiter.current = { nonce, done }
+        })
+      },
       replay(index, action, speed) {
         const pane = panes[index]
         if (pane) sendReplay(pane.id, action, speed)
@@ -639,7 +654,12 @@ export default function App() {
   )
 
   // A replaced pane can still finish an old command, so match the command itself.
-  const handleRangeApplied = useCallback((paneId: string, nonce: number) => {
+  const handleRangeApplied = useCallback((paneId: string, nonce: number, applied: boolean) => {
+    const waiter = rangeWaiter.current
+    if (waiter?.nonce === nonce) {
+      rangeWaiter.current = null
+      waiter.done(applied)
+    }
     setRangeCommand((current) =>
       current && current.paneId === paneId && current.nonce === nonce ? null : current,
     )

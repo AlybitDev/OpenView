@@ -90,7 +90,8 @@ interface ChartPaneProps {
   rangeCommand?: RangeCommand | null
   onActivate: (paneId: string) => void
   onSnapshot: (paneId: string, snapshot: PaneSnapshot) => void
-  onRangeApplied: (paneId: string, nonce: number) => void
+  /** `applied` is false when the user moved the chart before it could be. */
+  onRangeApplied: (paneId: string, nonce: number, applied: boolean) => void
   onReplayChange: (paneId: string, replaying: boolean) => void
   onController: (paneId: string, controller: ChartController | null) => void
   onToolDone: () => void
@@ -158,6 +159,8 @@ export function ChartPane({
   /** Bumped by anything that should win over a range still loading. */
   const generationRef = useRef(0)
   const pagingRef = useRef(false)
+  /** The range command still loading its history. */
+  const pendingRangeRef = useRef<number | null>(null)
 
   function loadMore() {
     const oldest = candlesRef.current[0]
@@ -371,13 +374,15 @@ export function ChartPane({
     const { preset: wanted, nonce } = rangeCommand
     const generation = (generationRef.current += 1)
     cancelHistory()
+    pendingRangeRef.current = nonce
 
     const apply = (series: readonly Candle[]) => {
       const range = rangeForPreset(series, wanted)
       if (range) controller.showFrom(range.from, series.length)
       // A short series must not claim a span it cannot show.
       setPreset(presetCovered(series, wanted) ? wanted : null)
-      onRangeApplied(paneId, nonce)
+      pendingRangeRef.current = null
+      onRangeApplied(paneId, nonce, true)
     }
 
     const series = replay ? replayCandles.slice(0, replay.cursor + 1) : candlesRef.current
@@ -437,6 +442,10 @@ export function ChartPane({
             // A manual pan or zoom wins over a preset still fetching history.
             generationRef.current += 1
             setPreset(null)
+            if (pendingRangeRef.current !== null) {
+              onRangeApplied(paneId, pendingRangeRef.current, false)
+              pendingRangeRef.current = null
+            }
           },
           onNeedHistory: loadMore,
         }}

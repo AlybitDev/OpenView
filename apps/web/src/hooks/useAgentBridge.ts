@@ -42,7 +42,7 @@ export function useAgentBridge(chart: AgentChart, app: AgentApp): void {
           : runAgentCommand(command, view)
         const action = workspace ? command.action : command.type
         if (!READS.has(action)) {
-          result = await settle(action, result, () => latest.current.chart.ready?.() !== false)
+          result = await settle(result, () => latest.current.chart.ready?.() !== false)
         }
         reply = { id, ok: true, result }
       } catch (error) {

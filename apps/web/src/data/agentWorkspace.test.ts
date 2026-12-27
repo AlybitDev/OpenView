@@ -29,7 +29,7 @@ function app(overrides: Partial<AgentApp> = {}): AgentApp {
     setPanelWidth: vi.fn(),
     setDrawing: vi.fn(),
     view: () => undefined,
-    showRange: vi.fn(),
+    showRange: vi.fn(async () => {}),
     replay: vi.fn(),
     screenshot: () => true,
     ...overrides,
@@ -103,7 +103,9 @@ describe('runWorkspaceAction', () => {
     const target = app({ charts })
     runWorkspaceAction('close_chart', { chart: 1 }, target)
     expect(target.setCharts).toHaveBeenCalledWith([{ id: 'pane-2', symbol: 'ETHUSDT', interval: '1h' }], 0)
-    const next = withPaneIds([{ ...charts[1]! }, { symbol: 'SOLUSDT', interval: '1h' as const }])
+    const [, second] = charts
+    if (!second) throw new Error('two charts expected')
+    const next = withPaneIds([{ ...second }, { symbol: 'SOLUSDT', interval: '1h' as const }])
     expect(next.map((chart) => chart.id)).toEqual(['pane-2', 'pane-1'])
   })
 
@@ -143,5 +145,16 @@ describe('runWorkspaceAction', () => {
     expect(runWorkspaceAction('search_symbols', { query: 'doge' }, target)).toMatchObject({
       symbols: [{ symbol: 'DOGEUSDT' }],
     })
+  })
+
+  it('will not capture or replay a chart without enough candles', () => {
+    const candle = { time: 1, open: 1, high: 1, low: 1, close: 1, volume: 1 }
+    const chart = { symbol: 'BTCUSDT', interval: '1h' as const, replaying: false }
+    const screenshot = vi.fn(() => true)
+    const empty = app({ charts: [{ ...chart, candles: [] }], screenshot })
+    expect(() => runWorkspaceAction('save_screenshot', {}, empty)).toThrow('loading')
+    expect(screenshot).not.toHaveBeenCalled()
+    const one = app({ charts: [{ ...chart, candles: [candle], lastCandle: candle }] })
+    expect(() => runWorkspaceAction('replay', { action: 'start' }, one)).toThrow('loading')
   })
 })

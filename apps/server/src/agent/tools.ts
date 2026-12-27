@@ -84,6 +84,17 @@ function drawing(raw: Args): AgentDrawing {
   }
 }
 
+/** Stops this caller waiting; the load itself is shared and carries on. */
+function abortable<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return work
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason)
+    if (signal.aborted) stop()
+    else signal.addEventListener('abort', stop, { once: true })
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
 /** Reads candles for the arguments, defaulting to what the open chart shows. */
 async function loadCandles(args: Args, context: ToolContext) {
   let symbol = optionalSymbol(args)
@@ -97,7 +108,8 @@ async function loadCandles(args: Args, context: ToolContext) {
   const endTime = time(args.end_time)
   const query = parseCandlesQuery({ symbol, interval, limit: args.limit ?? 300, endTime })
   if (!query.ok) throw new Error(query.message)
-  return { symbol, interval, candles: await context.candles.fetchCandles(query.value) }
+  const loading = context.candles.fetchCandles(query.value)
+  return { symbol, interval, candles: await abortable(loading, context.signal) }
 }
 
 const symbolProperty = { type: 'string', description: 'Market such as BTCUSDT. Defaults to the open chart.' }
