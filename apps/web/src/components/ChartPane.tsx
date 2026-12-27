@@ -5,7 +5,7 @@ import type { Drawing } from '../chart/drawing/types'
 import type { ReplayCommand } from '../data/agentWorkspace'
 import { atr, bollinger, ema, macd, rsi, sma, stochastic, vwap } from '../chart/indicators'
 import type { ChartType } from '../chart/chartTypes'
-import { presetCovered, presetCutoff, presetLost, rangeForPreset, type RangePreset } from '../chart/ranges'
+import { presetCovered, presetCutoff, presetLost, showPreset, type RangePreset } from '../chart/ranges'
 import {
   advanceReplay,
   REPLAY_SPEEDS,
@@ -68,6 +68,8 @@ export interface RangeCommand {
   paneId: string
   preset: RangePreset
   nonce: number
+  /** Aborted at once when the request is given up, ahead of any re-render. */
+  withdrawal: AbortController
 }
 
 interface ChartPaneProps {
@@ -380,14 +382,13 @@ export function ChartPane({
       return
     }
     if (!controller || !ready) return
-    const { preset: wanted, nonce } = rangeCommand
+    const { preset: wanted, nonce, withdrawal } = rangeCommand
     const generation = (generationRef.current += 1)
     cancelHistory()
     pendingRangeRef.current = nonce
 
     const apply = (series: readonly Candle[]) => {
-      const range = rangeForPreset(series, wanted)
-      if (range) controller.showFrom(range.from, series.length)
+      if (!showPreset(controller, series, wanted, withdrawal.signal)) return
       // A short series must not claim a span it cannot show.
       setPreset(presetCovered(series, wanted) ? wanted : null)
       pendingRangeRef.current = null

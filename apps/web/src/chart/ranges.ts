@@ -81,3 +81,19 @@ export const PRESET_INTERVAL: Record<RangePreset, Interval> = {
   '5Y': '1w',
   All: '1w',
 }
+
+/**
+ * Moves the view to a preset, unless the request was withdrawn while its history
+ * loaded. Returns whether the view moved on its behalf.
+ */
+export function showPreset(
+  view: { showFrom(from: number, count: number): void },
+  series: readonly Candle[],
+  preset: RangePreset,
+  withdrawn: AbortSignal,
+): boolean {
+  if (withdrawn.aborted) return false
+  const range = rangeForPreset(series, preset)
+  if (range) view.showFrom(range.from, series.length)
+  return true
+}

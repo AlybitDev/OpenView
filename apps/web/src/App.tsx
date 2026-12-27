@@ -101,9 +101,7 @@ export default function App() {
   const [rangeCommand, setRangeCommand] = useState<RangeCommand | null>(null)
   const rangeNonce = useRef(0)
   // A command dropped here is also dropped by its pane, so it cannot apply later.
-  const [rangeWaiter] = useState(() =>
-    createRangeWaiter((nonce) => setRangeCommand((current) => (current?.nonce === nonce ? null : current))),
-  )
+  const [rangeWaiter] = useState(createRangeWaiter)
   useEffect(() => rangeWaiter.changed(rangeCommand?.nonce), [rangeWaiter, rangeCommand])
   const replayingRef = useRef(new Set<string>())
 
@@ -478,14 +476,15 @@ export default function App() {
     setLayoutSync((current) => ({ ...current, [key]: !current[key] }))
   }
 
-  function handleRange(preset: RangePreset): number {
+  function handleRange(preset: RangePreset): RangeCommand {
     rangeNonce.current += 1
-    setRangeCommand({ paneId: activePane.id, preset, nonce: rangeNonce.current })
+    const command = { paneId: activePane.id, preset, nonce: rangeNonce.current, withdrawal: new AbortController() }
+    setRangeCommand(command)
     const interval = PRESET_INTERVAL[preset]
     // Changing the timeframe rebuilds the pane, which would end its replay.
-    if (replayingRef.current.has(activePane.id)) return rangeNonce.current
+    if (replayingRef.current.has(activePane.id)) return command
     if (interval !== timeframe) updateActivePane({ interval }, layoutSync.interval)
-    return rangeNonce.current
+    return command
   }
 
   function handleChartType(next: ChartType) {
@@ -635,7 +634,13 @@ export default function App() {
         setTool(next.hidden || next.locked ? 'cursor' : next.tool)
       },
       view: (index) => controllers.current.get(panes[index]?.id ?? ''),
-      showRange: (range) => rangeWaiter.wait(handleRange(range)),
+      showRange(range) {
+        const command = handleRange(range)
+        return rangeWaiter.wait(command.nonce, () => {
+          command.withdrawal.abort()
+          setRangeCommand((current) => (current?.nonce === command.nonce ? null : current))
+        })
+      },
       replay(index, action, speed) {
         const pane = panes[index]
         if (pane) sendReplay(pane.id, action, speed)
