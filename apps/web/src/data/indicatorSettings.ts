@@ -1,25 +1,17 @@
-/** The indicators the chart can enable, and their saved configuration. */
-export type IndicatorId = 'sma' | 'ema' | 'bb' | 'vwap' | 'rsi' | 'stoch' | 'atr' | 'macd' | 'volume'
+/** The indicators on the chart and their saved configuration. */
+import {
+  definition,
+  INDICATOR_TYPES,
+  type Indicator,
+  type IndicatorType,
+} from '../chart/indicatorCatalog'
 
-export interface IndicatorSettings {
-  sma: { enabled: boolean; period: number }
-  ema: { enabled: boolean; period: number }
-  bb: { enabled: boolean; period: number }
-  vwap: { enabled: boolean }
-  rsi: { enabled: boolean; period: number }
-  stoch: { enabled: boolean; period: number }
-  atr: { enabled: boolean; period: number }
-  macd: { enabled: boolean; fast: number; slow: number; signal: number }
-  volume: { enabled: boolean }
-}
+export type IndicatorSettings = Indicator[]
 
-/** Named period inputs, shared by the dialog and the storage sanitiser. */
-export type PeriodKey = 'sma' | 'ema' | 'bb' | 'rsi' | 'stoch' | 'atr' | 'macdFast' | 'macdSlow' | 'macdSignal'
-
-export const MIN_PERIOD = 1
-export const MAX_PERIOD = 400
+export const MAX_INDICATORS = 20
 
 const STORAGE_KEY = 'openview:indicators'
+const COLORS = ['#2962ff', '#f0b90b', '#e879f9', '#22d3ee', '#a3e635', '#fb923c', '#f472b6', '#34d399']
 
 export interface StorageLike {
   getItem(key: string): string | null
@@ -27,78 +19,101 @@ export interface StorageLike {
   removeItem(key: string): void
 }
 
-export function defaultIndicatorSettings(): IndicatorSettings {
-  return {
-    sma: { enabled: false, period: 20 },
-    ema: { enabled: false, period: 50 },
-    bb: { enabled: false, period: 20 },
-    vwap: { enabled: false },
-    rsi: { enabled: false, period: 14 },
-    stoch: { enabled: false, period: 14 },
-    atr: { enabled: false, period: 14 },
-    macd: { enabled: false, fast: 12, slow: 26, signal: 9 },
-    volume: { enabled: true },
+const isColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+
+/** Keeps the values that are in range; the rest stay as they were. */
+function readParams(type: IndicatorType, raw: unknown, base: Record<string, number>): Record<string, number> {
+  const source = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+  return Object.fromEntries(
+    definition(type).params.map(({ key, value, min, max, integer }) => {
+      const next = source[key]
+      const valid =
+        typeof next === 'number' && next >= min && next <= max && (!integer || Number.isInteger(next))
+      return [key, valid ? next : (base[key] ?? value)]
+    }),
+  )
+}
+
+function nextId(list: IndicatorSettings, type: IndicatorType): string {
+  let count = 1
+  while (list.some((indicator) => indicator.id === `${type}-${count}`)) count += 1
+  return `${type}-${count}`
+}
+
+/** Adds a copy; a second one of a type gets its own colour. */
+export function addIndicator(
+  list: IndicatorSettings,
+  type: IndicatorType,
+  options: { params?: unknown; color?: unknown } = {},
+): IndicatorSettings {
+  if (list.length >= MAX_INDICATORS) return list
+  const copies = list.filter((indicator) => indicator.type === type).length
+  const fallback = copies === 0 ? definition(type).color : (COLORS[(copies - 1) % COLORS.length] as string)
+  const added: Indicator = {
+    id: nextId(list, type),
+    type,
+    params: readParams(type, options.params, {}),
+    color: isColor(options.color) ? options.color : fallback,
   }
+  return [...list, added]
 }
 
-function readPeriod(value: unknown, fallback: number): number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= MIN_PERIOD && value <= MAX_PERIOD
-    ? value
-    : fallback
+export function removeIndicator(list: IndicatorSettings, id: string): IndicatorSettings {
+  return list.filter((indicator) => indicator.id !== id)
 }
 
-function readEnabled(value: unknown, fallback: boolean): boolean {
-  return typeof value === 'boolean' ? value : fallback
+/** Changes one copy; values outside their range are ignored. */
+export function updateIndicator(
+  list: IndicatorSettings,
+  id: string,
+  change: { params?: unknown; color?: unknown },
+): IndicatorSettings {
+  return list.map((indicator) =>
+    indicator.id === id
+      ? {
+          ...indicator,
+          params: readParams(indicator.type, change.params, indicator.params),
+          color: isColor(change.color) ? change.color : indicator.color,
+        }
+      : indicator,
+  )
 }
 
-/** Saved settings merged over the defaults; unreadable values fall back. */
+export function defaultIndicatorSettings(): IndicatorSettings {
+  return addIndicator([], 'volume')
+}
+
+/** Reads the list, or the on/off settings older versions saved. */
 export function loadIndicatorSettings(storage: StorageLike): IndicatorSettings {
-  const fallback = defaultIndicatorSettings()
-
   try {
     const raw = storage.getItem(STORAGE_KEY)
-    if (!raw) return fallback
+    if (!raw) return defaultIndicatorSettings()
     const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return fallback
+    if (typeof parsed !== 'object' || parsed === null) return defaultIndicatorSettings()
 
-    const body = parsed as Partial<Record<IndicatorId, Record<string, unknown>>>
-    const sma: Record<string, unknown> = body.sma ?? {}
-    const ema: Record<string, unknown> = body.ema ?? {}
-    const rsi: Record<string, unknown> = body.rsi ?? {}
-    const macd: Record<string, unknown> = body.macd ?? {}
-
-    const withPeriodOf = (id: 'bb' | 'stoch' | 'atr') => ({
-      enabled: readEnabled(body[id]?.enabled, fallback[id].enabled),
-      period: readPeriod(body[id]?.period, fallback[id].period),
-    })
-
-    return {
-      bb: withPeriodOf('bb'),
-      vwap: { enabled: readEnabled(body.vwap?.enabled, fallback.vwap.enabled) },
-      stoch: withPeriodOf('stoch'),
-      atr: withPeriodOf('atr'),
-      sma: {
-        enabled: readEnabled(sma.enabled, fallback.sma.enabled),
-        period: readPeriod(sma.period, fallback.sma.period),
-      },
-      ema: {
-        enabled: readEnabled(ema.enabled, fallback.ema.enabled),
-        period: readPeriod(ema.period, fallback.ema.period),
-      },
-      rsi: {
-        enabled: readEnabled(rsi.enabled, fallback.rsi.enabled),
-        period: readPeriod(rsi.period, fallback.rsi.period),
-      },
-      macd: {
-        enabled: readEnabled(macd.enabled, fallback.macd.enabled),
-        fast: readPeriod(macd.fast, fallback.macd.fast),
-        slow: readPeriod(macd.slow, fallback.macd.slow),
-        signal: readPeriod(macd.signal, fallback.macd.signal),
-      },
-      volume: { enabled: readEnabled(body.volume?.enabled, fallback.volume.enabled) },
+    const known = (type: unknown): type is IndicatorType => INDICATOR_TYPES.includes(type as IndicatorType)
+    if (Array.isArray(parsed)) {
+      let list: IndicatorSettings = []
+      for (const entry of parsed as (Partial<Indicator> | null)[]) {
+        if (!entry || !known(entry.type)) continue
+        list = addIndicator(list, entry.type, entry)
+        const added = list.at(-1)
+        // Keep the saved id, so the assistant's references survive a reload.
+        if (added && typeof entry.id === 'string' && !list.slice(0, -1).some((i) => i.id === entry.id)) {
+          added.id = entry.id
+        }
+      }
+      return list
     }
+
+    const old = parsed as Record<string, Record<string, unknown> | undefined>
+    let list: IndicatorSettings = []
+    for (const type of ['sma', 'ema', 'bb', 'vwap', 'rsi', 'stoch', 'atr', 'macd', 'volume'] as const) {
+      if (old[type]?.enabled ?? type === 'volume') list = addIndicator(list, type, { params: old[type] })
+    }
+    return list
   } catch {
-    return fallback
+    return defaultIndicatorSettings()
   }
 }
 
@@ -115,49 +130,5 @@ export function browserIndicatorStorage(): StorageLike | null {
     return window.localStorage
   } catch {
     return null
-  }
-}
-
-/** Flip one indicator on or off without touching the others. */
-export function toggleIndicator(settings: IndicatorSettings, id: IndicatorId): IndicatorSettings {
-  return { ...settings, [id]: { ...settings[id], enabled: !settings[id].enabled } }
-}
-
-/** Apply one period field, ignoring values outside the supported range. */
-export function withPeriod(
-  settings: IndicatorSettings,
-  key: PeriodKey,
-  value: number,
-): IndicatorSettings {
-  if (!Number.isInteger(value) || value < MIN_PERIOD || value > MAX_PERIOD) return settings
-
-  const macdField = { macdFast: 'fast', macdSlow: 'slow', macdSignal: 'signal' } as const
-  if (key === 'macdFast' || key === 'macdSlow' || key === 'macdSignal') {
-    return { ...settings, macd: { ...settings.macd, [macdField[key]]: value } }
-  }
-  return { ...settings, [key]: { ...settings[key], period: value } }
-}
-
-/** Menu label for an indicator, with its current periods. */
-export function indicatorLabel(settings: IndicatorSettings, id: IndicatorId): string {
-  switch (id) {
-    case 'sma':
-      return `SMA ${settings.sma.period}`
-    case 'ema':
-      return `EMA ${settings.ema.period}`
-    case 'rsi':
-      return `RSI ${settings.rsi.period}`
-    case 'macd':
-      return `MACD ${settings.macd.fast} ${settings.macd.slow} ${settings.macd.signal}`
-    case 'bb':
-      return `Bollinger Bands ${settings.bb.period}`
-    case 'vwap':
-      return 'VWAP'
-    case 'stoch':
-      return `Stochastic ${settings.stoch.period}`
-    case 'atr':
-      return `ATR ${settings.atr.period}`
-    case 'volume':
-      return 'Volume'
   }
 }

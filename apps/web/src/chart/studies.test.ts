@@ -50,7 +50,7 @@ describe('studyExtent', () => {
 
 describe('paneStudies', () => {
   it('leaves volume out, since it is drawn over the price', () => {
-    const study = (id: 'volume' | 'rsi') => ({ id, label: id, color: '#000', values: [] })
+    const study = (id: string) => ({ id, label: id, color: '#000', values: [], onPrice: id === 'volume' })
     expect(paneStudies([study('volume'), study('rsi')]).map((pane) => pane.id)).toEqual(['rsi'])
   })
 })

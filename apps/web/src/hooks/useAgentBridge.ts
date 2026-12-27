@@ -15,7 +15,7 @@ const post = (path: string, body: unknown) =>
 /** Names this tab, so a chat's actions land on the screen it was typed in. */
 export const AGENT_CLIENT_ID = Math.random().toString(36).slice(2)
 
-const READS = new Set(['get_chart', 'list_tools', 'list_drawings', 'get_workspace', 'search_symbols'])
+const READS = new Set(['get_chart', 'list_tools', 'list_drawings', 'get_workspace', 'search_symbols', 'list_indicators'])
 /** Keeps this tab connected to the assistant and runs what it asks for. */
 export function useAgentBridge(chart: AgentChart, app: AgentApp): void {
   const latest = useRef({ chart, app })

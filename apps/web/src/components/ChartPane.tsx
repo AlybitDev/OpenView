@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import type { ChartController, MagnetMode, Tool } from '../chart/controller'
 import type { Drawing } from '../chart/drawing/types'
 import type { ReplayCommand } from '../data/agentWorkspace'
-import { atr, bollinger, ema, macd, rsi, sma, stochastic, vwap } from '../chart/indicators'
+import { buildIndicators } from '../chart/indicatorCatalog'
 import type { ChartType } from '../chart/chartTypes'
 import { presetCovered, presetCutoff, presetLost, showPreset, type RangePreset } from '../chart/ranges'
 import {
@@ -16,7 +16,6 @@ import {
   type ReplayState,
 } from '../chart/replay'
 import type { OverlaySeries } from '../chart/render'
-import type { StudyPane } from '../chart/studies'
 import type { IndicatorSettings } from '../data/indicatorSettings'
 import type { StreamStatus } from '../hooks/useCandles'
 import { useCandles } from '../hooks/useCandles'
@@ -180,102 +179,7 @@ export function ChartPane({
     [replay, replayCandles, candles],
   )
 
-  const overlays = useMemo<OverlaySeries[]>(() => {
-    if (shown.length === 0) return []
-
-    const closes = shown.map((entry) => entry.close)
-    const list: OverlaySeries[] = []
-    if (indicators.sma.enabled) {
-      list.push({
-        id: 'sma',
-        label: `SMA ${indicators.sma.period}`,
-        color: '#58a6ff',
-        values: sma(closes, indicators.sma.period),
-      })
-    }
-    if (indicators.ema.enabled) {
-      list.push({
-        id: 'ema',
-        label: `EMA ${indicators.ema.period}`,
-        color: '#f0b90b',
-        values: ema(closes, indicators.ema.period),
-      })
-    }
-    if (indicators.bb.enabled) {
-      const bands = bollinger(closes, indicators.bb.period)
-      for (const [id, name, values] of [
-        ['bb-upper', 'BB upper', bands.upper],
-        ['bb-middle', `BB ${indicators.bb.period}`, bands.middle],
-        ['bb-lower', 'BB lower', bands.lower],
-      ] as const) {
-        list.push({ id, label: name, color: '#45b7a8', values })
-      }
-    }
-    if (indicators.vwap.enabled) {
-      list.push({ id: 'vwap', label: 'VWAP', color: '#f06595', values: vwap(shown) })
-    }
-    return list
-  }, [shown, indicators])
-
-  const studies = useMemo<StudyPane[]>(() => {
-    if (shown.length === 0) return []
-
-    const closes = shown.map((entry) => entry.close)
-    const list: StudyPane[] = []
-    if (indicators.rsi.enabled) {
-      list.push({
-        id: 'rsi',
-        label: `RSI ${indicators.rsi.period}`,
-        color: '#a371f7',
-        values: rsi(closes, indicators.rsi.period),
-        domain: { min: 0, max: 100 },
-        guides: [30, 70],
-      })
-    }
-    if (indicators.macd.enabled) {
-      const result = macd(
-        closes,
-        indicators.macd.fast,
-        indicators.macd.slow,
-        indicators.macd.signal,
-      )
-      list.push({
-        id: 'macd',
-        label: `MACD ${indicators.macd.fast} ${indicators.macd.slow} ${indicators.macd.signal}`,
-        color: '#58a6ff',
-        signalColor: '#f0b90b',
-        values: result.macd,
-        signal: result.signal,
-        histogram: result.histogram,
-      })
-    }
-    if (indicators.stoch.enabled) {
-      const result = stochastic(shown, indicators.stoch.period)
-      list.push({
-        id: 'stoch',
-        label: `Stoch ${indicators.stoch.period}`,
-        color: '#2962ff',
-        signalColor: '#f2a65a',
-        values: result.k,
-        signal: result.d,
-        domain: { min: 0, max: 100 },
-        guides: [20, 80],
-      })
-    }
-    if (indicators.atr.enabled) {
-      list.push({ id: 'atr', label: `ATR ${indicators.atr.period}`, color: '#ef6f6c', values: atr(shown, indicators.atr.period) })
-    }
-    if (indicators.volume.enabled) {
-      list.push({
-        id: 'volume',
-        label: 'Volume',
-        color: '#787b86',
-        values: shown.map((entry) => entry.volume),
-        bars: true,
-      })
-    }
-    return list
-  }, [shown, indicators])
+  const { overlays, studies } = useMemo(() => buildIndicators(shown, indicators), [shown, indicators])
 
   const last = shown.at(-1)
   const hoveredCandle = hover === null ? undefined : shown[hover]

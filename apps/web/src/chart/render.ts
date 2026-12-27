@@ -37,6 +37,12 @@ export interface OverlaySeries {
   color: string
   /** One value per candle; `null` where the indicator is not defined yet. */
   values: readonly (number | null)[]
+  /** Lines of one indicator share a legend row, under this name. */
+  group?: { id: string; label: string }
+  /** Draw points rather than a line (Parabolic SAR). */
+  dots?: boolean
+  /** Shade between this line and these values. */
+  fill?: readonly (number | null)[]
 }
 
 export interface RenderInput {
@@ -303,6 +309,7 @@ function drawStudy(
     if (study.signal) {
       drawStudyLine(ctx, pane, study.signal, extent, study.signalColor ?? theme.text, from, to)
     }
+    for (const line of study.extra ?? []) drawStudyLine(ctx, pane, line.values, extent, line.color, from, to)
   }
 
   ctx.restore()
@@ -433,7 +440,19 @@ function drawOverlays(
   ctx.lineJoin = 'round'
 
   for (const overlay of overlays) {
+    if (overlay.fill) fillBetween(ctx, plot, overlay, extent, from, to)
     ctx.strokeStyle = overlay.color
+    if (overlay.dots) {
+      ctx.fillStyle = overlay.color
+      for (let index = Math.floor(from); index < to; index += 1) {
+        const value = overlay.values[index]
+        if (value === null || value === undefined) continue
+        ctx.beginPath()
+        ctx.arc(indexToX(index, from, to, plot), priceToY(value, extent, plot), 1.6, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      continue
+    }
     ctx.beginPath()
 
     let started = false
@@ -455,6 +474,33 @@ function drawOverlays(
     ctx.stroke()
   }
 
+  ctx.restore()
+}
+
+/** Shades bar by bar, so a crossing of the two lines needs no special case. */
+function fillBetween(
+  ctx: CanvasRenderingContext2D,
+  plot: PlotRect,
+  overlay: OverlaySeries,
+  extent: PriceExtent,
+  from: number,
+  to: number,
+): void {
+  ctx.save()
+  ctx.globalAlpha = 0.09
+  ctx.fillStyle = overlay.color
+  for (let index = Math.floor(from) + 1; index < to; index += 1) {
+    const corners = [
+      [index - 1, overlay.values[index - 1]],
+      [index, overlay.values[index]],
+      [index, overlay.fill?.[index]],
+      [index - 1, overlay.fill?.[index - 1]],
+    ] as const
+    if (corners.some(([, value]) => value === null || value === undefined)) continue
+    ctx.beginPath()
+    for (const [at, value] of corners) ctx.lineTo(indexToX(at, from, to, plot), priceToY(value as number, extent, plot))
+    ctx.fill()
+  }
   ctx.restore()
 }
 

@@ -80,7 +80,7 @@ Early. Live crypto data, drawing tools, indicators, layouts and the assistant wo
 
 ## Charts and indicators
 
-Candles, hollow candles, bars, Heikin Ashi, line, markers, step, area, HLC area, baseline, columns and high-low. Moving averages, Bollinger Bands, VWAP, RSI, Stochastic, ATR, MACD and volume. Timeframes from 1 minute to 1 week; the range buttons pick a fitting timeframe. The camera button saves the chart as a PNG.
+Candles, hollow candles, bars, Heikin Ashi, line, markers, step, area, HLC area, baseline, columns and high-low. Over 30 indicators: eight moving averages; Supertrend, Ichimoku, Parabolic SAR, ADX/DMI and Aroon; RSI, Stochastic, Stochastic RSI, MACD, CCI, Williams %R, Momentum, ROC, Awesome Oscillator and TRIX; Bollinger, Keltner and Donchian bands, ATR and standard deviation; volume, VWAP, OBV, MFI, accumulation/distribution and Chaikin money flow. The Indicators button searches them; add as many copies as you like (up to 20 in all), each with its own settings and colour. Timeframes from 1 minute to 1 week; the range buttons pick a fitting timeframe. The camera button saves the chart as a PNG.
 
 ## Work with an agent
 
