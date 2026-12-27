@@ -17,7 +17,7 @@ function app(overrides: Partial<AgentApp> = {}): AgentApp {
     alerts: [],
     savedLayouts: [],
     panel: null,
-    drawing: { hidden: false, locked: false, magnet: 'off' },
+    drawing: { hidden: false, locked: false, magnet: 'off', tool: 'cursor', keepDrawing: false },
     store: createDrawingStore(null),
     setCharts: vi.fn(),
     setChartType: vi.fn(),
@@ -26,6 +26,7 @@ function app(overrides: Partial<AgentApp> = {}): AgentApp {
     setAlerts: vi.fn(),
     setSavedLayouts: vi.fn(),
     setPanel: vi.fn(),
+    setPanelWidth: vi.fn(),
     setDrawing: vi.fn(),
     view: () => undefined,
     showRange: vi.fn(),
@@ -67,7 +68,7 @@ describe('runWorkspaceAction', () => {
   })
 
   it('refuses a grid size and a period the app does not allow', () => {
-    expect(() => runWorkspaceAction('set_layout', { count: 11 }, app())).toThrow('not 11')
+    expect(() => runWorkspaceAction('set_layout', { count: 17 }, app())).toThrow('not 17')
     const indicators = [{ id: 'rsi', period: 0 }]
     expect(() => runWorkspaceAction('set_indicators', { indicators }, app())).toThrow('whole number')
   })
@@ -121,5 +122,26 @@ describe('runWorkspaceAction', () => {
     const target = app({ savedLayouts: [saved] })
     runWorkspaceAction('manage_layouts', { action: 'delete', name: 'Morning  layout' }, target)
     expect(target.setSavedLayouts).toHaveBeenCalledWith([])
+  })
+
+  it('opens any number of charts and closes one from a large grid', () => {
+    for (let count = 1; count <= 16; count += 1) {
+      expect(() => runWorkspaceAction('set_layout', { count }, app())).not.toThrow()
+    }
+    const charts = Array.from({ length: 12 }, () => ({ symbol: 'BTCUSDT', interval: '1h' as const, replaying: false }))
+    expect(runWorkspaceAction('close_chart', {}, app({ charts }))).toMatchObject({ open: 11 })
+  })
+
+  it('reads indicator values and hands over a drawing tool', () => {
+    const candles = Array.from({ length: 30 }, (_, i) => ({ time: i, open: i, high: i, low: i, close: i, volume: 1 }))
+    const target = app({ charts: [{ symbol: 'BTCUSDT', interval: '1h', replaying: false, candles }] })
+    target.indicators.sma = { enabled: true, period: 3 }
+    expect(runWorkspaceAction('get_workspace', {}, target)).toMatchObject({ charts: [{ values: { sma: 28 } }] })
+    runWorkspaceAction('drawing_settings', { tool: 'trendline', keep_drawing: true }, target)
+    expect(target.setDrawing).toHaveBeenCalledWith(expect.objectContaining({ tool: 'trendline', keepDrawing: true }))
+    expect(() => runWorkspaceAction('drawing_settings', { tool: 'laser' }, target)).toThrow('tool must be')
+    expect(runWorkspaceAction('search_symbols', { query: 'doge' }, target)).toMatchObject({
+      symbols: [{ symbol: 'DOGEUSDT' }],
+    })
   })
 })

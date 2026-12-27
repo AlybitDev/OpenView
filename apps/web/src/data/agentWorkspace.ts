@@ -1,11 +1,14 @@
 import { isInterval, type Candle, type Interval, type WorkspaceAction } from '@openview/shared'
 import { isChartType, type ChartType } from '../chart/chartTypes'
-import type { MagnetMode } from '../chart/controller'
+import type { MagnetMode, Tool } from '../chart/controller'
+import { TOOLS } from '../chart/drawing/registry'
+import { atr, bollinger, ema, lastValue, macd, rsi, sma, stochastic, vwap } from '../chart/indicators'
 import { LAYOUT_COUNTS, type LayoutSync } from '../chart/layouts'
 import { RANGE_PRESETS, type RangePreset } from '../chart/ranges'
 import { REPLAY_SPEEDS, type ReplaySpeed } from '../chart/replay'
 import type { SidePanelId } from '../sidePanels'
 import { patchPanes } from './agentCommands'
+import { searchSymbols, SYMBOL_CATEGORIES } from './symbolSearch'
 import type { PriceAlert } from './alerts'
 import type { DrawingStore } from './drawingStore'
 import { MAX_PERIOD, MIN_PERIOD, type IndicatorId, type IndicatorSettings } from './indicatorSettings'
@@ -40,11 +43,13 @@ export interface DrawingSettings {
   hidden: boolean
   locked: boolean
   magnet: MagnetMode
+  tool: Tool
+  keepDrawing: boolean
 }
 
 /** The app as the assistant sees it: what is on screen and how to change it. */
 export interface AgentApp {
-  charts: (Market & { lastCandle?: Candle; replaying: boolean })[]
+  charts: (Market & { lastCandle?: Candle; candles?: readonly Candle[]; replaying: boolean })[]
   active: number
   sync: LayoutSync
   chartType: ChartType
@@ -62,6 +67,7 @@ export interface AgentApp {
   setAlerts(alerts: PriceAlert[]): void
   setSavedLayouts(layouts: SavedLayout[]): void
   setPanel(panel: SidePanelId | null): void
+  setPanelWidth(width: number): void
   setDrawing(settings: DrawingSettings): void
   view(chart: number): ViewControls | undefined
   showRange(range: RangePreset): void
@@ -144,6 +150,36 @@ export function withPaneIds<T extends Market>(charts: readonly T[]): (T & { id: 
   })
 }
 
+/** The latest reading of each indicator that is switched on, as the legend shows it. */
+function indicatorValues(candles: readonly Candle[], settings: IndicatorSettings): Record<string, unknown> {
+  const closes = candles.map((candle) => candle.close)
+  const values: Record<string, unknown> = {}
+  if (settings.sma.enabled) values.sma = lastValue(sma(closes, settings.sma.period))
+  if (settings.ema.enabled) values.ema = lastValue(ema(closes, settings.ema.period))
+  if (settings.bb.enabled) {
+    const bands = bollinger(closes, settings.bb.period)
+    values.bb = { upper: lastValue(bands.upper), middle: lastValue(bands.middle), lower: lastValue(bands.lower) }
+  }
+  if (settings.vwap.enabled) values.vwap = lastValue(vwap(candles))
+  if (settings.rsi.enabled) values.rsi = lastValue(rsi(closes, settings.rsi.period))
+  if (settings.macd.enabled) {
+    const { fast, slow, signal } = settings.macd
+    const result = macd(closes, fast, slow, signal)
+    values.macd = {
+      macd: lastValue(result.macd),
+      signal: lastValue(result.signal),
+      histogram: lastValue(result.histogram),
+    }
+  }
+  if (settings.stoch.enabled) {
+    const result = stochastic(candles, settings.stoch.period)
+    values.stoch = { k: lastValue(result.k), d: lastValue(result.d) }
+  }
+  if (settings.atr.enabled) values.atr = lastValue(atr(candles, settings.atr.period))
+  if (settings.volume.enabled) values.volume = candles.at(-1)?.volume
+  return values
+}
+
 function describe(app: AgentApp): unknown {
   return {
     charts: app.charts.map((chart, i) => ({
@@ -151,6 +187,7 @@ function describe(app: AgentApp): unknown {
       symbol: chart.symbol,
       interval: chart.interval,
       lastPrice: chart.lastCandle?.close,
+      ...(chart.candles?.length ? { values: indicatorValues(chart.candles, app.indicators) } : {}),
       ...(i === app.active ? { active: true } : {}),
       ...(chart.replaying ? { replaying: true } : {}),
     })),
@@ -388,6 +425,11 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
       hidden: typeof args.hidden === 'boolean' ? args.hidden : app.drawing.hidden,
       locked: typeof args.locked === 'boolean' ? args.locked : app.drawing.locked,
       magnet: args.magnet === undefined ? app.drawing.magnet : oneOf(args.magnet, ['off', 'weak', 'strong'], 'magnet'),
+      tool:
+        args.tool === undefined
+          ? app.drawing.tool
+          : oneOf(args.tool, ['cursor', 'measure', 'eraser', ...Object.keys(TOOLS)] as Tool[], 'tool'),
+      keepDrawing: typeof args.keep_drawing === 'boolean' ? args.keep_drawing : app.drawing.keepDrawing,
     }
     app.setDrawing(next)
     return next
@@ -395,8 +437,16 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
 
   show_panel(args, app) {
     const panel = oneOf(args.panel, ['watchlist', 'alerts', 'objects', 'agent', 'none'], 'panel')
+    const width = args.width === undefined ? undefined : finite(args.width, 'width')
     app.setPanel(panel === 'none' ? null : panel)
+    if (width !== undefined) app.setPanelWidth(width)
     return ok
+  },
+
+  search_symbols(args) {
+    const category = oneOf(args.category ?? 'all', SYMBOL_CATEGORIES.map((entry) => entry.id), 'category')
+    const query = typeof args.query === 'string' ? args.query : ''
+    return { symbols: searchSymbols(query, category).map(({ symbol, name }) => ({ symbol, name })) }
   },
 
   save_screenshot(_args, app) {

@@ -105,7 +105,7 @@ describe('saved layout storage', () => {
         { ...layout({ id: 'bad-panes' }), panes: [{ symbol: 'NOPE', interval: '15m' }] },
         {
           ...layout({ id: 'bad-count' }),
-          panes: Array.from({ length: 11 }, () => ({ symbol: 'BTCUSDT', interval: '15m' })),
+          panes: Array.from({ length: 17 }, () => ({ symbol: 'BTCUSDT', interval: '15m' })),
         },
         layout({ id: 'duplicate', name: 'Duplicate' }),
         layout({ id: 'duplicate', name: 'Again' }),

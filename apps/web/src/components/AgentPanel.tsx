@@ -46,6 +46,7 @@ const STEP_LABELS: Record<string, string> = {
   drawing_settings: 'Changed drawing settings',
   show_panel: 'Switched panel',
   save_screenshot: 'Saved a screenshot',
+  search_symbols: 'Searched markets',
 }
 
 /** Chat with the assistant that works on the charts beside it. */

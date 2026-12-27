@@ -265,3 +265,14 @@ describe('chat routes', () => {
     await expect(bridge.call({ type: 'workspace', action: 'set_chart', args: {} })).rejects.toThrow('Reload')
   })
 })
+
+describe('older candles', () => {
+  it('passes end_time on to the exchange', async () => {
+    const queries: { endTime?: number }[] = []
+    app = Fastify()
+    const recording = { fetchCandles: async (query: { endTime?: number }) => (queries.push(query), candles) }
+    registerAgentRoutes(app, recording, new Set(), new AgentBridge(50))
+    await call(app, 'get_candles', { symbol: 'BTCUSDT', interval: '1h', end_time: 1000 })
+    expect(queries[0]?.endTime).toBe(1000)
+  })
+})

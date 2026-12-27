@@ -14,7 +14,7 @@ const post = (path: string, body: unknown) =>
 /** Names this tab, so a chat's actions land on the screen it was typed in. */
 export const AGENT_CLIENT_ID = Math.random().toString(36).slice(2)
 
-const READS = new Set(['get_chart', 'list_tools', 'list_drawings', 'get_workspace'])
+const READS = new Set(['get_chart', 'list_tools', 'list_drawings', 'get_workspace', 'search_symbols'])
 const LOAD_WAIT_MS = 6000
 
 const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))

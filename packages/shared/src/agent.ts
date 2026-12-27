@@ -41,6 +41,7 @@ export const WORKSPACE_ACTIONS = [
   'drawing_settings',
   'show_panel',
   'save_screenshot',
+  'search_symbols',
 ] as const
 
 export type WorkspaceAction = (typeof WORKSPACE_ACTIONS)[number]

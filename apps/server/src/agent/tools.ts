@@ -94,7 +94,8 @@ async function loadCandles(args: Args, context: ToolContext) {
     interval ??= chart.interval
   }
   context.signal?.throwIfAborted()
-  const query = parseCandlesQuery({ symbol, interval, limit: args.limit ?? 300 })
+  const endTime = time(args.end_time)
+  const query = parseCandlesQuery({ symbol, interval, limit: args.limit ?? 300, endTime })
   if (!query.ok) throw new Error(query.message)
   return { symbol, interval, candles: await context.candles.fetchCandles(query.value) }
 }
@@ -115,7 +116,12 @@ export const TOOLS: Tool[] = [
     description: 'OHLCV bars as [time ms, open, high, low, close, volume], oldest first.',
     inputSchema: {
       type: 'object',
-      properties: { symbol: symbolProperty, interval: intervalProperty, limit: limitProperty },
+      properties: {
+        symbol: symbolProperty,
+        interval: intervalProperty,
+        limit: limitProperty,
+        end_time: { type: ['number', 'string'], description: 'Latest bar time, to page back through history.' },
+      },
     },
     run: async (args, context) => {
       const { symbol, interval, candles } = await loadCandles(args, context)
@@ -294,7 +300,7 @@ function workspaceTools(): Tool[] {
   return [
     tool(
       'get_workspace',
-      'Everything on screen: open charts, chart style, indicators, watchlist, alerts, saved layouts, open panel and replay.',
+      'Everything on screen: open charts with their latest indicator values, chart style, indicators, watchlist, alerts, saved layouts, open panel and replay.',
     ),
     tool('set_chart', 'Switch a chart to another market or interval.', {
       symbol: symbolProperty,
@@ -303,7 +309,7 @@ function workspaceTools(): Tool[] {
     }),
     tool(
       'set_layout',
-      'Arrange several charts at once, e.g. four markets in a grid. Allowed counts: 1-10, 12, 14, 16.',
+      'Arrange several charts at once, e.g. four markets in a grid. Any number of charts from 1 to 16.',
       {
         count: { type: 'integer', description: 'Number of charts; default the length of charts.' },
         charts: { type: 'array', items: market, description: 'Market and interval per chart, in order.' },
@@ -419,7 +425,9 @@ function workspaceTools(): Tool[] {
     tool('history', 'Undo or redo the last drawing change.', { action: choice('undo', 'redo'), symbol: symbolProperty }, [
       'action',
     ]),
-    tool('drawing_settings', 'Hide or lock all drawings, or set the magnet.', {
+    tool('drawing_settings', 'Hide or lock all drawings, set the magnet, or hand the user a drawing tool.', {
+      tool: { type: 'string', description: 'cursor, measure, eraser, or a tool id from list_tools.' },
+      keep_drawing: flag,
       hidden: flag,
       locked: flag,
       magnet: choice('off', 'weak', 'strong'),
@@ -427,9 +435,13 @@ function workspaceTools(): Tool[] {
     tool(
       'show_panel',
       'Open a side panel, or close it with "none".',
-      { panel: choice('watchlist', 'alerts', 'objects', 'agent', 'none') },
+      { panel: choice('watchlist', 'alerts', 'objects', 'agent', 'none'), width: number },
       ['panel'],
     ),
     tool('save_screenshot', 'Download the active chart as a PNG.'),
+    tool('search_symbols', 'The markets the symbol picker offers; any other exchange symbol also works.', {
+      query: text,
+      category: choice('all', 'majors', 'layer1', 'defi', 'meme', 'stablecoins'),
+    }),
   ]
 }

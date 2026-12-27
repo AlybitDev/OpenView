@@ -112,13 +112,13 @@ OpenView includes an [MCP](https://modelcontextprotocol.io/) server, so Claude C
 
 ### What to ask
 
-- *"Open 4 charts: BTC, ETH, SOL and BNB on the 1 hour"*
+- *"Open a chart for every major on the 1 hour"*
 - *"Find the main support and resistance levels and draw them"*
 - *"Add RSI and a 21 EMA, and alert me if BTC crosses 70,000"*
 - *"Replay this chart at 2x"*
 - *"Save this as my morning layout"*
 
-An agent can switch markets and timeframes, open, close and arrange charts, change the chart style and indicators, zoom and scroll, read candles, draw and edit drawings, undo and redo, run replay, and manage the watchlist, alerts and saved layouts. Full screen is the one thing it cannot do, because browsers require your own click.
+An agent can switch markets and timeframes, open, close and arrange charts, change the chart style and indicators, zoom and scroll, read candles, draw and edit drawings, undo and redo, run replay, and manage the watchlist, alerts and saved layouts. It can open any number of charts from 1 to 16, read indicator values, search markets and hand you a drawing tool. Full screen is the one thing it cannot do, because browsers require your own click.
 
 AI drawings animate in and behave like your own: drag them, restyle them, or press Ctrl+Z. Undo covers drawings only: an alert or saved layout the assistant deletes because you asked is gone. The endpoints have no password, so they only accept requests from the same computer. Levels and patterns are observations, not financial advice, and nothing here places trades.
 

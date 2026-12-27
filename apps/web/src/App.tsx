@@ -592,6 +592,7 @@ export default function App() {
         symbol: pane.symbol,
         interval: pane.interval,
         lastCandle: snapshots[pane.id]?.lastCandle,
+        candles: snapshots[pane.id]?.candles,
         replaying: snapshots[pane.id]?.replay ?? false,
       })),
       active: activeIndex,
@@ -602,7 +603,7 @@ export default function App() {
       alerts,
       savedLayouts,
       panel,
-      drawing: { hidden: drawingsHidden, locked, magnet },
+      drawing: { hidden: drawingsHidden, locked, magnet, tool, keepDrawing },
       store: drawingStore,
       setCharts(charts, active, sync) {
         setTool('cursor')
@@ -618,11 +619,14 @@ export default function App() {
       setAlerts,
       setSavedLayouts,
       setPanel,
+      setPanelWidth: resizeTo,
       setDrawing(next) {
         setDrawingsHidden(next.hidden)
         setLocked(next.locked)
         setMagnet(next.magnet)
-        if (next.hidden || next.locked) setTool('cursor')
+        setKeepDrawing(next.keepDrawing)
+        // Placing needs visible, unlocked drawings.
+        setTool(next.hidden || next.locked ? 'cursor' : next.tool)
       },
       view: (index) => controllers.current.get(panes[index]?.id ?? ''),
       showRange: handleRange,
