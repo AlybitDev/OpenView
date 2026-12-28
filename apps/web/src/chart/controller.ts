@@ -1,3 +1,4 @@
+import { randomId } from '../lib/id'
 import type { DrawingStore } from '../data/drawingStore'
 import { newStyledDrawing } from '../data/templateStore'
 import { formatAdaptive, formatPrice } from '../lib/format'
@@ -322,7 +323,7 @@ export class ChartController {
     const step = barInterval(this.data.candles) * Math.max(2, Math.round(this.view.bars * 0.03))
     const copy: Drawing = {
       ...source,
-      id: crypto.randomUUID(),
+      id: randomId(),
       locked: false,
       // A copy is the user's, so clearing the assistant's drawings keeps it.
       agent: false,
@@ -566,7 +567,7 @@ export class ChartController {
       })
       points = tool.complete(handles, env).map((p) => ({ time: indexToTime(p.index, this.data.candles), price: p.price }))
     }
-    const drawing = newStyledDrawing(draft.kind, points, crypto.randomUUID())
+    const drawing = newStyledDrawing(draft.kind, points, randomId())
     this.draft = null
     this.replace([...this.drawings, drawing])
     this.select(drawing.id)

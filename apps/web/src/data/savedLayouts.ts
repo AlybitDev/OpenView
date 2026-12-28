@@ -1,3 +1,4 @@
+import { randomId } from '../lib/id'
 import { INTERVALS, type Interval } from '@openview/shared'
 import { LAYOUT_COUNTS, type LayoutSync } from '../chart/layouts'
 import { normaliseSymbol } from './watchlistStore'
@@ -152,7 +153,7 @@ export function removeSavedLayout(layouts: readonly SavedLayout[], id: string): 
 }
 
 function defaultId(): string {
-  return crypto.randomUUID()
+  return randomId()
 }
 
 export function createSavedLayoutStore(storage: StorageLike): SavedLayoutStore {

@@ -1,3 +1,4 @@
+import { randomId } from './lib/id'
 import type { Candle, Interval } from '@openview/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
@@ -328,7 +329,7 @@ export default function App() {
             if (!alert) return []
             return [
               {
-                id: crypto.randomUUID(),
+                id: randomId(),
                 alertId: alert.id,
                 symbol: alert.symbol,
                 condition: alert.condition,
@@ -727,7 +728,7 @@ export default function App() {
 
   function createAlert(input: { symbol: string; condition: AlertCondition; price: number }) {
     const alert: PriceAlert = {
-      id: crypto.randomUUID(),
+      id: randomId(),
       symbol: input.symbol,
       condition: input.condition,
       price: input.price,
