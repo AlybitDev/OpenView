@@ -2,7 +2,14 @@ import { isInterval, type Candle, type Interval, type WorkspaceAction } from '@o
 import { isChartType, type ChartType } from '../chart/chartTypes'
 import type { MagnetMode, Tool } from '../chart/controller'
 import { TOOLS } from '../chart/drawing/registry'
-import { atr, bollinger, ema, lastValue, macd, rsi, sma, stochastic, vwap } from '../chart/indicators'
+import {
+  definition,
+  INDICATOR_TYPES,
+  indicatorLabel,
+  searchIndicators,
+  type IndicatorType,
+} from '../chart/indicatorCatalog'
+import { valueAt } from '../chart/indicators'
 import { LAYOUT_COUNTS, type LayoutSync } from '../chart/layouts'
 import { RANGE_PRESETS, type RangePreset } from '../chart/ranges'
 import { REPLAY_SPEEDS, type ReplaySpeed } from '../chart/replay'
@@ -11,7 +18,13 @@ import { patchPanes } from './agentCommands'
 import { searchSymbols, SYMBOL_CATEGORIES } from './symbolSearch'
 import type { PriceAlert } from './alerts'
 import type { DrawingStore } from './drawingStore'
-import { MAX_PERIOD, MIN_PERIOD, type IndicatorId, type IndicatorSettings } from './indicatorSettings'
+import {
+  addIndicator,
+  MAX_INDICATORS,
+  removeIndicator,
+  updateIndicator,
+  type IndicatorSettings,
+} from './indicatorSettings'
 import { normaliseLayoutName, removeSavedLayout, saveNamedLayout, type SavedLayout } from './savedLayouts'
 import { normaliseSymbol } from './watchlistStore'
 
@@ -151,34 +164,15 @@ export function withPaneIds<T extends Market>(charts: readonly T[]): (T & { id: 
   })
 }
 
-/** The latest reading of each indicator that is switched on, as the legend shows it. */
-function indicatorValues(candles: readonly Candle[], settings: IndicatorSettings): Record<string, unknown> {
-  const closes = candles.map((candle) => candle.close)
-  const values: Record<string, unknown> = {}
-  if (settings.sma.enabled) values.sma = lastValue(sma(closes, settings.sma.period))
-  if (settings.ema.enabled) values.ema = lastValue(ema(closes, settings.ema.period))
-  if (settings.bb.enabled) {
-    const bands = bollinger(closes, settings.bb.period)
-    values.bb = { upper: lastValue(bands.upper), middle: lastValue(bands.middle), lower: lastValue(bands.lower) }
-  }
-  if (settings.vwap.enabled) values.vwap = lastValue(vwap(candles))
-  if (settings.rsi.enabled) values.rsi = lastValue(rsi(closes, settings.rsi.period))
-  if (settings.macd.enabled) {
-    const { fast, slow, signal } = settings.macd
-    const result = macd(closes, fast, slow, signal)
-    values.macd = {
-      macd: lastValue(result.macd),
-      signal: lastValue(result.signal),
-      histogram: lastValue(result.histogram),
-    }
-  }
-  if (settings.stoch.enabled) {
-    const result = stochastic(candles, settings.stoch.period)
-    values.stoch = { k: lastValue(result.k), d: lastValue(result.d) }
-  }
-  if (settings.atr.enabled) values.atr = lastValue(atr(candles, settings.atr.period))
-  if (settings.volume.enabled) values.volume = candles.at(-1)?.volume
-  return values
+/** Each indicator's reading at the last candle, as the legend shows it. */
+function indicatorValues(candles: readonly Candle[], indicators: IndicatorSettings): unknown[] {
+  return indicators.map((indicator) => {
+    const output = definition(indicator.type).compute(candles, indicator.params)
+    const at = candles.length - 1
+    const values = Object.fromEntries(output.lines.map((line) => [line.key, valueAt(line.values, at)]))
+    if (output.histogram) values.histogram = valueAt(output.histogram, at)
+    return { id: indicator.id, label: indicatorLabel(indicator), values }
+  })
 }
 
 function describe(app: AgentApp): unknown {
@@ -188,7 +182,7 @@ function describe(app: AgentApp): unknown {
       symbol: chart.symbol,
       interval: chart.interval,
       lastPrice: chart.lastCandle?.close,
-      ...(chart.candles?.length ? { values: indicatorValues(chart.candles, app.indicators) } : {}),
+      ...(chart.candles?.length ? { readings: indicatorValues(chart.candles, app.indicators) } : {}),
       ...(i === app.active ? { active: true } : {}),
       ...(chart.replaying ? { replaying: true } : {}),
     })),
@@ -203,25 +197,55 @@ function describe(app: AgentApp): unknown {
   }
 }
 
-function setIndicators(args: Args, app: AgentApp): unknown {
-  if (!Array.isArray(args.indicators)) throw new Error('indicators must be a list')
-  const next = structuredClone(app.indicators)
-  for (const change of args.indicators as Args[]) {
-    const id = oneOf(change.id, Object.keys(next) as IndicatorId[], 'id')
-    const target = next[id] as unknown as Record<string, unknown>
-    if (typeof change.enabled === 'boolean') target.enabled = change.enabled
-    for (const key of ['period', 'fast', 'slow', 'signal']) {
-      if (change[key] === undefined) continue
-      if (!(key in target)) throw new Error(`${id} has no ${key}`)
-      const value = finite(change[key], key)
-      if (!Number.isInteger(value) || value < MIN_PERIOD || value > MAX_PERIOD) {
-        throw new Error(`${key} must be a whole number from ${MIN_PERIOD} to ${MAX_PERIOD}`)
-      }
-      target[key] = value
+/** Rejects what the app would silently ignore. */
+function checkSettings(type: IndicatorType, change: Args): void {
+  const { params, color } = change
+  if (color !== undefined && !(typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))) {
+    throw new Error('color must look like #2962ff')
+  }
+  if (params === undefined) return
+  if (typeof params !== 'object' || params === null || Array.isArray(params)) {
+    throw new Error('params must be an object')
+  }
+  const fields = definition(type).params
+  for (const [key, value] of Object.entries(params as Args)) {
+    const field = fields.find((candidate) => candidate.key === key)
+    if (!field) throw new Error(`${type} takes ${fields.map((f) => f.key).join(', ') || 'no settings'}, not ${key}`)
+    const number = finite(value, key)
+    if (number < field.min || number > field.max || (field.integer && !Number.isInteger(number))) {
+      throw new Error(`${key} must be ${field.integer ? 'a whole number ' : ''}from ${field.min} to ${field.max}`)
     }
   }
+}
+
+function changes(value: unknown, name: string): Args[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new Error(`${name} must be a list`)
+  return value as Args[]
+}
+
+function setIndicators(args: Args, app: AgentApp): unknown {
+  let next = args.clear === true ? [] : app.indicators
+  for (const id of strings(args.remove, 'remove')) {
+    // An id removes one copy, a type removes every copy of it.
+    const matching = next.filter((indicator) => indicator.id === id || indicator.type === id)
+    if (matching.length === 0) throw new Error(`Nothing on the chart matches ${id}`)
+    for (const indicator of matching) next = removeIndicator(next, indicator.id)
+  }
+  for (const change of changes(args.update, 'update')) {
+    const target = next.find((indicator) => indicator.id === change.id)
+    if (!target) throw new Error(`There is no indicator ${String(change.id)}; see get_workspace`)
+    checkSettings(target.type, change)
+    next = updateIndicator(next, target.id, change)
+  }
+  for (const change of changes(args.add, 'add')) {
+    const type = oneOf(change.type, INDICATOR_TYPES, 'type')
+    checkSettings(type, change)
+    if (next.length >= MAX_INDICATORS) throw new Error(`The chart holds at most ${MAX_INDICATORS} indicators`)
+    next = addIndicator(next, type, change)
+  }
   app.setIndicators(next)
-  return next
+  return { indicators: next }
 }
 
 function updateDrawings(args: Args, app: AgentApp): unknown {
@@ -333,6 +357,16 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
   },
 
   set_indicators: setIndicators,
+
+  list_indicators(args) {
+    const query = typeof args.query === 'string' ? args.query : ''
+    return {
+      indicators: searchIndicators(query).map((type) => {
+        const { name, params } = definition(type)
+        return { type, name, params: Object.fromEntries(params.map((p) => [p.key, p.value])) }
+      }),
+    }
+  },
 
   control_view(args, app) {
     const action = oneOf(

@@ -2,7 +2,7 @@ import type { PriceExtent } from './scales'
 
 /** A lower pane under the candles: an oscillator or a volume sub-chart. */
 export interface StudyPane {
-  id: 'rsi' | 'macd' | 'volume' | 'stoch' | 'atr'
+  id: string
   label: string
   color: string
   /** Primary line values, one per candle. */
@@ -10,6 +10,12 @@ export interface StudyPane {
   /** Optional second line (a MACD signal). */
   signal?: readonly (number | null)[]
   signalColor?: string
+  /** Any further lines (+DI and −DI beside ADX). */
+  extra?: readonly { values: readonly (number | null)[]; color: string }[]
+  /** Drawn over the price instead of in a pane of its own (volume). */
+  onPrice?: boolean
+  /** One colour for all bars, in place of rising and falling ones. */
+  tint?: string
   /** Optional bars around zero (a MACD histogram). */
   histogram?: readonly (number | null)[]
   /** Fixed scale (RSI 0..100); omitted for auto-fit. */
@@ -22,7 +28,7 @@ export interface StudyPane {
 
 /** Studies that need a pane of their own; volume is drawn over the price. */
 export function paneStudies(studies: readonly StudyPane[]): readonly StudyPane[] {
-  return studies.filter((study) => study.id !== 'volume')
+  return studies.filter((study) => !study.onPrice)
 }
 
 /**
@@ -47,6 +53,7 @@ export function studyExtent(study: StudyPane, from: number, to: number): PriceEx
 
   include(study.values)
   include(study.signal)
+  for (const line of study.extra ?? []) include(line.values)
   include(study.histogram)
   if (study.histogram || study.bars) {
     min = Math.min(min, 0)

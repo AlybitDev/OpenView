@@ -67,17 +67,23 @@ describe('runWorkspaceAction', () => {
     expect(() => runWorkspaceAction('close_chart', {}, app())).toThrow('only chart')
   })
 
-  it('refuses a grid size and a period the app does not allow', () => {
+  it('refuses a grid size and settings the app does not allow', () => {
     expect(() => runWorkspaceAction('set_layout', { count: 17 }, app())).toThrow('not 17')
-    const indicators = [{ id: 'rsi', period: 0 }]
-    expect(() => runWorkspaceAction('set_indicators', { indicators }, app())).toThrow('whole number')
+    for (const add of [{ type: 'rsi', params: { period: 0 } }, { type: 'rsi', params: { fast: 3 } }, { type: 'nope' }, { type: 'rsi', params: 21 }, { type: 'rsi', params: [] }]) {
+      expect(() => runWorkspaceAction('set_indicators', { add: [add] }, app())).toThrow()
+    }
   })
 
-  it('sets indicators without touching the others', () => {
+  it('adds several copies of an indicator, changes one and removes them by type', () => {
     const target = app()
-    runWorkspaceAction('set_indicators', { indicators: [{ id: 'ema', enabled: true, period: 9 }] }, target)
-    const next = { ...defaultIndicatorSettings(), ema: { enabled: true, period: 9 } }
-    expect(target.setIndicators).toHaveBeenCalledWith(next)
+    target.setIndicators = vi.fn((next) => void (target.indicators = next))
+    const add = [9, 21].map((period) => ({ type: 'ema', params: { period } }))
+    runWorkspaceAction('set_indicators', { add }, target)
+    const id = target.indicators[2]?.id
+    runWorkspaceAction('set_indicators', { update: [{ id, params: { period: 200 } }] }, target)
+    expect(target.indicators.map((i) => i.params.period)).toEqual([undefined, 9, 200])
+    runWorkspaceAction('set_indicators', { remove: ['ema'] }, target)
+    expect(target.indicators.map((i) => i.id)).toEqual(['volume-1'])
   })
 
   it('moves drawings but leaves locked ones alone', () => {
@@ -140,8 +146,10 @@ describe('runWorkspaceAction', () => {
   it('reads indicator values and hands over a drawing tool', () => {
     const candles = Array.from({ length: 30 }, (_, i) => ({ time: i, open: i, high: i, low: i, close: i, volume: 1 }))
     const target = app({ charts: [{ symbol: 'BTCUSDT', interval: '1h', replaying: false, candles }] })
-    target.indicators.sma = { enabled: true, period: 3 }
-    expect(runWorkspaceAction('get_workspace', {}, target)).toMatchObject({ charts: [{ values: { sma: 28 } }] })
+    target.indicators = [{ id: 'sma-1', type: 'sma', params: { period: 3 }, color: '#000000' }]
+    expect(runWorkspaceAction('get_workspace', {}, target)).toMatchObject({
+      charts: [{ readings: [{ id: 'sma-1', values: { value: 28 } }] }],
+    })
     runWorkspaceAction('drawing_settings', { tool: 'trendline', keep_drawing: true }, target)
     expect(target.setDrawing).toHaveBeenCalledWith(expect.objectContaining({ tool: 'trendline', keepDrawing: true }))
     expect(() => runWorkspaceAction('drawing_settings', { tool: 'laser' }, target)).toThrow('tool must be')

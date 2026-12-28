@@ -359,26 +359,25 @@ function workspaceTools(): Tool[] {
     ),
     tool(
       'set_indicators',
-      'Turn indicators on or off and set their periods.',
+      'Add, change or remove chart indicators. Several copies of one type are allowed. Types and settings: list_indicators; ids: get_workspace.',
       {
-        indicators: {
+        add: {
           type: 'array',
           items: {
             type: 'object',
-            properties: {
-              id: choice('sma', 'ema', 'bb', 'vwap', 'rsi', 'stoch', 'atr', 'macd', 'volume'),
-              enabled: flag,
-              period: number,
-              fast: number,
-              slow: number,
-              signal: number,
-            },
-            required: ['id'],
+            properties: { type: text, params: { type: 'object' }, color: text },
+            required: ['type'],
           },
         },
+        update: {
+          type: 'array',
+          items: { type: 'object', properties: { id: text, params: { type: 'object' }, color: text }, required: ['id'] },
+        },
+        remove: { type: 'array', items: text, description: 'Indicator ids, or a type to remove all its copies.' },
+        clear: flag,
       },
-      ['indicators'],
     ),
+    tool('list_indicators', 'The indicators available, with their settings and defaults.', { query: text }),
     tool(
       'control_view',
       'Zoom, scroll or rescale a chart. scroll: negative bars go back in time.',

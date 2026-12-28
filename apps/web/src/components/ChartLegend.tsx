@@ -1,4 +1,5 @@
 import type { Candle, Interval } from '@openview/shared'
+import { legendRows } from '../chart/indicatorCatalog'
 import { valueAt } from '../chart/indicators'
 import type { OverlaySeries } from '../chart/render'
 import { describeSymbol, symbolAccent } from '../data/symbols'
@@ -135,18 +136,27 @@ export function ChartLegend({
 
       {overlays.length > 0 && (
         <ul className="legend-indicators">
-          {overlays.map((overlay) => {
-            const value = valueAt(overlay.values, index)
-            return (
-              <li key={overlay.id}>
-                <span className="legend-swatch" style={{ background: overlay.color }} aria-hidden="true" />
-                <span style={{ color: overlay.color }}>{overlay.label}</span>
-                {value !== null && (
-                  <span className="legend-value">{formatPrice(value)}</span>
-                )}
-              </li>
-            )
-          })}
+          {legendRows(overlays).map((row) => (
+            <li key={row.id}>
+              <span className="legend-swatch" style={{ background: row.lines[0]?.color }} aria-hidden="true" />
+              <span style={{ color: row.lines[0]?.color }}>{row.label}</span>
+              {row.lines.map((line) => {
+                const value = valueAt(line.values, index)
+                return (
+                  value !== null && (
+                    <span
+                      key={line.id}
+                      className="legend-value"
+                      title={line.label}
+                      style={row.lines.length > 1 ? { color: line.color } : undefined}
+                    >
+                      {formatPrice(value)}
+                    </span>
+                  )
+                )
+              })}
+            </li>
+          ))}
         </ul>
       )}
     </div>

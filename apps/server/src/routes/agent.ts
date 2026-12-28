@@ -121,7 +121,7 @@ export function registerAgentRoutes(
 
     const disconnect = bridge.connect({
       id: request.query.client ?? '',
-      outdated: request.query.v !== '2',
+      outdated: request.query.v !== '3',
       send: (command) => void reply.raw.write(`data: ${JSON.stringify(command)}\n\n`),
     })
     const heartbeat = setInterval(() => reply.raw.write(': ping\n\n'), HEARTBEAT_MS)

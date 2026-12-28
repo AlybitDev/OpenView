@@ -11,7 +11,7 @@ function candle(partial: Partial<Candle> = {}): Candle {
 
 describe('volume overlay', () => {
   const bar = { time: 0, open: 100, high: 120, low: 90, close: 111, volume: 5 }
-  const volume = { id: 'volume' as const, label: 'Volume', color: '#000', values: [5], bars: true }
+  const volume = { id: 'volume' as const, label: 'Volume', color: '#000', values: [5], bars: true, onPrice: true }
   const rsi = { id: 'rsi' as const, label: 'RSI 14', color: '#111', values: [50] }
 
   /** The rectangles filled with the rising colour, i.e. the volume bars here. */

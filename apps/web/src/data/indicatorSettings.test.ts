@@ -1,110 +1,87 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addIndicator,
   defaultIndicatorSettings,
-  indicatorLabel,
   loadIndicatorSettings,
+  MAX_INDICATORS,
+  removeIndicator,
   saveIndicatorSettings,
-  toggleIndicator,
-  withPeriod,
+  updateIndicator,
+  type IndicatorSettings,
   type StorageLike,
 } from './indicatorSettings.ts'
 
-function memoryStorage(seed: Record<string, string> = {}): StorageLike & { data: Map<string, string> } {
-  const data = new Map(Object.entries(seed))
+function memoryStorage(saved?: string): StorageLike {
+  const data = new Map(saved === undefined ? [] : [['openview:indicators', saved]])
   return {
-    data,
     getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => {
-      data.set(key, value)
-    },
-    removeItem: (key) => {
-      data.delete(key)
-    },
+    setItem: (key, value) => void data.set(key, value),
+    removeItem: (key) => void data.delete(key),
   }
 }
 
-describe('indicator settings storage', () => {
-  it('returns the defaults when nothing is saved', () => {
-    expect(loadIndicatorSettings(memoryStorage())).toEqual(defaultIndicatorSettings())
+describe('indicator list', () => {
+  it('keeps several copies with their own ids, settings and colours', () => {
+    let list = addIndicator(addIndicator([], 'ema', { params: { period: 20 } }), 'ema', { params: { period: 200 } })
+    const [first, second] = list
+    expect(list.map((i) => i.params.period)).toEqual([20, 200])
+    expect(first?.color).not.toBe(second?.color)
+    list = updateIndicator(removeIndicator(list, first?.id ?? ''), second?.id ?? '', {
+      params: { period: 0 },
+      color: 'red',
+    })
+    expect(list).toEqual([expect.objectContaining({ id: second?.id, params: { period: 200 } })])
   })
 
-  it('round-trips every setting', () => {
-    const storage = memoryStorage()
-    const settings = defaultIndicatorSettings()
-    settings.rsi = { enabled: true, period: 9 }
-    settings.macd = { enabled: true, fast: 8, slow: 21, signal: 5 }
-    saveIndicatorSettings(storage, settings)
-    expect(loadIndicatorSettings(storage)).toEqual(settings)
+  it('never hands out an id twice', () => {
+    const [removed] = addIndicator([], 'ema')
+    const [added] = addIndicator([], 'ema')
+    expect(added?.id).not.toBe(removed?.id)
   })
 
-  it('merges partial saves over the defaults', () => {
-    const loaded = loadIndicatorSettings(
-      memoryStorage({ 'openview:indicators': '{"sma":{"enabled":true,"period":10}}' }),
-    )
-    expect(loaded.sma).toEqual({ enabled: true, period: 10 })
-    expect(loaded.ema).toEqual(defaultIndicatorSettings().ema)
-    expect(loaded.volume.enabled).toBe(true)
-  })
-
-  it('rejects out-of-range and non-integer periods', () => {
-    const loaded = loadIndicatorSettings(
-      memoryStorage({
-        'openview:indicators':
-          '{"sma":{"period":0},"ema":{"period":401},"rsi":{"period":2.5},"macd":{"fast":-4}}',
-      }),
-    )
-    const fallback = defaultIndicatorSettings()
-    expect(loaded.sma.period).toBe(fallback.sma.period)
-    expect(loaded.ema.period).toBe(fallback.ema.period)
-    expect(loaded.rsi.period).toBe(fallback.rsi.period)
-    expect(loaded.macd.fast).toBe(fallback.macd.fast)
-  })
-
-  it('survives corrupt JSON and a broken storage', () => {
-    expect(loadIndicatorSettings(memoryStorage({ 'openview:indicators': '{nope' }))).toEqual(
-      defaultIndicatorSettings(),
-    )
-    const blocked: StorageLike = {
-      getItem: () => {
-        throw new Error('blocked')
-      },
-      setItem: () => undefined,
-      removeItem: () => undefined,
-    }
-    expect(loadIndicatorSettings(blocked)).toEqual(defaultIndicatorSettings())
-    expect(() => saveIndicatorSettings(blocked, defaultIndicatorSettings())).not.toThrow()
+  it('stops at the limit', () => {
+    let list: IndicatorSettings = []
+    for (let i = 0; i < MAX_INDICATORS + 3; i += 1) list = addIndicator(list, 'sma')
+    expect(list).toHaveLength(MAX_INDICATORS)
   })
 })
 
-describe('indicator setting edits', () => {
-  it('toggles one indicator without touching the others', () => {
-    const settings = defaultIndicatorSettings()
-    const next = toggleIndicator(settings, 'rsi')
-    expect(next.rsi.enabled).toBe(true)
-    expect(settings.rsi.enabled).toBe(false)
-    expect(next.macd).toEqual(settings.macd)
+describe('indicator storage', () => {
+  it('leaves what an earlier version saved untouched', () => {
+    const old = '{"sma":{"enabled":true,"period":10}}'
+    const storage = memoryStorage(old)
+    saveIndicatorSettings(storage, loadIndicatorSettings(storage))
+    expect(storage.getItem('openview:indicators')).toBe(old)
   })
 
-  it('applies valid periods to the right field', () => {
-    const settings = defaultIndicatorSettings()
-    const next = withPeriod(withPeriod(settings, 'macdFast', 7), 'sma', 30)
-    expect(next.macd.fast).toBe(7)
-    expect(next.sma.period).toBe(30)
-    expect(next.macd.slow).toBe(26)
+  it('does not rename an indicator for entries beyond the limit', () => {
+    const entries = Array.from({ length: MAX_INDICATORS }, (_, i) => ({ type: 'ema', id: `ema-${i}` }))
+    const saved = JSON.stringify([...entries, { type: 'rsi', id: 'discarded' }])
+    expect(loadIndicatorSettings(memoryStorage(saved)).map((i) => i.id)).toEqual(entries.map((e) => e.id))
   })
 
-  it('ignores invalid periods', () => {
-    const settings = defaultIndicatorSettings()
-    expect(withPeriod(settings, 'rsi', 0)).toBe(settings)
-    expect(withPeriod(settings, 'rsi', 401)).toBe(settings)
-    expect(withPeriod(settings, 'rsi', 1.5)).toBe(settings)
+  it('round-trips the list, including an emptied one', () => {
+    for (const list of [addIndicator(defaultIndicatorSettings(), 'macd', { params: { fast: 8 } }), []]) {
+      const storage = memoryStorage()
+      saveIndicatorSettings(storage, list)
+      expect(loadIndicatorSettings(storage)).toEqual(list)
+    }
   })
 
-  it('labels menu rows with the live periods', () => {
-    const settings = defaultIndicatorSettings()
-    expect(indicatorLabel(settings, 'sma')).toBe('SMA 20')
-    expect(indicatorLabel(settings, 'macd')).toBe('MACD 12 26 9')
-    expect(indicatorLabel(withPeriod(settings, 'rsi', 7), 'rsi')).toBe('RSI 7')
-    expect(indicatorLabel(settings, 'volume')).toBe('Volume')
+  it('carries over the settings of the previous version', () => {
+    const old = '{"sma":{"enabled":true,"period":10},"rsi":{"enabled":false},"macd":{"enabled":true,"fast":8}}'
+    expect(loadIndicatorSettings(memoryStorage(old)).map((i) => [i.type, i.params])).toEqual([
+      ['sma', { period: 10 }],
+      ['macd', { fast: 8, slow: 26, signal: 9 }],
+      ['volume', {}],
+    ])
+  })
+
+  it('drops unknown entries and survives corrupt data', () => {
+    const saved = '[null,{"type":"nope"},{"type":"rsi","id":"mine","params":{"period":2.5}}]'
+    expect(loadIndicatorSettings(memoryStorage(saved))).toEqual([
+      expect.objectContaining({ id: 'mine', params: { period: 14 } }),
+    ])
+    expect(loadIndicatorSettings(memoryStorage('{nope'))).toEqual(defaultIndicatorSettings())
   })
 })

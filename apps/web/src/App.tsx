@@ -45,8 +45,6 @@ import {
   defaultIndicatorSettings,
   loadIndicatorSettings,
   saveIndicatorSettings,
-  toggleIndicator as toggleIndicatorSetting,
-  type IndicatorId,
 } from './data/indicatorSettings'
 import { browserLayoutStorage, loadLayoutSettings, saveLayoutSettings } from './data/layoutSettings'
 import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH } from './data/panelWidth'
@@ -662,16 +660,12 @@ export default function App() {
     else replayingRef.current.delete(paneId)
   }, [])
 
-  function toggleIndicator(id: IndicatorId) {
-    setIndicators((current) => toggleIndicatorSetting(current, id))
-  }
-
-  function openIndicatorSettings() {
-    // The menu item that triggers this is removed when the popover closes, so
-    // keep the top-bar button that owns the menu for focus restoration.
-    indicatorOpenerRef.current = document.querySelector<HTMLElement>(
-      '[data-popover-trigger][aria-expanded="true"]',
-    )
+  function openIndicatorSettings(opener?: HTMLElement) {
+    // A menu item is gone once its popover closes, so prefer the menu's button.
+    indicatorOpenerRef.current =
+      opener ??
+      document.querySelector<HTMLElement>('[data-popover-trigger][aria-expanded="true"]') ??
+      (document.activeElement as HTMLElement | null)
     setIndicatorDialog(true)
   }
 
@@ -722,7 +716,6 @@ export default function App() {
       <TopBar
         symbol={symbol}
         interval={timeframe}
-        indicators={indicators}
         drawingsHidden={drawingsHidden}
         chartType={chartType}
         onChartType={handleChartType}
@@ -731,7 +724,6 @@ export default function App() {
         exchange={exchange}
         onSymbol={handleSymbol}
         onInterval={handleTimeframe}
-        onToggleIndicator={toggleIndicator}
         onIndicatorSettings={openIndicatorSettings}
         onUndo={() => drawingStore.undo(symbol)}
         onRedo={() => drawingStore.redo(symbol)}

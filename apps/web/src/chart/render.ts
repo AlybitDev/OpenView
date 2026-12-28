@@ -37,6 +37,12 @@ export interface OverlaySeries {
   color: string
   /** One value per candle; `null` where the indicator is not defined yet. */
   values: readonly (number | null)[]
+  /** Lines of one indicator share a legend row, under this name. */
+  group?: { id: string; label: string }
+  /** Draw points rather than a line (Parabolic SAR). */
+  dots?: boolean
+  /** Shade between this line and these values. */
+  fill?: readonly (number | null)[]
 }
 
 export interface RenderInput {
@@ -238,6 +244,7 @@ function drawVolume(
   to: number,
   height: number,
   theme: ChartTheme,
+  tint?: string,
 ): void {
   ctx.save()
   ctx.beginPath()
@@ -245,7 +252,7 @@ function drawVolume(
   ctx.clip()
   ctx.globalAlpha = 0.5
   for (const bar of volumeBars(candles, from, to, plot, height)) {
-    ctx.fillStyle = bar.up ? theme.up : theme.down
+    ctx.fillStyle = tint ?? (bar.up ? theme.up : theme.down)
     ctx.fillRect(bar.x, bar.y, bar.width, bar.height)
   }
   ctx.restore()
@@ -279,7 +286,7 @@ function drawStudy(
   ctx.stroke()
 
   if (study.bars) {
-    drawVolume(ctx, pane, candles, from, to, pane.height, theme)
+    drawVolume(ctx, pane, candles, from, to, pane.height, theme, study.tint)
   } else {
     const zero = priceToY(0, extent, pane)
     const width = Math.max(1, Math.round(candleWidth(pane, to - from) * 0.6))
@@ -289,7 +296,7 @@ function drawStudy(
         const value = study.histogram[index]
         if (value === null || value === undefined) continue
         const y = priceToY(value, extent, pane)
-        ctx.fillStyle = value >= 0 ? theme.up : theme.down
+        ctx.fillStyle = study.tint ?? (value >= 0 ? theme.up : theme.down)
         ctx.fillRect(
           Math.round(indexToX(index, from, to, pane) - width / 2),
           Math.round(Math.min(y, zero)),
@@ -303,6 +310,7 @@ function drawStudy(
     if (study.signal) {
       drawStudyLine(ctx, pane, study.signal, extent, study.signalColor ?? theme.text, from, to)
     }
+    for (const line of study.extra ?? []) drawStudyLine(ctx, pane, line.values, extent, line.color, from, to)
   }
 
   ctx.restore()
@@ -315,7 +323,8 @@ function drawStudy(
   ctx.fillText(study.label, pane.x + 4, pane.y + 9)
 
   ctx.fillStyle = theme.text
-  for (const level of study.guides ?? [extent.max]) {
+  const onScale = study.guides?.filter((level) => level >= extent.min && level <= extent.max) ?? []
+  for (const level of onScale.length > 0 ? onScale : [extent.max]) {
     // Clamp into the pane: an auto-fit maximum maps exactly to the top edge,
     // where an unclamped label would be rejected and the pane would show no
     // numeric scale at all.
@@ -433,7 +442,19 @@ function drawOverlays(
   ctx.lineJoin = 'round'
 
   for (const overlay of overlays) {
+    if (overlay.fill) fillBetween(ctx, plot, overlay, extent, from, to)
     ctx.strokeStyle = overlay.color
+    if (overlay.dots) {
+      ctx.fillStyle = overlay.color
+      for (let index = Math.floor(from); index < to; index += 1) {
+        const value = overlay.values[index]
+        if (value === null || value === undefined) continue
+        ctx.beginPath()
+        ctx.arc(indexToX(index, from, to, plot), priceToY(value, extent, plot), 1.6, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      continue
+    }
     ctx.beginPath()
 
     let started = false
@@ -455,6 +476,33 @@ function drawOverlays(
     ctx.stroke()
   }
 
+  ctx.restore()
+}
+
+/** Shades bar by bar, so a crossing of the two lines needs no special case. */
+function fillBetween(
+  ctx: CanvasRenderingContext2D,
+  plot: PlotRect,
+  overlay: OverlaySeries,
+  extent: PriceExtent,
+  from: number,
+  to: number,
+): void {
+  ctx.save()
+  ctx.globalAlpha = 0.09
+  ctx.fillStyle = overlay.color
+  for (let index = Math.floor(from) + 1; index < to; index += 1) {
+    const corners = [
+      [index - 1, overlay.values[index - 1]],
+      [index, overlay.values[index]],
+      [index, overlay.fill?.[index]],
+      [index - 1, overlay.fill?.[index - 1]],
+    ] as const
+    if (corners.some(([, value]) => value === null || value === undefined)) continue
+    ctx.beginPath()
+    for (const [at, value] of corners) ctx.lineTo(indexToX(at, from, to, plot), priceToY(value as number, extent, plot))
+    ctx.fill()
+  }
   ctx.restore()
 }
 
