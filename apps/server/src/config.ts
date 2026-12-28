@@ -4,6 +4,11 @@ import { resolveExchangeId, type ExchangeId } from './market/exchanges.ts'
 export interface ServerConfig {
   port: number
   host: string
+  /**
+   * `AGENT_NETWORK=all` lets every machine that can reach the server use the
+   * assistant; by default only this one can.
+   */
+  agentNetwork: boolean
   /** Market data exchange selected with `EXCHANGE`; defaults to Binance. */
   exchange: ExchangeId
   /** Absolute path to the built web app (apps/web/dist). */
@@ -24,6 +29,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   return {
     port: parsePort(env.PORT),
     host: env.HOST ?? '127.0.0.1',
+    agentNetwork: env.AGENT_NETWORK === 'all',
     exchange: resolveExchangeId(env.EXCHANGE),
     webDist: fileURLToPath(new URL('../../web/dist', import.meta.url)),
     serveStatic: env.NODE_ENV !== 'development',

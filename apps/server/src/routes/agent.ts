@@ -1,7 +1,9 @@
 import type { AgentReply, ChatEvent, ChatMessage } from '@openview/shared'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { isIP } from 'node:net'
+import { hostname as machineName } from 'node:os'
 import { AgentBridge } from '../agent/bridge.ts'
-import { runChat } from '../agent/chat.ts'
+import { runChat, SYSTEM_PROMPT } from '../agent/chat.ts'
 import { handleMcp, PROTOCOL_VERSIONS } from '../agent/mcp.ts'
 import { agentStatus, type ProviderSetup } from '../agent/providers.ts'
 import { ApiError } from '../errors.ts'
@@ -34,6 +36,30 @@ function assertLocal(request: FastifyRequest): void {
     LOOPBACK_NAMES.has(hostname(`http://${host ?? ''}`)) &&
     (origin === undefined || LOOPBACK_NAMES.has(hostname(origin)))
   if (!local) throw new ApiError('bad_request', 'The assistant connection is local only.', 403)
+  assertJson(request)
+}
+
+/**
+ * The same protection once the user has opened the assistant to their network.
+ * Only an address or this machine's own name is accepted as `Host`: a hostile
+ * site cannot point either at us, unlike a domain it owns.
+ */
+function assertNetwork(request: FastifyRequest): void {
+  const { origin, host, accept } = request.headers
+  const site = request.headers['sec-fetch-site']
+  const name = hostname(`http://${host ?? ''}`).toLowerCase()
+  const own = machineName().toLowerCase()
+  const known = LOOPBACK_NAMES.has(name) || isIP(name.replace(/^\[|\]$/g, '')) !== 0 || name === own || name === `${own}.local`
+  const sameOrigin = origin === undefined || origin === `http://${host}` || origin === `https://${host}`
+  // Browsers omit sec-fetch-site over plain http, so an <img> could open the stream.
+  const stream = !request.url.startsWith('/api/agent/stream') || accept?.includes('text/event-stream')
+  if (!known || !sameOrigin || !stream || !(site === undefined || site === 'same-origin' || site === 'none')) {
+    throw new ApiError('bad_request', 'This address may not use the assistant.', 403)
+  }
+  assertJson(request)
+}
+
+function assertJson(request: FastifyRequest): void {
   // Anything but JSON could be sent cross-site without a preflight.
   if (request.method === 'POST' && !request.headers['content-type']?.startsWith('application/json')) {
     throw new ApiError('bad_request', 'Content-Type must be application/json.', 415)
@@ -66,16 +92,20 @@ export function registerAgentRoutes(
   activeStreams: Set<() => void>,
   bridge = new AgentBridge(),
   setup: ProviderSetup = { reason: 'No model is configured.' },
+  network = false,
 ): void {
+  // The panel's routes; /mcp stays local whatever this says.
+  const assertPanel = network ? assertNetwork : assertLocal
+
   app.get('/api/agent/status', async (request) => {
-    assertLocal(request)
+    assertPanel(request)
     return agentStatus(setup)
   })
 
   // Spends the user's API credit, hence the same local-only check.
   app.post('/api/agent/chat', async (request, reply) => {
-    assertLocal(request)
-    if (!('provider' in setup)) throw new ApiError('bad_request', setup.reason, 400)
+    assertPanel(request)
+    if ('reason' in setup) throw new ApiError('bad_request', setup.reason, 400)
     const chat = chatRequest(request.body)
     if (!chat) throw new ApiError('bad_request', 'Not a chat request.', 400)
 
@@ -89,14 +119,24 @@ export function registerAgentRoutes(
       if (!reply.raw.destroyed) reply.raw.write(`${JSON.stringify(event)}\n`)
     }
     try {
-      await runChat({
-        provider: setup.provider,
-        history: chat.messages,
-        // Act on the tab that asked, whichever one has focus by now.
-        context: { bridge: { call: (command) => bridge.call(command, chat.client) }, candles, signal: stopped.signal },
-        emit,
-        signal: stopped.signal,
-      })
+      if ('runner' in setup) {
+        await setup.runner.run({
+          system: SYSTEM_PROMPT,
+          history: chat.messages,
+          client: chat.client,
+          emit,
+          signal: stopped.signal,
+        })
+      } else {
+        await runChat({
+          provider: setup.provider,
+          history: chat.messages,
+          // Act on the tab that asked, whichever one has focus by now.
+          context: { bridge: { call: (command) => bridge.call(command, chat.client) }, candles, signal: stopped.signal },
+          emit,
+          signal: stopped.signal,
+        })
+      }
     } catch (error) {
       if (!stopped.signal.aborted) {
         request.log.error(error)
@@ -109,7 +149,7 @@ export function registerAgentRoutes(
   })
 
   app.get<{ Querystring: { client?: string; v?: string } }>('/api/agent/stream', (request, reply) => {
-    assertLocal(request)
+    assertPanel(request)
     reply.hijack()
     reply.raw.writeHead(200, {
       'content-type': 'text/event-stream',
@@ -136,19 +176,19 @@ export function registerAgentRoutes(
   })
 
   app.post('/api/agent/reply', async (request, reply) => {
-    assertLocal(request)
+    assertPanel(request)
     if (!isReply(request.body)) throw new ApiError('bad_request', 'Not a chart reply.', 400)
     bridge.reply(request.body)
     return reply.code(204).send()
   })
 
   app.post<{ Body: { client?: unknown } | null }>('/api/agent/focus', async (request, reply) => {
-    assertLocal(request)
+    assertPanel(request)
     if (typeof request.body?.client === 'string') bridge.focus(request.body.client)
     return reply.code(204).send()
   })
 
-  app.post('/mcp', async (request, reply) => {
+  app.post<{ Querystring: { client?: string } }>('/mcp', async (request, reply) => {
     assertLocal(request)
     const version = request.headers['mcp-protocol-version']
     if (typeof version === 'string' && !PROTOCOL_VERSIONS.includes(version)) {
@@ -158,7 +198,12 @@ export function registerAgentRoutes(
         error: { code: -32000, message: `Unsupported protocol version. Supported: ${PROTOCOL_VERSIONS.join(', ')}` },
       })
     }
-    const response = await handleMcp(request.body, { bridge, candles })
+    // Set for the chat panel's own Claude Code, so it works on the tab that asked.
+    const { client } = request.query
+    const response = await handleMcp(request.body, {
+      bridge: client ? { call: (command) => bridge.call(command, client) } : bridge,
+      candles,
+    })
     return response === null ? reply.code(202).send() : response
   })
 

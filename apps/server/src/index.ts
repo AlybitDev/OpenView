@@ -24,7 +24,8 @@ const liveStream = createCandleStreamHub({
 
 const app = await createServer({
   ...config,
-  agent: providerFromEnv(process.env),
+  // Claude Code runs on this machine and calls back over loopback.
+  agent: providerFromEnv(process.env, fetch, `http://${config.host === '::1' ? '[::1]' : '127.0.0.1'}:${config.port}/mcp`),
   exchange: exchangeSummary(exchange),
   candleSource,
   liveStream,

@@ -100,6 +100,48 @@ describe('MCP endpoint', () => {
     expect(response.statusCode).toBe(status)
   })
 
+  it.each([
+    ['another machine by address', { host: '192.168.7.8:8787', origin: 'http://192.168.7.8:8787' }, 200],
+    ['a domain pointed at us', { host: 'evil.example', origin: 'http://evil.example' }, 403],
+    ['another site', { host: '192.168.7.8:8787', origin: 'http://evil.example' }, 403],
+    ['another port on this machine', { host: '192.168.7.8:8787', origin: 'http://192.168.7.8:3000' }, 403],
+  ])('opened to the network, answers %s with %i', async (_name, extra, status) => {
+    app = Fastify()
+    registerAgentRoutes(app, source, new Set(), undefined, undefined, true)
+    const panel = await app.inject({ url: '/api/agent/status', headers: extra, remoteAddress: '192.168.7.20' })
+    expect(panel.statusCode).toBe(status)
+    // MCP stays on this machine either way.
+    const mcp = await app.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers: { ...extra, 'content-type': 'application/json' },
+      payload: rpc('tools/list'),
+      remoteAddress: '192.168.7.20',
+    })
+    expect(mcp.statusCode).toBe(403)
+  })
+
+  it('sends a tool call to the tab named in the address', async () => {
+    const bridge = new AgentBridge(50)
+    const asked: string[] = []
+    for (const id of ['first', 'second']) {
+      bridge.connect({
+        id,
+        send: (request) => {
+          asked.push(id)
+          queueMicrotask(() => bridge.reply({ id: request.id, ok: true, result: null }))
+        },
+      })
+    }
+    app = Fastify()
+    registerAgentRoutes(app, source, new Set(), bridge)
+    for (const client of ['first', 'second']) {
+      const payload = rpc('tools/call', { name: 'get_chart', arguments: {} })
+      await app.inject({ method: 'POST', url: `/mcp?client=${client}`, headers, payload })
+    }
+    expect(asked).toEqual(['first', 'second'])
+  })
+
   it('sends labelled, coloured levels to the chart', async () => {
     const server = await withChart()
     const { text } = await call(server, 'draw_levels', { symbol: 'btcusdt', levels: [{ price: 90, kind: 'support' }] })

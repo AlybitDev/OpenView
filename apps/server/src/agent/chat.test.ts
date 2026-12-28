@@ -17,7 +17,7 @@ function api(...replies: object[][]) {
 
 function provider(env: NodeJS.ProcessEnv, send: typeof fetch): Provider {
   const setup = providerFromEnv(env, send)
-  if (!('provider' in setup)) throw new Error(setup.reason)
+  if (!('provider' in setup)) throw new Error('reason' in setup ? setup.reason : 'Not an API provider')
   return setup.provider
 }
 

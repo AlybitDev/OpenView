@@ -96,9 +96,12 @@ Copy `.env.example` to `.env`, set one of these and restart:
 
 | Model | Settings |
 | --- | --- |
+| [Claude Code](https://claude.com/claude-code) on this machine | `AGENT_PROVIDER=claude-code`: its own login and limits, no key |
 | Anthropic | `ANTHROPIC_API_KEY` (model `claude-opus-5-6` unless `AGENT_MODEL` says otherwise) |
 | OpenAI-compatible | `OPENAI_API_KEY`, `AGENT_MODEL`, and `OPENAI_BASE_URL` if not OpenAI |
 | Local, through Ollama | `OPENAI_BASE_URL=http://localhost:11434/v1` and `AGENT_MODEL`, a model that supports tools |
+
+With `claude-code`, each message starts Claude Code with the chart tools and nothing else: no shell, files, settings or `@file` mentions.
 
 The panel is on the right (on a phone, under Menu). The key stays on the server. Your messages and whatever the assistant reads from the screen go to the provider you chose, and are billed by it.
 
@@ -124,7 +127,7 @@ OpenView includes an [MCP](https://modelcontextprotocol.io/) server, so Claude C
 
 An agent can switch markets and timeframes, open, close and arrange charts, change the chart style and indicators, zoom and scroll, read candles, draw and edit drawings, undo and redo, run replay, and manage the watchlist, alerts and saved layouts. It can open any number of charts from 1 to 16, read indicator values, search markets and hand you a drawing tool. Full screen is the one thing it cannot do, because browsers require your own click.
 
-AI drawings animate in and behave like your own: drag them, restyle them, or press Ctrl+Z. Undo covers drawings only: an alert or saved layout the assistant deletes because you asked is gone. The endpoints have no password, so they only accept requests from the same computer. Levels and patterns are observations, not financial advice, and nothing here places trades.
+AI drawings animate in and behave like your own: drag them, restyle them, or press Ctrl+Z. Undo covers drawings only: an alert or saved layout the assistant deletes because you asked is gone. The endpoints have no password, so they only accept requests from the same computer. To use the panel from another device, set `HOST=0.0.0.0` and `AGENT_NETWORK=all`: then **anyone who can reach the server** can run the assistant on your account, so only do this on a network you trust. MCP stays local either way. Levels and patterns are observations, not financial advice, and nothing here places trades.
 
 ![Assistant drawings](docs/assistant.png)
 

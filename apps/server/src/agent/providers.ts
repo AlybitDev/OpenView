@@ -3,6 +3,7 @@
  * `fetch` so no SDK is needed.
  */
 import type { AgentStatus, ChatMessage } from '@openview/shared'
+import { claudeCode, type Runner } from './claudeCode.ts'
 
 export interface ToolSpec {
   name: string
@@ -34,7 +35,7 @@ export interface Provider {
   start(system: string, history: ChatMessage[], tools: ToolSpec[]): Conversation
 }
 
-export type ProviderSetup = { provider: Provider } | { reason: string }
+export type ProviderSetup = { provider: Provider } | { runner: Runner } | { reason: string }
 
 type Fetch = typeof fetch
 type Json = Record<string, unknown>
@@ -58,7 +59,11 @@ function exposesKey(base: string): boolean {
 }
 
 /** Picks a provider from the environment; keys never leave the server. */
-export function providerFromEnv(env: NodeJS.ProcessEnv, send: Fetch = fetch): ProviderSetup {
+export function providerFromEnv(env: NodeJS.ProcessEnv, send: Fetch = fetch, mcpUrl = ''): ProviderSetup {
+  // Asked for by name, so it wins over any key that happens to be set.
+  if (env.AGENT_PROVIDER === 'claude-code') {
+    return { runner: claudeCode({ mcpUrl, model: env.AGENT_MODEL, env }) }
+  }
   if (env.ANTHROPIC_API_KEY) {
     const base = env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'
     const model = env.AGENT_MODEL || DEFAULT_ANTHROPIC_MODEL
@@ -77,9 +82,9 @@ export function providerFromEnv(env: NodeJS.ProcessEnv, send: Fetch = fetch): Pr
 }
 
 export function agentStatus(setup: ProviderSetup): AgentStatus {
-  return 'provider' in setup
-    ? { enabled: true, provider: setup.provider.name, model: setup.provider.model }
-    : { enabled: false, reason: setup.reason }
+  if ('reason' in setup) return { enabled: false, reason: setup.reason }
+  const { name, model } = 'runner' in setup ? setup.runner : setup.provider
+  return { enabled: true, provider: name, model }
 }
 
 /** The `data:` payloads of a server-sent event stream. */
