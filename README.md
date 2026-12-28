@@ -96,10 +96,13 @@ Copy `.env.example` to `.env`, set one of these and restart:
 
 | Model | Settings |
 | --- | --- |
+| ChatGPT Plus or Pro, through [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) | Nothing to set: sign in from the panel |
 | [Claude Code](https://claude.com/claude-code) on this machine | `AGENT_PROVIDER=claude-code`: its own login and limits, no key |
 | Anthropic | `ANTHROPIC_API_KEY` (model `claude-opus-5-6` unless `AGENT_MODEL` says otherwise) |
 | OpenAI-compatible | `OPENAI_API_KEY`, `AGENT_MODEL`, and `OPENAI_BASE_URL` if not OpenAI |
 | Local, through Ollama | `OPENAI_BASE_URL=http://localhost:11434/v1` and `AGENT_MODEL`, a model that supports tools |
+
+**Subscriptions** are for your own use. The ChatGPT sign-in is OpenAI's flow for open-source apps that run locally; its tokens are kept in `~/.config/openview/assistant.json`, readable only by you. Claude has no sign-in inside OpenView, because Anthropic does not allow other apps to offer one: run `claude auth login` once on the machine OpenView runs on.
 
 With `claude-code`, each message starts Claude Code with the chart tools and nothing else: no shell, files, settings or `@file` mentions.
 

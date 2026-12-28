@@ -30,7 +30,7 @@ export interface Conversation {
 }
 
 export interface Provider {
-  name: 'anthropic' | 'openai'
+  name: 'anthropic' | 'openai' | 'chatgpt'
   model: string
   start(system: string, history: ChatMessage[], tools: ToolSpec[]): Conversation
 }
@@ -128,7 +128,7 @@ async function post(send: Fetch, url: string, headers: Record<string, string>, b
   return response.body
 }
 
-function parseArgs(json: string): unknown {
+export function parseArgs(json: string): unknown {
   try {
     return json.trim() === '' ? {} : JSON.parse(json)
   } catch {
