@@ -189,3 +189,44 @@
   font-size: 11px;
   white-space: normal;
 }
+
+.drawing-choices {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.drawing-choices button[aria-pressed='true'] {
+  background: var(--bg-active);
+}
+
+.drawing-menu textarea {
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.drawing-file {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.drawing-file:hover,
+.drawing-file:focus-within {
+  background: var(--bg-active);
+}
+
+.drawing-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}

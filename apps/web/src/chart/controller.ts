@@ -2,6 +2,7 @@ import type { DrawingStore } from '../data/drawingStore'
 import { newStyledDrawing } from '../data/templateStore'
 import { formatAdaptive, formatPrice } from '../lib/format'
 import { heikinAshi, type ChartType } from './chartTypes'
+import { onImageReady } from './drawing/images'
 import { barInterval, distance, indexToTime, timeToIndex } from './drawing/geometry'
 import { isDrawingKind, newDrawing, TOOLS } from './drawing/registry'
 import { handlesFor, hitShapes, paintShapes, shapesFor, toolEnv, xSpan } from './drawing/render'
@@ -158,6 +159,7 @@ export class ChartController {
     this.listen(host, 'contextmenu', this.onContextMenu)
     this.listen(host, 'wheel', this.onWheel)
     this.cleanup.push(store.subscribe(() => this.onStore()))
+    this.cleanup.push(onImageReady(() => this.invalidate()))
     this.cleanup.push(themeStore.subscribe(() => this.invalidate()))
 
     const observer = new ResizeObserver(([entry]) => {
@@ -292,6 +294,12 @@ export class ChartController {
     const next = this.drawings.map((d) => (d.id === this.selected ? { ...d, ...patch } : d))
     if (amend) this.store.amend(this.data.symbol, next)
     else this.replace(next)
+  }
+
+  /** A picture can finish loading after the selection has moved on. */
+  setPicture(id: string, src: string): void {
+    const next = this.drawings.map((d) => (d.id === id && !d.locked ? { ...d, src } : d))
+    this.replace(next)
   }
 
   removeSelected(): void {

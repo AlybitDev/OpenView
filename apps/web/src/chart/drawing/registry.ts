@@ -1,6 +1,7 @@
 import { fibTools } from './tools/fib'
 import { forecastTools } from './tools/forecast'
 import { lineTools } from './tools/lines'
+import { mediaTools } from './tools/media'
 import { patternTools } from './tools/patterns'
 import { shapeTools } from './tools/shapes'
 import type { Drawing, DrawingKind, ToolDefinition } from './types'
@@ -14,6 +15,7 @@ export const TOOLS: Record<DrawingKind, ToolDefinition> = {
   ...patternTools,
   ...forecastTools,
   ...shapeTools,
+  ...mediaTools,
 }
 
 export function isDrawingKind(value: unknown): value is DrawingKind {

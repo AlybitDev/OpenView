@@ -25,6 +25,7 @@ import {
   type IndicatorSettings,
 } from './indicatorSettings'
 import { isLevels, MAX_LEVELS } from './levels'
+import { isPicture, MAX_TABLE_TEXT } from './picture'
 import { isDrawingKind, TOOLS } from '../chart/drawing/registry'
 import { lookOf, templateStore } from './templateStore'
 import { describePaper, paperAccount, paperOrder, paperPosition } from './agentPaper'
@@ -253,6 +254,11 @@ function setIndicators(args: Args, app: AgentApp): unknown {
   return { indicators: next }
 }
 
+function picture(value: unknown): string {
+  if (!isPicture(value)) throw new Error('picture must be a small data:image/… address')
+  return value
+}
+
 function updateDrawings(args: Args, app: AgentApp): unknown {
   const symbol = args.symbol === undefined ? (app.charts[app.active]?.symbol ?? '') : symbolOf(args.symbol)
   const ids = new Set(strings(args.ids, 'ids'))
@@ -272,7 +278,8 @@ function updateDrawings(args: Args, app: AgentApp): unknown {
     ...(color === undefined ? {} : { color }),
     ...(width === undefined ? {} : { width }),
     ...(args.style === undefined ? {} : { style: oneOf(args.style, ['solid', 'dashed', 'dotted'], 'style') }),
-    ...(typeof args.text === 'string' ? { text: args.text.slice(0, 80) } : {}),
+    ...(typeof args.text === 'string' ? { text: args.text.slice(0, MAX_TABLE_TEXT) } : {}),
+    ...(args.picture === undefined ? {} : { src: picture(args.picture) }),
     ...(typeof args.locked === 'boolean' ? { locked: args.locked } : {}),
   }
   let updated = 0

@@ -18,7 +18,7 @@ const plot = { x: 0, y: 0, width: 800, height: 400 }
 const env = toolEnv({ plot, extent: { min: 50, max: 150 }, from: 0, to: 100, candles, formatPrice: String })
 
 const coordinates = (shape: Shape): number[] => {
-  const points = shape.type === 'line' ? [shape.a, shape.b] : shape.type === 'path' ? shape.points : [shape.at]
+  const points = shape.type === 'line' || shape.type === 'image' ? [shape.a, shape.b] : shape.type === 'path' ? shape.points : [shape.at]
   return points.flatMap((p) => [p.x, p.y])
 }
 

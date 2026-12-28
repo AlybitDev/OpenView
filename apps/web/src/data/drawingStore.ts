@@ -1,4 +1,5 @@
 import { isLevels } from './levels'
+import { isPicture } from './picture'
 import { isDrawingKind, newDrawing } from '../chart/drawing/registry'
 import type { Anchor, Drawing, DrawingKind } from '../chart/drawing/types'
 import { createHistory, pushHistory, redoHistory, undoHistory, type History } from '../chart/history'
@@ -140,7 +141,8 @@ function isDrawing(value: unknown): value is Drawing {
     Array.isArray(drawing.points) &&
     drawing.points.length > 0 &&
     drawing.points.every(isAnchor) &&
-    (drawing.levels === undefined || isLevels(drawing.levels))
+    (drawing.levels === undefined || isLevels(drawing.levels)) &&
+    (drawing.src === undefined || isPicture(drawing.src))
   )
 }
 
