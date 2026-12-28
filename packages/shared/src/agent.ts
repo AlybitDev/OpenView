@@ -44,6 +44,10 @@ export const WORKSPACE_ACTIONS = [
   'search_symbols',
   'list_indicators',
   'set_theme',
+  'get_paper',
+  'paper_order',
+  'paper_position',
+  'paper_account',
 ] as const
 
 export type WorkspaceAction = (typeof WORKSPACE_ACTIONS)[number]
