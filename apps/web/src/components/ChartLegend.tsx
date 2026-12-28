@@ -1,8 +1,9 @@
+import { CoinLogo } from './CoinLogo'
 import type { Candle, Interval } from '@openview/shared'
 import { legendRows } from '../chart/indicatorCatalog'
 import { valueAt } from '../chart/indicators'
 import type { OverlaySeries } from '../chart/render'
-import { describeSymbol, symbolAccent } from '../data/symbols'
+import { describeSymbol } from '../data/symbols'
 import type { StreamStatus } from '../hooks/useCandles'
 import { formatCompact, formatPercent, formatPrice, formatSignedPrice } from '../lib/format'
 import './ChartLegend.css'
@@ -67,13 +68,7 @@ export function ChartLegend({
     <div className={compact ? 'chart-legend is-compact' : 'chart-legend'}>
       <div className="legend-main">
         <div className="legend-identity">
-          <span
-            className="legend-coin"
-            style={{ background: symbolAccent(info.symbol) }}
-            aria-hidden="true"
-          >
-            {(info.base || info.symbol).slice(0, 1)}
-          </span>
+          <CoinLogo symbol={info.symbol} className="legend-coin" />
           <span className="legend-title">{info.title}</span>
           <span className="legend-sep" aria-hidden="true">
             ·

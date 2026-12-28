@@ -42,7 +42,7 @@
   width: 16px;
   height: 16px;
   border-radius: 4px;
-  background: linear-gradient(135deg, var(--up), var(--focus));
+  background: url('/favicon.svg') center / contain no-repeat;
 }
 
 .chart-watermark {

@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import type { Quote } from '../data/quotes'
-import { describeSymbol, symbolAccent } from '../data/symbols'
+import { describeSymbol } from '../data/symbols'
 import { normaliseSymbol } from '../data/watchlistStore'
 import { formatAdaptive, formatCompact, formatPercent, formatSignedAdaptive } from '../lib/format'
+import { CoinLogo } from './CoinLogo'
 import { Icon } from './Icon'
 import './SidePanel.css'
 import './WatchlistPanel.css'
@@ -146,13 +147,7 @@ export function WatchlistPanel({
                 onClick={() => onSelect(symbol)}
               >
                 <span className="symbol-cell">
-                  <span
-                    className="coin-dot"
-                    style={{ background: symbolAccent(symbol) }}
-                    aria-hidden="true"
-                  >
-                    {(info.base || symbol).slice(0, 1)}
-                  </span>
+                  <CoinLogo symbol={symbol} className="coin-dot" />
                   <span className="row-symbol">{symbol}</span>
                   <span className="row-name">{info.title}</span>
                 </span>
@@ -204,13 +199,7 @@ function WatchlistDetail({
   return (
     <section className="watchlist-detail" aria-label={`${symbol} details`}>
       <header className="detail-head">
-        <span
-          className="coin-dot is-large"
-          style={{ background: symbolAccent(info.symbol) }}
-          aria-hidden="true"
-        >
-          {(info.base || info.symbol).slice(0, 1)}
-        </span>
+        <CoinLogo symbol={info.symbol} className="coin-dot is-large" />
         <span className="detail-symbol">{symbol}</span>
       </header>
 
