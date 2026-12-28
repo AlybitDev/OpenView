@@ -1,5 +1,6 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { get } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -82,7 +83,8 @@ describe('Sign in with ChatGPT', () => {
     expect(await landed.text()).toContain('Signed in')
     expect(auth.account()).toMatchObject({ email: 'a@b.c', clientId: 'oaiapp_1', accessToken: 'access-1' })
     expect(fake.asked[0]?.body.get('code_verifier')).toBeTruthy()
-    expect((await stat(join(home, 'assistant.json'))).mode & 0o777).toBe(0o600)
+    const { mode } = await stat(join(home, 'assistant.json'))
+    if (process.platform !== 'win32') expect(mode & 0o777).toBe(0o600)
 
     const again = new URL(await auth.start())
     expect(again.searchParams.get('client_id')).toBe('oaiapp_1')
@@ -132,9 +134,67 @@ describe('Sign in with ChatGPT', () => {
     expect(fake.asked.at(-1)?.body.get('token')).toBeTruthy()
   })
 
+  it('lets nothing cancelled come back', async () => {
+    const fake = openai()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const slow = (async (input: string, init?: RequestInit) => {
+      if (String(init?.body).includes('authorization_code')) await held
+      return fake.send(input, init)
+    }) as typeof fetch
+    const { auth, back } = await signIn({ ...fake, send: slow })
+    const finishing = auth.finish(back)
+    await auth.signOut()
+    release()
+    await expect(finishing).rejects.toThrow('cancelled')
+    expect(auth.account()).toBeUndefined()
+    expect(store.read().chatgptClientId).toBeUndefined()
+  })
+
+  it('registers anew for another account, and keeps a chat to the account it began on', async () => {
+    const { auth, back } = await signIn()
+    await auth.finish(back)
+    await expect(auth.accessToken('oaiapp_1:someone-else')).rejects.toThrow('account changed')
+    expect(await auth.accessToken('oaiapp_1:u1')).toBe('access-1')
+    const other = new URL(await auth.start(true))
+    expect(other.searchParams.get('client_id')).toBe('dynamic_agent_client')
+  })
+
+  it('survives a request it cannot parse, and two starts at once', async () => {
+    const { auth, page } = await signIn()
+    const port = Number(new URL(page.searchParams.get('redirect_uri') ?? '').port)
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      get({ host: '127.0.0.1', port, path: '//[' }, (response) => resolve(response.statusCode)).on('error', reject)
+    })
+    expect(status).toBe(400)
+    const [first, second] = await Promise.all([auth.start(), auth.start()])
+    auth.close()
+    for (const url of [first, second]) {
+      await expect(fetch(new URL(url).searchParams.get('redirect_uri') ?? '')).rejects.toThrow()
+    }
+  })
+
+  it('does not lend the Claude login to the network unless it was configured', async () => {
+    const make = (env: NodeJS.ProcessEnv, mcpUrl = 'http://127.0.0.1:1/mcp') =>
+      createAccounts({ auth: chatGptAuth({ store }), store, mcpUrl, env, fallback: { reason: 'none' } })
+    await expect(make({}).use('claude-code', undefined, false)).rejects.toThrow('from the computer')
+    await expect(make({}, '').use('claude-code')).rejects.toThrow('HOST')
+    await make({ AGENT_PROVIDER: 'claude-code' }).use('claude-code', undefined, false)
+    await make({}).use('claude-code')
+    expect(store.read().provider).toBe('claude-code')
+  })
+
+  it('keeps a configured model working when the settings file is damaged', async () => {
+    await writeFile(join(home, 'assistant.json'), '{')
+    const fallback = { runner: { name: 'claude-code' as const, model: 'x', run: async () => {} } }
+    const accounts = createAccounts({ auth: chatGptAuth({ store }), store, mcpUrl: '', fallback })
+    expect(await accounts.setup()).toBe(fallback)
+    expect(() => store.read()).toThrow(/^The assistant settings file cannot be read.$/)
+  })
+
   it('answers the panel once signed in, unless the environment set a model up', async () => {
     const { auth, back, fake } = await signIn()
-    const options = { auth, store, mcpUrl: '', send: fake.send, claudeCommand: 'no-such-claude' }
+    const options = { auth, store, mcpUrl: 'http://127.0.0.1:1/mcp', send: fake.send, claudeCommand: 'no-such-claude' }
     const accounts = createAccounts({ ...options, fallback: { reason: 'none' } })
     expect((await accounts.overview()).active).toBeNull()
     await accounts.finishChatGpt(back)
@@ -162,7 +222,7 @@ describe('ChatGPT requests', () => {
       bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>)
       return events([{ type: 'response.output_text.delta', delta: 'ok' }, { type: 'response.output_item.done', item: call }, { type: 'response.completed' }])
     }) as unknown as typeof fetch
-    const fakeAuth = { accessToken: async () => 'token' } as unknown as ChatGptAuth
+    const fakeAuth = { account: () => undefined, accessToken: async () => 'token' } as unknown as ChatGptAuth
     const talk = chatGptProvider(fakeAuth, 'm1', send).start('sys', [{ role: 'user', text: 'hi' }], [{ name: 'draw', description: 'd', inputSchema: {} }])
     let text = ''
     const turn = await talk.next((delta) => (text += delta), new AbortController().signal)
@@ -175,7 +235,7 @@ describe('ChatGPT requests', () => {
   })
 
   it('explains a usage limit and runs no calls from a broken stream', async () => {
-    const fakeAuth = { accessToken: async () => 'token' } as unknown as ChatGptAuth
+    const fakeAuth = { account: () => undefined, accessToken: async () => 'token' } as unknown as ChatGptAuth
     const run = (response: Response) =>
       chatGptProvider(fakeAuth, 'm1', (async () => response) as unknown as typeof fetch)
         .start('', [], [])

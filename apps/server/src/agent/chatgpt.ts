@@ -1,5 +1,5 @@
 /** The Responses API, paid for by the signed-in user's ChatGPT plan. */
-import { RESOURCE, type ChatGptAuth } from './chatgptAuth.ts'
+import { accountKey, RESOURCE, type ChatGptAuth } from './chatgptAuth.ts'
 import { parseArgs, sseData, type Provider, type ToolCall } from './providers.ts'
 
 type Json = Record<string, unknown>
@@ -48,6 +48,9 @@ export function chatGptProvider(auth: ChatGptAuth, model: string, send: typeof f
     name: 'chatgpt',
     model,
     start(system, history, tools) {
+      // The whole exchange goes to the account it started on, or nowhere.
+      const account = auth.account()
+      const owner = account && accountKey(account)
       const input: Json[] = history.map((m) => ({ role: m.role, content: m.text }))
       // This route takes functions inside a namespace, not on their own.
       const specs = [
@@ -68,7 +71,7 @@ export function chatGptProvider(auth: ChatGptAuth, model: string, send: typeof f
         async next(onText, signal) {
           const response = await send(`${RESOURCE}/responses`, {
             method: 'POST',
-            headers: { authorization: `Bearer ${await auth.accessToken()}`, 'content-type': 'application/json' },
+            headers: { authorization: `Bearer ${await auth.accessToken(owner)}`, 'content-type': 'application/json' },
             // Nothing is stored upstream, so the whole exchange is sent each time.
             body: JSON.stringify({
               model,
@@ -88,7 +91,7 @@ export function chatGptProvider(auth: ChatGptAuth, model: string, send: typeof f
           const calls: ToolCall[] = []
           let completed = false
           for await (const event of sseData(response.body)) {
-            if (event.type === 'response.output_text.delta') {
+            if (event.type === 'response.output_text.delta' || event.type === 'response.refusal.delta') {
               onText(String(event.delta ?? ''))
             } else if (event.type === 'response.output_item.done') {
               const item = event.item as Json

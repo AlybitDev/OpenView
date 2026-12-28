@@ -108,13 +108,15 @@ function registerAccountRoutes(app: FastifyInstance, accounts: Accounts, assert:
     assert(request)
     const { provider, model } = request.body ?? {}
     if (provider !== 'chatgpt' && provider !== 'claude-code') throw new ApiError('bad_request', 'Unknown provider.', 400)
-    await attempt(() => accounts.use(provider, typeof model === 'string' ? model : undefined))
+    const local = LOOPBACK_ADDRESSES.has(request.ip)
+    await attempt(() => accounts.use(provider, typeof model === 'string' ? model : undefined, local))
     return reply.code(204).send()
   })
 
-  app.post('/api/agent/chatgpt/start', async (request) => {
+  app.post<{ Body: { newAccount?: unknown } | null }>('/api/agent/chatgpt/start', async (request) => {
     assert(request)
-    return { url: await attempt(() => accounts.startChatGpt()) }
+    const newAccount = request.body?.newAccount === true
+    return { url: await attempt(() => accounts.startChatGpt(newAccount)) }
   })
 
   app.post<{ Body: { url?: unknown } | null }>('/api/agent/chatgpt/finish', async (request, reply) => {
@@ -161,21 +163,30 @@ export function registerAgentRoutes(
   // Spends the user's API credit, hence the same local-only check.
   app.post('/api/agent/chat', async (request, reply) => {
     assertPanel(request)
+    // Listening before anything is awaited, so an early Stop is not lost.
+    const stopped = new AbortController()
+    const stop = () => stopped.abort()
+    reply.raw.on('close', stop)
     const active = await current()
     if ('reason' in active) throw new ApiError('bad_request', active.reason, 400)
     const chat = chatRequest(request.body)
     if (!chat) throw new ApiError('bad_request', 'Not a chat request.', 400)
+    // The panel names what it showed: a conversation must not go elsewhere unseen.
+    const shown = (request.body as { provider?: unknown }).provider
+    const name = 'runner' in active ? active.runner.name : active.provider.name
+    if (shown !== undefined && shown !== name) {
+      throw new ApiError('bad_request', 'The assistant’s model was changed. Check it and send again.', 409)
+    }
 
     reply.hijack()
     reply.raw.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-cache' })
-    const stopped = new AbortController()
-    const stop = () => stopped.abort()
-    reply.raw.on('close', stop)
+    if (reply.raw.destroyed) stop()
     activeStreams.add(stop)
     const emit = (event: ChatEvent) => {
       if (!reply.raw.destroyed) reply.raw.write(`${JSON.stringify(event)}\n`)
     }
     try {
+      stopped.signal.throwIfAborted()
       if ('runner' in active) {
         const run = randomUUID()
         runs.set(run, { client: chat.client, signal: stopped.signal })

@@ -15,8 +15,9 @@ const MODELS_TTL = 10 * 60_000
 export interface Accounts {
   setup(): Promise<ProviderSetup>
   overview(): Promise<AgentAccounts>
-  use(provider: AgentProviderId, model?: string): Promise<void>
-  startChatGpt(): Promise<string>
+  /** `local` says the request came from this machine. */
+  use(provider: AgentProviderId, model?: string, local?: boolean): Promise<void>
+  startChatGpt(newAccount?: boolean): Promise<string>
   finishChatGpt(callbackUrl: string): Promise<void>
   signOutChatGpt(): Promise<void>
   close(): void
@@ -65,7 +66,14 @@ export function createAccounts(options: {
   }
 
   async function setup(): Promise<ProviderSetup> {
-    const picked = store.read().provider
+    let picked: AgentProviderId | undefined
+    try {
+      picked = store.read().provider
+    } catch (error) {
+      // A damaged settings file must not take a configured model down with it.
+      if (!('reason' in fallback)) return fallback
+      return { reason: error instanceof Error ? error.message : 'The settings cannot be read.' }
+    }
     if (picked === 'claude-code') return { runner: claude }
     // Signing in is enough when nothing else was set up.
     if (picked === 'chatgpt' || ('reason' in fallback && auth.account())) {
@@ -84,6 +92,7 @@ export function createAccounts(options: {
   return {
     setup,
     async overview() {
+      const before = auth.account()?.subject
       const [current, claudeState, list] = await Promise.all([
         setup(),
         claudeStatus(claudeCommand, env),
@@ -93,6 +102,8 @@ export function createAccounts(options: {
         ),
       ])
       const account = auth.account()
+      // Signed in or out while we waited: the parts would not match.
+      if (account?.subject !== before) return this.overview()
       return {
         active: 'reason' in current ? null : 'runner' in current ? current.runner.name : current.provider.name,
         claude: claudeState,
@@ -104,16 +115,20 @@ export function createAccounts(options: {
         },
       }
     },
-    async use(provider, model) {
+    async use(provider, model, local = true) {
+      if (provider === 'claude-code') {
+        if (!mcpUrl) throw new Error('Claude Code needs HOST to be 127.0.0.1 or 0.0.0.0.')
+        // Opening the panel to the network does not by itself lend out this login.
+        if (!local && env.AGENT_PROVIDER !== 'claude-code') {
+          throw new Error('Choose Claude Code from the computer running OpenView, or set AGENT_PROVIDER=claude-code.')
+        }
+      }
       if (provider === 'chatgpt' && !auth.account()) throw new Error('Sign in with ChatGPT first.')
       if (model && !(await models()).some((candidate) => candidate.id === model)) throw new Error('Unknown model.')
       store.update((data) => ({ ...data, provider, ...(model ? { chatgptModel: model } : {}) }))
     },
-    startChatGpt: () => auth.start(),
-    async finishChatGpt(callbackUrl) {
-      await auth.finish(callbackUrl)
-      store.update((data) => ({ ...data, provider: 'chatgpt' }))
-    },
+    startChatGpt: (newAccount) => auth.start(newAccount),
+    finishChatGpt: (callbackUrl) => auth.finish(callbackUrl),
     async signOutChatGpt() {
       cached = undefined
       store.update((data) => ({ ...data, provider: data.provider === 'chatgpt' ? undefined : data.provider }))

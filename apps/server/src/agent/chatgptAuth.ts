@@ -55,18 +55,27 @@ export interface ChatGptAuth {
   account(): ChatGptAccount | undefined
   /** Why the last sign-in failed, for the panel to show. */
   problem(): string | undefined
-  /** Starts listening for the redirect and returns the page to open. */
-  start(): Promise<string>
+  /**
+   * Starts listening for the redirect and returns the page to open. A different
+   * ChatGPT account needs its own registration, hence `newAccount`.
+   */
+  start(newAccount?: boolean): Promise<string>
   /**
    * Completes a sign-in from the redirect address. The listener calls this; the
    * user pastes the address when their browser runs on another machine.
    */
   finish(callbackUrl: string): Promise<void>
-  /** A token that is good for at least another minute. */
-  accessToken(): Promise<string>
+  /**
+   * A token that is good for at least another minute. With `owner`, only while
+   * that account is still the one signed in.
+   */
+  accessToken(owner?: string): Promise<string>
   signOut(): Promise<void>
   close(): void
 }
+
+/** Tells one signed-in account from another. */
+export const accountKey = (account: ChatGptAccount): string => `${account.clientId}:${account.subject}`
 
 const random = () => randomBytes(32).toString('base64url')
 const decode = (part: string) => JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) as Record<string, unknown>
@@ -75,7 +84,10 @@ export function chatGptAuth(options: { store: Store; send?: typeof fetch; port?:
   const { store, send = fetch, port = CALLBACK_PORT } = options
   let pending: Pending | undefined
   let lastProblem: string | undefined
-  let refreshing: Promise<string> | undefined
+  let refreshing: { token: string; promise: Promise<string> } | undefined
+  /** Moves on at every new sign-in and sign-out; older completions are void. */
+  let generation = 0
+  let starting: Promise<unknown> = Promise.resolve()
 
   function stopWaiting(): void {
     if (!pending) return
@@ -140,13 +152,13 @@ export function chatGptAuth(options: { store: Store; send?: typeof fetch; port?:
     // Checked first, so a stray request cannot cancel the real attempt.
     if (query.get('state') !== attempt.state) throw new Error('That address belongs to another sign-in attempt.')
     stopWaiting()
+    const mine = generation
     if (query.has('error')) throw new Error('The sign-in was declined.')
     const issued = query.get('client_id') ?? undefined
     if (attempt.clientId && issued && issued !== attempt.clientId) throw new Error('OpenAI answered for another client.')
     const clientId = attempt.clientId ?? issued
     const code = query.get('code')
     if (!clientId || !code) throw new Error('OpenAI did not finish registering OpenView.')
-    store.update((data) => ({ ...data, chatgptClientId: clientId }))
     const reply = await token({
       grant_type: 'authorization_code',
       client_id: clientId,
@@ -159,8 +171,16 @@ export function chatGptAuth(options: { store: Store; send?: typeof fetch; port?:
     if (!reply.scope?.split(' ').includes(PLAN_SCOPE)) {
       throw new Error('Signed in, but using your ChatGPT plan was not allowed. Sign in again and allow it.')
     }
+    // Signed out, or started over, while OpenAI was answering.
+    if (mine !== generation) {
+      await revoke(clientId, reply.refresh_token).catch(() => {})
+      throw new Error('That sign-in was cancelled.')
+    }
     store.update((data) => ({
       ...data,
+      // Kept only once OpenAI and the ID token have accepted it.
+      chatgptClientId: clientId,
+      provider: 'chatgpt',
       chatgpt: {
         ...who,
         clientId,
@@ -173,6 +193,18 @@ export function chatGptAuth(options: { store: Store; send?: typeof fetch; port?:
     lastProblem = undefined
   }
 
+  async function revoke(clientId: string, refreshToken: string): Promise<void> {
+    const { revocation_endpoint: endpoint } = await getJson(DISCOVERY_URL)
+    const response = await send(String(endpoint), {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token: refreshToken, token_type_hint: 'refresh_token', client_id: clientId }).toString(),
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (!response.ok) throw new Error('refused')
+  }
+
   async function refresh(account: ChatGptAccount): Promise<string> {
     const reply = await token({
       grant_type: 'refresh_token',
@@ -180,7 +212,11 @@ export function chatGptAuth(options: { store: Store; send?: typeof fetch; port?:
       refresh_token: account.refreshToken,
     })
     // Signed out, or in as someone else, while this was on its way.
-    if (store.read().chatgpt?.refreshToken !== account.refreshToken) throw new Error('The ChatGPT sign-in changed.')
+    if (store.read().chatgpt?.refreshToken !== account.refreshToken) {
+      // The replacement it just got would otherwise stay alive unseen.
+      if (reply.refresh_token) await revoke(account.clientId, reply.refresh_token).catch(() => {})
+      throw new Error('The ChatGPT sign-in changed.')
+    }
     if (!reply.access_token || !reply.refresh_token) {
       const code = typeof reply.error === 'string' ? reply.error : (reply.error?.code ?? '')
       if (/invalid_grant|invalid_refresh_token|expired|invalidated|reused|refresh_token_invalid/.test(code)) {
@@ -203,28 +239,23 @@ export function chatGptAuth(options: { store: Store; send?: typeof fetch; port?:
     return accessToken
   }
 
-  return {
-    account: () => store.read().chatgpt,
-    problem: () => lastProblem,
-    finish: async (url) => {
-      try {
-        await finish(url)
-      } catch (error) {
-        lastProblem = error instanceof Error ? error.message : 'The sign-in failed.'
-        throw error
-      }
-    },
-    async start() {
-      stopWaiting()
-      lastProblem = undefined
+  async function listenFor(newAccount: boolean): Promise<string> {
+    stopWaiting()
+    generation += 1
+    lastProblem = undefined
       const server = createServer((request, response) => {
-        const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+        let url: URL
+        try {
+          url = new URL(request.url ?? '/', 'http://127.0.0.1')
+        } catch {
+          return void response.writeHead(400).end()
+        }
         if (url.pathname !== CALLBACK_PATH) return void response.writeHead(404).end()
         const done = (message: string) => {
           response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', connection: 'close' })
           response.end(message)
         }
-        this.finish(url.href).then(
+        complete(url.href).then(
           () => done('Signed in. You can close this tab and go back to OpenView.'),
           (error: unknown) => done(error instanceof Error ? error.message : 'The sign-in failed.'),
         )
@@ -242,10 +273,11 @@ export function chatGptAuth(options: { store: Store; send?: typeof fetch; port?:
       const address = server.address()
       const redirectUri = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : port}${CALLBACK_PATH}`
 
+      try {
       const stored = store.read()
       const hostId = stored.hostId ?? `urn:uuid:${randomUUID()}`
       store.update((data) => ({ ...data, hostId }))
-      const clientId = stored.chatgptClientId
+      const clientId = newAccount ? undefined : stored.chatgptClientId
       const attempt = { state: random(), nonce: random(), verifier: random(), redirectUri, clientId, server }
       const timer = setTimeout(stopWaiting, PENDING_MS)
       timer.unref()
@@ -266,38 +298,62 @@ export function chatGptAuth(options: { store: Store; send?: typeof fetch; port?:
         code_challenge: createHash('sha256').update(attempt.verifier).digest('base64url'),
       }).toString()
       return url.href
+      } catch (error) {
+        server.close()
+        throw error
+      }
+  }
+
+  async function complete(callbackUrl: string): Promise<void> {
+    try {
+      await finish(callbackUrl)
+    } catch (error) {
+      lastProblem = error instanceof Error ? error.message : 'The sign-in failed.'
+      throw error
+    }
+  }
+
+  return {
+    account: () => store.read().chatgpt,
+    problem: () => lastProblem,
+    finish: complete,
+    start(newAccount = false) {
+      // One at a time, or a second start would orphan the first one's listener.
+      const next = starting.then(() => listenFor(newAccount))
+      starting = next.catch(() => {})
+      return next
     },
-    async accessToken() {
+    async accessToken(owner) {
       const account = store.read().chatgpt
       if (!account) throw new Error('Sign in with ChatGPT first.')
+      if (owner !== undefined && accountKey(account) !== owner) {
+        throw new Error('The ChatGPT account changed during this chat. Send your message again.')
+      }
       if (account.expiresAt - EARLY_MS > Date.now()) return account.accessToken
       // The refresh token changes on use, so only one request may spend it.
-      refreshing ??= refresh(account).finally(() => (refreshing = undefined))
-      return refreshing
+      if (refreshing?.token !== account.refreshToken) {
+        const promise = refresh(account).finally(() => {
+          if (refreshing?.promise === promise) refreshing = undefined
+        })
+        refreshing = { token: account.refreshToken, promise }
+      }
+      return refreshing.promise
     },
     async signOut() {
       stopWaiting()
+      generation += 1
       const account = store.read().chatgpt
       store.update(({ chatgpt: _gone, ...data }) => data)
       if (!account) return
       try {
-        const { revocation_endpoint: endpoint } = await getJson(DISCOVERY_URL)
-        const response = await send(String(endpoint), {
-          method: 'POST',
-          headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({
-            token: account.refreshToken,
-            token_type_hint: 'refresh_token',
-            client_id: account.clientId,
-          }).toString(),
-          redirect: 'error',
-          signal: AbortSignal.timeout(15_000),
-        })
-        if (!response.ok) throw new Error('refused')
+        await revoke(account.clientId, account.refreshToken)
       } catch {
         throw new Error('Signed out here, but OpenAI did not confirm it. You can disconnect OpenView in ChatGPT settings.')
       }
     },
-    close: stopWaiting,
+    close() {
+      generation += 1
+      stopWaiting()
+    },
   }
 }

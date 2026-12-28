@@ -31,18 +31,23 @@ export function fileStore(env: NodeJS.ProcessEnv = process.env): Store {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
       // Overwriting a file we cannot read would sign the user out for good.
-      throw new Error(`The assistant settings at ${path} cannot be read.`)
+      // The path stays out of the message: it can reach the browser.
+      throw new Error('The assistant settings file cannot be read.')
     }
   }
   return {
     read,
     update(change) {
       const next = change(read())
-      mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-      const temporary = `${path}.tmp`
-      writeFileSync(temporary, JSON.stringify(next, null, 2), { mode: 0o600 })
-      chmodSync(temporary, 0o600)
-      renameSync(temporary, path)
+      try {
+        mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+        const temporary = `${path}.${process.pid}.tmp`
+        writeFileSync(temporary, JSON.stringify(next, null, 2), { mode: 0o600 })
+        chmodSync(temporary, 0o600)
+        renameSync(temporary, path)
+      } catch {
+        throw new Error('The assistant settings file cannot be written.')
+      }
     },
   }
 }
