@@ -3,6 +3,7 @@ import { usePaperAccount, usePaperPrices } from '../hooks/usePaperTrading'
 import { formatAdaptive, formatPrice, formatSignedPrice } from '../lib/format'
 import { cancel, close, configure, reset, reverse } from '../trading/account'
 import { summarise, unrealized, type DoneOrder, type Order } from '../trading/engine'
+import { paperStore } from '../trading/store'
 import { Icon } from './Icon'
 import './AccountPanel.css'
 
@@ -34,6 +35,7 @@ export function AccountPanel({ onSelectSymbol }: { onSelectSymbol: (symbol: stri
   const account = usePaperAccount()
   const prices = usePaperPrices()
   const summary = summarise(account, prices)
+  const saved = paperStore.isSaved()
   const [open, setOpen] = useState(savedOpen)
   const [tab, setTab] = useState<Tab>('positions')
   const [error, setError] = useState<string | null>(null)
@@ -88,6 +90,12 @@ export function AccountPanel({ onSelectSymbol }: { onSelectSymbol: (symbol: stri
           ))}
         </dl>
       </div>
+
+      {!saved && (
+        <p className="account-unsaved is-down" role="alert">
+          This browser is not saving the account. It will be lost on reload.
+        </p>
+      )}
 
       {open && (
         <>
