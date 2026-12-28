@@ -1,7 +1,8 @@
+import { clamp } from '../../scales'
 import { add, arc, distance, lerp, mid } from '../geometry'
 import type { Handle, Point, Shape, ToolDefinition, ToolEnv } from '../types'
 import { moveText } from './lines'
-import { badge, fill, label, line, one, three, two } from './shared'
+import { badge, fill, label, line, one, span, three, two } from './shared'
 
 const PROFIT = '#26a69a'
 const LOSS = '#ef5350'
@@ -71,9 +72,15 @@ function range(a: Handle, b: Handle, env: ToolEnv, color: string, price: boolean
     for (let i = Math.max(0, Math.round(Math.min(a.index, b.index))); i <= last; i += 1) {
       volume += env.candles[i]?.volume ?? 0
     }
-    texts.push(`${Math.round(b.index - a.index)} bars · vol ${Intl.NumberFormat('en', { notation: 'compact' }).format(volume)}`)
+    const times = [a, b].map((handle) => env.candles[Math.round(handle.index)]?.time)
+    const length = times[0] !== undefined && times[1] !== undefined ? `, ${span(times[1] - times[0])}` : ''
+    texts.push(`${Math.round(b.index - a.index)} bars${length} · vol ${Intl.NumberFormat('en', { notation: 'compact' }).format(volume)}`)
   }
-  shapes.push(badge({ x: center.x, y: Math.max(a.y, b.y) + 16 }, texts.join(' · '), color))
+  // Beyond the end point, so the label never covers where the range began.
+  const beyond = price && b.y < a.y ? b.y - 16 : Math.max(a.y, b.y) + 16
+  // Near an edge it stays inside the plot, where it can still be read.
+  const y = clamp(beyond, env.plot.y + 10, env.plot.y + env.plot.height - 10)
+  shapes.push(badge({ x: center.x, y }, texts.join(' · '), color))
   return shapes
 }
 

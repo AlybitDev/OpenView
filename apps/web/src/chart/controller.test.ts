@@ -212,3 +212,41 @@ describe('ChartController price coordinates', () => {
     expect(controller.pixelToPrice(100)).toBeNull()
   })
 })
+
+describe('ChartController measure', () => {
+  const measured = (controller: ChartController) => (controller as unknown as { measure: { done: boolean } | null }).measure
+
+  it('puts the tool away after the second point and keeps the reading until the next click', () => {
+    const { controller, events, fire, input } = setup({ tool: 'measure' })
+    fire('pointerdown', 100, 200)
+    fire('pointerup', 100, 200)
+    expect(events.onToolDone).not.toHaveBeenCalled()
+    fire('pointerdown', 300, 100)
+    expect(events.onToolDone).toHaveBeenCalledOnce()
+    fire('pointerup', 300, 100)
+    controller.update({ ...input, tool: 'cursor' })
+    expect(measured(controller)?.done).toBe(true)
+    fire('pointerdown', 200, 150)
+    expect(measured(controller)).toBeNull()
+  })
+
+  it('waits for a second point after a still click, even when the magnet moves the anchor', () => {
+    const { controller, events, fire } = setup({ tool: 'measure', magnet: 'strong' })
+    fire('pointerdown', 100, 200)
+    fire('pointerup', 100, 200)
+    expect(events.onToolDone).not.toHaveBeenCalled()
+    expect(measured(controller)?.done).toBe(false)
+  })
+
+  it('drops a finished reading on an axis press too', () => {
+    const { controller, fire } = setup({ tool: 'measure' })
+    for (const [x, y] of [[780, 100], [300, 390]] as const) {
+      fire('pointerdown', 100, 200)
+      fire('pointerdown', 300, 100)
+      fire('pointerup', 300, 100)
+      fire('pointerdown', x, y)
+      fire('pointerup', x, y)
+      expect(measured(controller)).toBeNull()
+    }
+  })
+})

@@ -1,0 +1,102 @@
+/*
+ * How controls feel. Every button eases between its states, sinks a little
+ * while pressed and springs back. `scale` and `translate` are used rather than
+ * `transform`, so elements positioned with a transform stay where they are.
+ * Loaded last so these transitions win over the component styles.
+ */
+:root {
+  --spring: cubic-bezier(0.34, 1.8, 0.5, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root button,
+:root a.rail-button {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  transition:
+    background-color 180ms var(--ease-out),
+    color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    opacity 180ms var(--ease-out),
+    box-shadow 450ms var(--ease-out),
+    scale 320ms var(--spring);
+}
+
+:root button:not(:disabled, [aria-disabled='true'], [class*='backdrop']):active {
+  scale: 0.92;
+  transition-duration: 60ms;
+  transition-timing-function: var(--ease-out);
+}
+
+/* Wide buttons move less, or their edges would jump. */
+:root :is(.tool-row, .order-submit, .order-side, .account-toggle, .symbol-row, .watchlist button, .mobile-sheet button):not(:disabled):active {
+  scale: 0.975;
+}
+
+/* A tool or panel that has just been switched on. */
+.rail-button.is-active > svg {
+  animation: control-pop 320ms var(--spring);
+}
+
+@keyframes control-pop {
+  from {
+    scale: 0.7;
+  }
+}
+
+/* Trading buttons send out a ring as they are released. */
+:root :is(.order-submit, .quick-trade button) {
+  --ring: rgb(41 98 255 / 60%);
+  box-shadow: 0 0 0 11px transparent;
+}
+
+:root :is(.order-submit, .quick-trade button).is-sell {
+  --ring: rgb(239 83 80 / 60%);
+}
+
+:root :is(.order-submit, .quick-trade button):not(:disabled):active {
+  box-shadow: 0 0 0 0 var(--ring);
+  transition: scale 60ms var(--ease-out), box-shadow 0s;
+}
+
+.order-message {
+  animation: control-rise 260ms var(--ease-out);
+}
+
+/* Menus and dialogs arrive instead of appearing. */
+.popover,
+.tool-menu,
+.indicator-dialog {
+  animation: control-rise 180ms var(--ease-out);
+}
+
+@keyframes control-rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Important, to outrank the pressed states above. */
+  :root button,
+  :root a.rail-button {
+    transition: none !important;
+  }
+
+  :root button:active {
+    scale: none !important;
+  }
+
+  :root :is(.order-submit, .quick-trade button):active {
+    box-shadow: none;
+  }
+
+  .rail-button.is-active > svg,
+  .order-message,
+  .popover,
+  .tool-menu,
+  .indicator-dialog {
+    animation: none;
+  }
+}
