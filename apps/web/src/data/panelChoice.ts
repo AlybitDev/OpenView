@@ -1,7 +1,7 @@
 import type { SidePanelId } from '../sidePanels'
 
 const KEY = 'openview:panel'
-const PANELS: readonly SidePanelId[] = ['agent', 'watchlist', 'alerts', 'objects']
+const PANELS: readonly SidePanelId[] = ['agent', 'watchlist', 'alerts', 'objects', 'trade']
 
 /** The assistant is open by default where there is room beside the chart. */
 export function initialPanel(): SidePanelId | null {

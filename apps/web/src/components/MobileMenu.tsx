@@ -12,6 +12,7 @@ interface MobileMenuProps {
   onWatchlist: () => void
   onAlerts: () => void
   onObjects: () => void
+  onTrade: () => void
   onIndicators: () => void
   onDrawings: () => void
   onFullscreen: () => void
@@ -36,6 +37,7 @@ export function MobileMenu({
   onWatchlist,
   onAlerts,
   onObjects,
+  onTrade,
   onIndicators,
   onDrawings,
   onFullscreen,
@@ -66,6 +68,7 @@ export function MobileMenu({
     { label: 'Assistant', icon: 'chat', onSelect: onAssistant, focus: 'panel' },
     { label: 'Watchlist', icon: 'candle', onSelect: onWatchlist, focus: 'panel' },
     { label: 'Alerts', icon: 'bell', onSelect: onAlerts, focus: 'panel' },
+    { label: 'Order panel', icon: 'trade', onSelect: onTrade, focus: 'panel' },
     { label: 'Object tree', icon: 'layers', onSelect: onObjects, focus: 'panel' },
   ]
   const chart: MenuRow[] = [

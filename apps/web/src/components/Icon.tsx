@@ -61,6 +61,7 @@ export type IconName =
   | 'target'
   | 'text'
   | 'trash'
+  | 'trade'
   | 'trendline'
   | 'undo'
   | 'zoom'
@@ -71,6 +72,12 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6" />
       <path d="M10 19a2 2 0 0 0 4 0" />
+    </>
+  ),
+  trade: (
+    <>
+      <path d="M7 20V4M3.500 7.500 7 4l3.500 3.500" />
+      <path d="M17 4v16M13.500 16.500 17 20l3.500-3.500" />
     </>
   ),
   arrows: (
