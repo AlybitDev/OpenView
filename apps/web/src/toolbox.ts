@@ -181,11 +181,17 @@ export const TOOL_MENUS: readonly ToolMenu[] = [
           { label: 'Price label', icon: 'note', tool: 'price-label' },
           { label: 'Signpost', icon: 'note', tool: 'signpost' },
           { label: 'Flag mark', icon: 'forecast', tool: 'flag' },
+          { label: 'Table', icon: 'note', tool: 'table' },
+          { label: 'Image', icon: 'camera', tool: 'image' },
         ],
       },
       {
         title: 'Stickers',
-        items: [{ label: 'Emoji', icon: 'heart', tool: 'emoji' }],
+        items: [
+          { label: 'Emoji', icon: 'heart', tool: 'emoji' },
+          { label: 'Sticker', icon: 'note', tool: 'sticker' },
+          { label: 'Icon', icon: 'target', tool: 'icon' },
+        ],
       },
     ],
   },

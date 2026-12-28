@@ -80,3 +80,24 @@ describe('createDrawingStore', () => {
     expect(store.get('BTCUSDT')).toEqual([line])
   })
 })
+
+describe('drawings that could not be saved', () => {
+  it('are reported and written again with the next save', () => {
+    const data = new Map<string, string>()
+    let full = true
+    const store = createDrawingStore({
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => {
+        if (full) throw new Error('quota')
+        data.set(k, v)
+      },
+    })
+    const line = { id: 'a', kind: 'horizontal' as const, points: [{ time: 1, price: 1 }], color: '#ffffff', width: 1, style: 'solid' as const }
+    store.commit('A', [line])
+    expect(store.isSaved()).toBe(false)
+    full = false
+    store.commit('B', [line])
+    expect(store.isSaved()).toBe(true)
+    expect(createDrawingStore({ getItem: (k) => data.get(k) ?? null, setItem: () => {} }).get('A')).toEqual([line])
+  })
+})

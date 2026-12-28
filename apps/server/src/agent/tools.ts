@@ -80,7 +80,7 @@ function drawing(raw: Args): AgentDrawing {
     ...(typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? { color } : {}),
     ...(typeof width === 'number' && width > 0 && width <= 16 ? { width } : {}),
     ...(style === 'solid' || style === 'dashed' || style === 'dotted' ? { style } : {}),
-    ...(typeof text === 'string' ? { text: text.slice(0, 80) } : {}),
+    ...(typeof text === 'string' ? { text: text.slice(0, raw.tool === 'table' ? 400 : 80) } : {}),
   }
 }
 
@@ -464,6 +464,7 @@ function workspaceTools(): Tool[] {
         text,
         locked: flag,
         levels: { type: 'array', items: number, description: 'Ratios a Fibonacci, pitchfan or Gann drawing shows.' },
+        picture: { type: 'string', description: 'For an image drawing: a data:image/… address under 300k characters.' },
         template: { type: 'string', description: 'Apply a saved template of the drawing\'s tool.' },
         price_offset: { type: 'number', description: 'Move up (positive) or down by this much.' },
         time_offset_ms: number,

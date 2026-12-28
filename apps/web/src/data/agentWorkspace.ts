@@ -25,6 +25,7 @@ import {
   type IndicatorSettings,
 } from './indicatorSettings'
 import { isLevels, MAX_LEVELS } from './levels'
+import { isPicture, MAX_TABLE_TEXT } from './picture'
 import { isDrawingKind, TOOLS } from '../chart/drawing/registry'
 import { lookOf, templateStore } from './templateStore'
 import { describePaper, paperAccount, paperOrder, paperPosition } from './agentPaper'
@@ -76,7 +77,7 @@ export interface AgentApp {
   savedLayouts: SavedLayout[]
   panel: SidePanelId | null
   drawing: DrawingSettings
-  store: Pick<DrawingStore, 'get' | 'commit' | 'undo' | 'redo'>
+  store: Pick<DrawingStore, 'get' | 'commit' | 'undo' | 'redo' | 'isSaved'>
   setCharts(charts: Market[], active: number, sync?: LayoutSync): void
   setChartType(type: ChartType): void
   setIndicators(settings: IndicatorSettings): void
@@ -253,6 +254,11 @@ function setIndicators(args: Args, app: AgentApp): unknown {
   return { indicators: next }
 }
 
+function picture(value: unknown): string {
+  if (!isPicture(value)) throw new Error('picture must be a small data:image/… address')
+  return value
+}
+
 function updateDrawings(args: Args, app: AgentApp): unknown {
   const symbol = args.symbol === undefined ? (app.charts[app.active]?.symbol ?? '') : symbolOf(args.symbol)
   const ids = new Set(strings(args.ids, 'ids'))
@@ -272,7 +278,8 @@ function updateDrawings(args: Args, app: AgentApp): unknown {
     ...(color === undefined ? {} : { color }),
     ...(width === undefined ? {} : { width }),
     ...(args.style === undefined ? {} : { style: oneOf(args.style, ['solid', 'dashed', 'dotted'], 'style') }),
-    ...(typeof args.text === 'string' ? { text: args.text.slice(0, 80) } : {}),
+    ...(typeof args.text === 'string' ? { text: args.text.slice(0, MAX_TABLE_TEXT) } : {}),
+    ...(args.picture === undefined ? {} : { src: picture(args.picture) }),
     ...(typeof args.locked === 'boolean' ? { locked: args.locked } : {}),
   }
   let updated = 0
@@ -285,16 +292,19 @@ function updateDrawings(args: Args, app: AgentApp): unknown {
       throw new Error('That offset moves a drawing out of range.')
     }
     if (levels !== undefined && !TOOLS[drawing.kind].levels) throw new Error(`${drawing.kind} drawings have no levels`)
+    if (patch.src !== undefined && drawing.kind !== 'image') throw new Error(`${drawing.kind} drawings hold no picture`)
     let saved = {}
     if (args.template !== undefined) {
       const template = templateStore.get(drawing.kind).named.find((other) => other.name === args.template)
       if (!template) throw new Error(`No ${drawing.kind} template named "${String(args.template)}"`)
       saved = { levels: undefined, ...template.look }
     }
-    return { ...drawing, ...saved, ...patch, points }
+    // Only a table has room for more than a line.
+    const text = patch.text === undefined || TOOLS[drawing.kind].multiline ? {} : { text: patch.text.slice(0, 80) }
+    return { ...drawing, ...saved, ...patch, ...text, points }
   })
   if (updated > 0) app.store.commit(symbol, next)
-  return { symbol, updated }
+  return { symbol, updated, saved: app.store.isSaved() }
 }
 
 /** Saving takes the look of an existing drawing, as the toolbar does. */

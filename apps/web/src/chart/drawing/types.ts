@@ -20,6 +20,8 @@ export interface Drawing {
   locked?: boolean
   /** Ratios shown by a levelled tool; unset means the tool's own. */
   levels?: number[]
+  /** A picture, as a `data:image/…` address. */
+  src?: string
   /** Drawn by the assistant. */
   agent?: boolean
 }
@@ -74,6 +76,8 @@ export type Shape =
       stroke?: boolean
       alpha?: number
     })
+  /** A picture stretched between two corners. */
+  | (Stroke & { type: 'image'; a: Point; b: Point; src: string })
   | {
       type: 'text'
       at: Point
@@ -103,7 +107,7 @@ export type DrawingKind =
   | 'rectangle' | 'rotated-rectangle' | 'path' | 'circle' | 'ellipse' | 'polyline' | 'triangle'
   | 'arc' | 'curve' | 'double-curve'
   | 'text' | 'anchored-text' | 'note' | 'price-note' | 'pin' | 'callout' | 'comment'
-  | 'price-label' | 'signpost' | 'flag' | 'emoji'
+  | 'price-label' | 'signpost' | 'flag' | 'emoji' | 'table' | 'image' | 'sticker' | 'icon'
 
 export interface ToolDefinition {
   label: string
@@ -117,6 +121,10 @@ export interface ToolDefinition {
   complete?: (handles: Handle[], env: ToolEnv) => { index: number; price: number }[]
   /** The ratios a levelled tool starts with; their presence makes them editable. */
   levels?: readonly number[]
+  /** Text of several lines. */
+  multiline?: boolean
+  /** Texts to pick from; the toolbar offers them as buttons. */
+  choices?: readonly string[]
   /** Default text; its presence makes the drawing's text editable. */
   text?: string
   color?: string

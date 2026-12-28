@@ -1,6 +1,7 @@
 import { priceToY, yToPrice, type PlotRect, type PriceExtent } from '../scales'
 import type { Candle } from '../types'
 import { clipLine, distanceToSegment, pointInPolygon, timeToIndex } from './geometry'
+import { loadedImage } from './images'
 import { TOOLS } from './registry'
 import type { Drawing, Handle, LineStyle, Point, Shape, ToolEnv } from './types'
 
@@ -55,7 +56,7 @@ export function xSpan(shapes: readonly Shape[], plot: PlotRect): [number, number
   let max = -Infinity
   for (const shape of shapes) {
     if (shape.type === 'line' && shape.extend) return [plot.x, plot.x + plot.width]
-    const points = shape.type === 'line' ? [shape.a, shape.b] : shape.type === 'path' ? shape.points : [shape.at]
+    const points = shape.type === 'line' || shape.type === 'image' ? [shape.a, shape.b] : shape.type === 'path' ? shape.points : [shape.at]
     for (const point of points) {
       min = Math.min(min, point.x)
       max = Math.max(max, point.x)
@@ -76,6 +77,18 @@ export function paintShapes(
   for (const shape of shapes) {
     if (shape.type === 'text') {
       paintText(ctx, shape, drawing.color)
+      continue
+    }
+    if (shape.type === 'image') {
+      const image = loadedImage(shape.src)
+      const { x, y, width, height } = cornerBox(shape.a, shape.b)
+      if (image) ctx.drawImage(image, x, y, width, height)
+      if (emphasis > 0) {
+        ctx.strokeStyle = drawing.color
+        ctx.lineWidth = 1
+        ctx.setLineDash([])
+        ctx.strokeRect(x, y, width, height)
+      }
       continue
     }
     const color = shape.color ?? drawing.color
@@ -118,6 +131,13 @@ export function paintShapes(
   }
   ctx.setLineDash([])
 }
+
+const cornerBox = (a: Point, b: Point) => ({
+  x: Math.min(a.x, b.x),
+  y: Math.min(a.y, b.y),
+  width: Math.abs(b.x - a.x),
+  height: Math.abs(b.y - a.y),
+})
 
 function lineEnds(shape: Extract<Shape, { type: 'line' }>, plot: PlotRect): [Point, Point] | null {
   const min = shape.extend === 'a' || shape.extend === 'both' ? -Infinity : 0
@@ -177,6 +197,10 @@ export function hitShapes(
       if (!shape.text) return false
       const box = textBox(ctx, shape)
       return point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height
+    }
+    if (shape.type === 'image') {
+      const { x, y, width, height } = cornerBox(shape.a, shape.b)
+      return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height
     }
     if (shape.type === 'line') {
       const ends = lineEnds(shape, plot)

@@ -2,6 +2,7 @@ import type { DrawingStore } from '../data/drawingStore'
 import { newStyledDrawing } from '../data/templateStore'
 import { formatAdaptive, formatPrice } from '../lib/format'
 import { heikinAshi, type ChartType } from './chartTypes'
+import { onImageReady } from './drawing/images'
 import { barInterval, distance, indexToTime, timeToIndex } from './drawing/geometry'
 import { isDrawingKind, newDrawing, TOOLS } from './drawing/registry'
 import { handlesFor, hitShapes, paintShapes, shapesFor, toolEnv, xSpan } from './drawing/render'
@@ -158,6 +159,7 @@ export class ChartController {
     this.listen(host, 'contextmenu', this.onContextMenu)
     this.listen(host, 'wheel', this.onWheel)
     this.cleanup.push(store.subscribe(() => this.onStore()))
+    this.cleanup.push(onImageReady(() => this.invalidate()))
     this.cleanup.push(themeStore.subscribe(() => this.invalidate()))
 
     const observer = new ResizeObserver(([entry]) => {
@@ -292,6 +294,20 @@ export class ChartController {
     const next = this.drawings.map((d) => (d.id === this.selected ? { ...d, ...patch } : d))
     if (amend) this.store.amend(this.data.symbol, next)
     else this.replace(next)
+  }
+
+  /** A picture can finish loading after the selection has moved on. */
+  setPicture(symbol: string, id: string, src: string): void {
+    if (this.data.locked) return
+    const current = this.store.get(symbol)
+    // Gone or locked meanwhile: committing anyway would throw away redo.
+    if (!current.some((d) => d.id === id && !d.locked)) return
+    this.store.commit(symbol, current.map((d) => (d.id === id ? { ...d, src } : d)))
+  }
+
+  /** The symbol on screen, for work that finishes after it may have changed. */
+  get symbol(): string {
+    return this.data.symbol
   }
 
   removeSelected(): void {
