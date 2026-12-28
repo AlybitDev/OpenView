@@ -2,7 +2,8 @@ import { useState, type ReactElement } from 'react'
 import { TOOLS } from '../chart/drawing/registry'
 import type { Drawing, LineStyle } from '../chart/drawing/types'
 import type { ChartController } from '../chart/controller'
-import { LevelsMenu, TemplateMenu } from './DrawingExtras'
+import { LevelsMenu } from './LevelsMenu'
+import { TemplateMenu } from './TemplateMenu'
 import { DrawingTextField } from './DrawingTextField'
 import { Icon } from './Icon'
 import './DrawingToolbar.css'
@@ -70,7 +71,7 @@ export function DrawingToolbar({ drawing, controller }: DrawingToolbarProps): Re
           <Icon name="trash" size={15} />
         </button>
       </div>
-      {menu === 'levels' && <LevelsMenu key={drawing.id} drawing={drawing} controller={controller} />}
+      {menu === 'levels' && tool.levels && <LevelsMenu key={drawing.id} drawing={drawing} controller={controller} />}
       {menu === 'templates' && <TemplateMenu key={drawing.id} drawing={drawing} controller={controller} />}
     </>
   )

@@ -1,7 +1,6 @@
 import { isInterval, type Candle, type Interval, type WorkspaceAction } from '@openview/shared'
 import { isChartType, type ChartType } from '../chart/chartTypes'
 import type { MagnetMode, Tool } from '../chart/controller'
-import { TOOLS } from '../chart/drawing/registry'
 import {
   definition,
   INDICATOR_TYPES,
@@ -26,7 +25,7 @@ import {
   type IndicatorSettings,
 } from './indicatorSettings'
 import { isLevels, MAX_LEVELS } from './levels'
-import { isDrawingKind } from '../chart/drawing/registry'
+import { isDrawingKind, TOOLS } from '../chart/drawing/registry'
 import { lookOf, templateStore } from './templateStore'
 import { describePaper, paperAccount, paperOrder, paperPosition } from './agentPaper'
 import { THEMES, themeStore } from './theme'
@@ -285,6 +284,7 @@ function updateDrawings(args: Args, app: AgentApp): unknown {
     if (points.some((p) => !Number.isFinite(p.time) || !Number.isFinite(p.price))) {
       throw new Error('That offset moves a drawing out of range.')
     }
+    if (levels !== undefined && !TOOLS[drawing.kind].levels) throw new Error(`${drawing.kind} drawings have no levels`)
     let saved = {}
     if (args.template !== undefined) {
       const template = templateStore.get(drawing.kind).named.find((other) => other.name === args.template)
@@ -314,7 +314,7 @@ function drawingTemplates(args: Args, app: AgentApp): unknown {
   if (action === 'delete') templateStore.remove(kind, String(args.name))
   if (action === 'set_default') templateStore.setDefault(kind, look())
   if (action === 'clear_default') templateStore.setDefault(kind, null)
-  return { tool: kind, ...templateStore.get(kind) }
+  return { tool: kind, saved: templateStore.isSaved(), ...templateStore.get(kind) }
 }
 
 type Handler = (args: Args, app: AgentApp) => unknown

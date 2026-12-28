@@ -1,6 +1,7 @@
 import type { AgentCommand, AgentDrawing, Candle, Interval } from '@openview/shared'
+import { newStyledDrawing } from './templateStore'
 import { barInterval } from '../chart/drawing/geometry'
-import { isDrawingKind, newDrawing, TOOLS } from '../chart/drawing/registry'
+import { isDrawingKind, TOOLS } from '../chart/drawing/registry'
 import type { Drawing } from '../chart/drawing/types'
 import type { DrawingStore } from './drawingStore'
 
@@ -84,7 +85,7 @@ function build(request: AgentDrawing, chart: AgentChart, candles: readonly Candl
     throw new Error(`${request.tool} needs ${wanted} points.`)
   }
 
-  const drawing = newDrawing(request.tool, points, chart.newId(), request.text)
+  const drawing = newStyledDrawing(request.tool, points, chart.newId(), request.text)
   return {
     ...drawing,
     agent: true,

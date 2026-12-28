@@ -30,3 +30,28 @@ describe('drawing templates', () => {
     expect(toggleLevel([0, 0.5, 1], 0.5)).toEqual([0, 1])
   })
 })
+
+describe('drawing templates across tabs and failures', () => {
+  it('builds on what another tab saved', () => {
+    const storage = memory()
+    const [a, b] = [createTemplateStore(storage), createTemplateStore(storage)]
+    a.get('fibonacci')
+    b.get('trendline')
+    a.save('fibonacci', 'Mine', look)
+    b.save('trendline', 'Theirs', look)
+    expect(createTemplateStore(storage).get('fibonacci').named).toHaveLength(1)
+    expect(a.get('trendline').named).toHaveLength(1)
+  })
+
+  it('says when a change is only in memory', () => {
+    const store = createTemplateStore({
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('full')
+      },
+    })
+    store.save('ray', 'Kept', look)
+    expect(store.isSaved()).toBe(false)
+    expect(store.get('ray').named).toHaveLength(1)
+  })
+})

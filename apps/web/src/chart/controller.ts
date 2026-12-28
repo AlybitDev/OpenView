@@ -1,5 +1,5 @@
 import type { DrawingStore } from '../data/drawingStore'
-import { templateStore } from '../data/templateStore'
+import { newStyledDrawing } from '../data/templateStore'
 import { formatAdaptive, formatPrice } from '../lib/format'
 import { heikinAshi, type ChartType } from './chartTypes'
 import { barInterval, distance, indexToTime, timeToIndex } from './drawing/geometry'
@@ -550,8 +550,7 @@ export class ChartController {
       })
       points = tool.complete(handles, env).map((p) => ({ time: indexToTime(p.index, this.data.candles), price: p.price }))
     }
-    // The user's default look for this tool, if one was saved.
-    const drawing = { ...newDrawing(draft.kind, points, crypto.randomUUID()), ...templateStore.get(draft.kind).byDefault }
+    const drawing = newStyledDrawing(draft.kind, points, crypto.randomUUID())
     this.draft = null
     this.replace([...this.drawings, drawing])
     this.select(drawing.id)
@@ -1095,7 +1094,7 @@ export class ChartController {
     if (this.draft) {
       const { kind, anchors, pointer } = this.draft
       const free = TOOLS[kind].points === 'free'
-      const preview = newDrawing(kind, free ? anchors : [...anchors, pointer], 'draft')
+      const preview = newStyledDrawing(kind, free ? anchors : [...anchors, pointer], 'draft')
       const shapes = shapesFor(preview, env)
       paintShapes(ctx, shapes, preview, main, 0)
       if (!free) this.paintHandles(ctx, preview, env, true)

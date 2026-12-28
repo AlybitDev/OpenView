@@ -23,9 +23,10 @@ type Level = readonly [ratio: number, color: string]
  * are switched off, and added ones take the colours after the tool's own.
  */
 function shown(drawing: Drawing, defaults: readonly number[], offset = 0): Level[] {
-  return (drawing.levels ?? defaults).map((ratio, i) => {
+  return (drawing.levels ?? defaults).map((ratio) => {
     const at = defaults.indexOf(ratio)
-    return [ratio, levelColor((at >= 0 ? at : defaults.length + i) + offset)]
+    // An added level takes its colour from its value, whatever else is shown.
+    return [ratio, levelColor((at >= 0 ? at : defaults.length + Math.round(Math.abs(ratio) * 1000)) + offset)]
   })
 }
 

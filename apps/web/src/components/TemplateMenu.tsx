@@ -2,62 +2,25 @@ import { useState, useSyncExternalStore, type FormEvent, type ReactElement } fro
 import { TOOLS } from '../chart/drawing/registry'
 import type { Drawing } from '../chart/drawing/types'
 import type { ChartController } from '../chart/controller'
-import { MAX_LEVELS, toggleLevel } from '../data/levels'
-import { lookOf, MAX_TEMPLATE_NAME, templateStore } from '../data/templateStore'
+import { lookOf, MAX_TEMPLATE_NAME, MAX_TEMPLATES, templateStore } from '../data/templateStore'
 
-interface ExtrasProps {
+interface TemplateMenuProps {
   drawing: Drawing
   controller: ChartController
 }
 
-/** Which ratios a levelled tool shows. */
-export function LevelsMenu({ drawing, controller }: ExtrasProps): ReactElement {
-  const [custom, setCustom] = useState('')
-  const defaults = TOOLS[drawing.kind].levels ?? []
-  const shown = drawing.levels ?? [...defaults]
-  const choices = [...new Set([...defaults, ...shown])].sort((a, b) => a - b)
-
-  function add(event: FormEvent) {
-    event.preventDefault()
-    const level = Number(custom)
-    if (custom.trim() === '' || !Number.isFinite(level) || Math.abs(level) > 1000) return
-    if (!shown.includes(level) && shown.length < MAX_LEVELS) controller.patchSelected({ levels: toggleLevel(shown, level) })
-    setCustom('')
-  }
-
-  return (
-    <div className="drawing-menu" role="group" aria-label="Levels">
-      <div className="drawing-levels">
-        {choices.map((level) => (
-          <label key={level}>
-            <input
-              type="checkbox"
-              checked={shown.includes(level)}
-              onChange={() => controller.patchSelected({ levels: toggleLevel(shown, level) })}
-            />
-            {level}
-          </label>
-        ))}
-      </div>
-      <form onSubmit={add} noValidate>
-        <input type="number" step="any" placeholder="Add a level" aria-label="New level" value={custom} onChange={(event) => setCustom(event.target.value)} />
-        <button type="submit">Add</button>
-      </form>
-      <button type="button" onClick={() => controller.patchSelected({ levels: undefined })}>
-        Reset levels
-      </button>
-    </div>
-  )
-}
-
 /** Save this look, apply a saved one, or make it the start of new drawings. */
-export function TemplateMenu({ drawing, controller }: ExtrasProps): ReactElement {
+export function TemplateMenu({ drawing, controller }: TemplateMenuProps): ReactElement {
   const [name, setName] = useState('')
+  const [full, setFull] = useState(false)
+  const saved = useSyncExternalStore(templateStore.subscribe, templateStore.isSaved)
   const { named, byDefault } = useSyncExternalStore(templateStore.subscribe, () => templateStore.get(drawing.kind))
 
   function save(event: FormEvent) {
     event.preventDefault()
-    if (templateStore.save(drawing.kind, name, lookOf(drawing))) setName('')
+    const kept = templateStore.save(drawing.kind, name, lookOf(drawing))
+    setFull(!kept)
+    if (kept) setName('')
   }
 
   return (
@@ -68,6 +31,12 @@ export function TemplateMenu({ drawing, controller }: ExtrasProps): ReactElement
           Save
         </button>
       </form>
+      {full && (
+        <p role="alert">
+          This tool has {MAX_TEMPLATES} templates. Delete one, or reuse its name to replace it.
+        </p>
+      )}
+      {!saved && <p role="alert">This browser is not saving templates. Changes are lost on reload.</p>}
       {named.map((template) => (
         <div key={template.name} className="drawing-template">
           <button type="button" onClick={() => controller.patchSelected({ levels: undefined, ...template.look })}>
