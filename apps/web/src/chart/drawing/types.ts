@@ -18,6 +18,8 @@ export interface Drawing {
   style: LineStyle
   text?: string
   locked?: boolean
+  /** Ratios shown by a levelled tool; unset means the tool's own. */
+  levels?: number[]
   /** Drawn by the assistant. */
   agent?: boolean
 }
@@ -113,6 +115,8 @@ export interface ToolDefinition {
   shapes: (handles: readonly Handle[], env: ToolEnv, drawing: Drawing) => Shape[]
   /** Turns the clicked anchors into the stored ones (e.g. default targets). */
   complete?: (handles: Handle[], env: ToolEnv) => { index: number; price: number }[]
+  /** The ratios a levelled tool starts with; their presence makes them editable. */
+  levels?: readonly number[]
   /** Default text; its presence makes the drawing's text editable. */
   text?: string
   color?: string

@@ -48,6 +48,7 @@ export const WORKSPACE_ACTIONS = [
   'paper_order',
   'paper_position',
   'paper_account',
+  'drawing_templates',
 ] as const
 
 export type WorkspaceAction = (typeof WORKSPACE_ACTIONS)[number]

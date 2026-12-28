@@ -1,4 +1,5 @@
 import type { DrawingStore } from '../data/drawingStore'
+import { newStyledDrawing } from '../data/templateStore'
 import { formatAdaptive, formatPrice } from '../lib/format'
 import { heikinAshi, type ChartType } from './chartTypes'
 import { barInterval, distance, indexToTime, timeToIndex } from './drawing/geometry'
@@ -287,7 +288,7 @@ export class ChartController {
   }
 
   /** `amend` folds the change into the previous undo step, for typing. */
-  patchSelected(patch: Partial<Pick<Drawing, 'color' | 'width' | 'style' | 'text' | 'locked'>>, amend = false): void {
+  patchSelected(patch: Partial<Pick<Drawing, 'color' | 'width' | 'style' | 'text' | 'locked' | 'levels'>>, amend = false): void {
     const next = this.drawings.map((d) => (d.id === this.selected ? { ...d, ...patch } : d))
     if (amend) this.store.amend(this.data.symbol, next)
     else this.replace(next)
@@ -549,7 +550,7 @@ export class ChartController {
       })
       points = tool.complete(handles, env).map((p) => ({ time: indexToTime(p.index, this.data.candles), price: p.price }))
     }
-    const drawing = newDrawing(draft.kind, points, crypto.randomUUID())
+    const drawing = newStyledDrawing(draft.kind, points, crypto.randomUUID())
     this.draft = null
     this.replace([...this.drawings, drawing])
     this.select(drawing.id)
@@ -1093,7 +1094,7 @@ export class ChartController {
     if (this.draft) {
       const { kind, anchors, pointer } = this.draft
       const free = TOOLS[kind].points === 'free'
-      const preview = newDrawing(kind, free ? anchors : [...anchors, pointer], 'draft')
+      const preview = newStyledDrawing(kind, free ? anchors : [...anchors, pointer], 'draft')
       const shapes = shapesFor(preview, env)
       paintShapes(ctx, shapes, preview, main, 0)
       if (!free) this.paintHandles(ctx, preview, env, true)

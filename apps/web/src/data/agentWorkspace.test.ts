@@ -176,3 +176,23 @@ describe('runWorkspaceAction', () => {
     expect(target.replay).toHaveBeenCalledWith(0, 'forward', undefined)
   })
 })
+
+describe('drawing levels and templates', () => {
+  it('rejects levels that are not numbers', () => {
+    const target = app()
+    expect(() => runWorkspaceAction('update_drawings', { ids: ['a'], levels: ['x'] }, target)).toThrow('levels')
+    expect(() => runWorkspaceAction('drawing_templates', { action: 'list', tool: 'nope' }, target)).toThrow('tool id')
+    expect(runWorkspaceAction('drawing_templates', { action: 'list', tool: 'fibonacci' }, target)).toMatchObject({ named: [] })
+  })
+})
+
+describe('levels on the wrong tool', () => {
+  it('are refused without changing anything', () => {
+    const target = app()
+    const symbol = target.charts[target.active]?.symbol ?? ''
+    const line = { id: 'h', kind: 'horizontal' as const, points: [{ time: 1, price: 1 }], color: '#ffffff', width: 1, style: 'solid' as const }
+    target.store.commit(symbol, [line])
+    expect(() => runWorkspaceAction('update_drawings', { ids: ['h'], levels: [0.5] }, target)).toThrow('no levels')
+    expect(target.store.get(symbol)).toEqual([line])
+  })
+})

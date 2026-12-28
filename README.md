@@ -130,11 +130,11 @@ AI drawings animate in and behave like your own: drag them, restyle them, or pre
 
 ## Drawing tools
 
-Lines, channels and pitchforks; the Fibonacci and Gann families; harmonic, Elliott and cycle patterns; long/short positions, ranges, anchored VWAP and volume profiles; brushes, shapes, arrows and text notes. Colour, width, line style, text and locking are editable per drawing. Drawings are stored per symbol and anchored to time and price, so they follow you across timeframes.
+Lines, channels and pitchforks; the Fibonacci and Gann families; harmonic, Elliott and cycle patterns; long/short positions, ranges, anchored VWAP and volume profiles; brushes, shapes, arrows and text notes. Colour, width, line style, text and locking are editable per drawing, as are the levels of the Fibonacci, pitchfan and Gann tools; a look can be saved as a template or made a tool's default. Drawings are stored per symbol and anchored to time and price, so they follow you across timeframes.
 
 Tool names are functional descriptions of a workflow traders expect. OpenView contains no TradingView code, assets or branding.
 
-Not built yet: tables and images on the chart, per-level Fibonacci settings, drawing templates.
+Not built yet: tables and images on the chart.
 
 ## Contributing
 
