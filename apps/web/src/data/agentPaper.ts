@@ -1,8 +1,22 @@
 /** What the assistant can do with the paper account: the same as a person. */
-import { cancel, close, configure, modify, onPrice, priceStore, protect, reset, reverse, submitOrder } from '../trading/account'
+import {
+  cancel,
+  close,
+  configure,
+  forgetPrice,
+  isFollowed,
+  marketsOf,
+  modify,
+  onPrice,
+  priceStore,
+  protect,
+  reset,
+  reverse,
+  submitOrder,
+} from '../trading/account'
 import { summarise } from '../trading/engine'
 import { paperStore } from '../trading/store'
-import { fetchCandles } from './api'
+import { subscribeLive } from './liveStream'
 import { normaliseSymbol } from './watchlistStore'
 
 type Args = Record<string, unknown>
@@ -56,12 +70,49 @@ export function describePaper(): unknown {
   }
 }
 
-/** A market that is neither on screen nor held has no live price yet. */
-async function ensurePrice(symbol: string): Promise<void> {
-  if (priceStore.get()[symbol] !== undefined) return
-  const { candles } = await fetchCandles({ symbol, interval: '1m', limit: 1 })
-  const last = candles.at(-1)
-  if (last) onPrice(symbol, last.close)
+/** How long to wait for a market's first live tick. */
+const PRICE_WAIT_MS = 8000
+
+/** The next price on a market's live feed; a stored one could be a minute old. */
+function livePrice(symbol: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let stop: (() => void) | null = null
+    const fail = () => {
+      stop?.()
+      reject(new Error(`No live price for ${symbol}`))
+    }
+    const timer = setTimeout(fail, PRICE_WAIT_MS)
+    stop = subscribeLive(symbol, '1m', {
+      onCandle(candle) {
+        clearTimeout(timer)
+        onPrice(symbol, candle.close)
+        stop?.()
+        resolve()
+      },
+      onResync: () => {},
+      onStatus: () => {},
+    })
+    if (!stop) {
+      clearTimeout(timer)
+      fail()
+    }
+  })
+}
+
+/**
+ * Runs an action on a market, first fetching a price where none is followed. A
+ * price fetched only for this is dropped again unless the account now holds the
+ * market, which keeps its feed open.
+ */
+function priced(symbol: string, action: () => unknown): unknown {
+  if (priceStore.get()[symbol] !== undefined) return action()
+  return livePrice(symbol).then(() => {
+    try {
+      return action()
+    } finally {
+      if (!isFollowed(symbol) && !marketsOf(paperStore.get()).includes(symbol)) forgetPrice(symbol)
+    }
+  })
 }
 
 export function paperOrder(args: Args): unknown {
@@ -90,7 +141,7 @@ export function paperOrder(args: Args): unknown {
         ...(typeof stopLoss === 'number' ? { stopLoss } : {}),
       }),
     )
-  return priceStore.get()[symbol] === undefined ? ensurePrice(symbol).then(place) : place()
+  return priced(symbol, place)
 }
 
 export function paperPosition(args: Args): unknown {
@@ -98,7 +149,7 @@ export function paperPosition(args: Args): unknown {
   const symbol = symbolOf(args.symbol)
   const run = () =>
     done(action === 'close' ? close(symbol) : action === 'reverse' ? reverse(symbol) : protect(symbol, levels(args)))
-  return priceStore.get()[symbol] === undefined ? ensurePrice(symbol).then(run) : run()
+  return priced(symbol, run)
 }
 
 export function paperAccount(args: Args): unknown {

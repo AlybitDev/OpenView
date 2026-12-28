@@ -13,6 +13,10 @@ describe('assistant paper trading', () => {
     expect(paperAccount({ action: 'reset', starting_balance: 1000 })).toMatchObject({ balance: 1000 })
   })
 
+  it('refuses a market it cannot get a live price for', async () => {
+    await expect(paperOrder({ action: 'place', symbol: 'SOLUSDT', side: 'buy', qty: 1 })).rejects.toThrow('No live price')
+  })
+
   it('explains what it refuses', () => {
     onPrice('ETHUSDT', 2000)
     expect(() => paperOrder({ action: 'place', symbol: 'ETHUSDT', side: 'buy', qty: 1000 })).toThrow('Not enough funds')
