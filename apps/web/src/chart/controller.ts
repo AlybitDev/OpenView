@@ -297,9 +297,17 @@ export class ChartController {
   }
 
   /** A picture can finish loading after the selection has moved on. */
-  setPicture(id: string, src: string): void {
-    const next = this.drawings.map((d) => (d.id === id && !d.locked ? { ...d, src } : d))
-    this.replace(next)
+  setPicture(symbol: string, id: string, src: string): void {
+    if (this.data.locked) return
+    const current = this.store.get(symbol)
+    // Gone or locked meanwhile: committing anyway would throw away redo.
+    if (!current.some((d) => d.id === id && !d.locked)) return
+    this.store.commit(symbol, current.map((d) => (d.id === id ? { ...d, src } : d)))
+  }
+
+  /** The symbol on screen, for work that finishes after it may have changed. */
+  get symbol(): string {
+    return this.data.symbol
   }
 
   removeSelected(): void {

@@ -304,3 +304,19 @@ describe('ChartController following', () => {
     expect((times.at(-2) ?? 0) - (times.at(-1) ?? 0)).toBe(20 * 60_000)
   })
 })
+
+describe('ChartController pictures', () => {
+  it('writes to the market it was chosen on, and leaves redo alone when the frame is gone', () => {
+    const { controller, store, input } = setup()
+    const frame = newDrawing('image', [{ time: 1_000_000, price: 100 }, { time: 1_060_000, price: 101 }], 'p')
+    store.commit('BTCUSDT', [frame])
+    controller.update({ ...input, symbol: 'ETHUSDT' })
+    controller.setPicture('BTCUSDT', 'p', 'data:image/png;base64,AA==')
+    expect(store.get('BTCUSDT')[0]?.src).toBe('data:image/png;base64,AA==')
+    store.undo('BTCUSDT')
+    store.undo('BTCUSDT')
+    controller.setPicture('BTCUSDT', 'p', 'data:image/png;base64,BB==')
+    store.redo('BTCUSDT')
+    expect(store.get('BTCUSDT')).toHaveLength(1)
+  })
+})

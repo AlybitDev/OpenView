@@ -3,6 +3,9 @@ import { readPicture } from '../data/picture'
 import type { Drawing } from '../chart/drawing/types'
 import type { ChartController } from '../chart/controller'
 
+/** The newest file chosen per drawing; an earlier read may finish later. */
+const latest = new Map<string, number>()
+
 interface PictureButtonProps {
   drawing: Drawing
   controller: ChartController
@@ -21,12 +24,20 @@ export function PictureButton({ drawing, controller }: PictureButtonProps): Reac
           const file = event.target.files?.[0]
           event.target.value = ''
           if (!file) return
+          // The chart may show another market by the time the file is read.
+          const { symbol } = controller
+          const choice = (latest.get(drawing.id) ?? 0) + 1
+          latest.set(drawing.id, choice)
+          const current = () => latest.get(drawing.id) === choice
           readPicture(file).then(
             (src) => {
+              if (!current()) return
               setError(null)
-              controller.setPicture(drawing.id, src)
+              controller.setPicture(symbol, drawing.id, src)
             },
-            () => setError('Could not use that file'),
+            () => {
+              if (current()) setError('Could not use that file')
+            },
           )
         }}
       />

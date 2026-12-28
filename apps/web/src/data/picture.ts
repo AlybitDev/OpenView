@@ -13,8 +13,10 @@ export async function readPicture(file: File): Promise<string> {
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(bitmap.width * scale))
   canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  const ctx = canvas.getContext('2d')
+  ctx?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
+  if (!ctx) throw new Error('This browser could not read that picture')
   const src = canvas.toDataURL('image/webp', 0.85)
   if (!isPicture(src)) throw new Error('That picture is too large')
   return src

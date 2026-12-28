@@ -1,7 +1,8 @@
-import { useState, type ReactElement } from 'react'
+import { useState, useSyncExternalStore, type ReactElement } from 'react'
 import { TOOLS } from '../chart/drawing/registry'
 import type { Drawing, LineStyle } from '../chart/drawing/types'
 import type { ChartController } from '../chart/controller'
+import { drawingStore } from '../data/drawingStore'
 import { ChoiceMenu } from './ChoiceMenu'
 import { LevelsMenu } from './LevelsMenu'
 import { PictureButton } from './PictureButton'
@@ -27,6 +28,7 @@ export function DrawingToolbar({ drawing, controller }: DrawingToolbarProps): Re
   const tool = TOOLS[drawing.kind]
   const nextWidth = WIDTHS[(WIDTHS.indexOf(drawing.width) + 1) % WIDTHS.length] ?? 1.5
   const nextStyle = STYLES[(STYLES.indexOf(drawing.style) + 1) % STYLES.length] ?? 'solid'
+  const saved = useSyncExternalStore(drawingStore.subscribe, drawingStore.isSaved)
   const [menu, setMenu] = useState<Menu | null>(null)
   const hasChoices = tool.choices !== undefined || drawing.kind === 'emoji'
   const menuButton = (id: Menu, label: string) => (
@@ -39,6 +41,11 @@ export function DrawingToolbar({ drawing, controller }: DrawingToolbarProps): Re
     <>
       <div className="drawing-toolbar" role="toolbar" aria-label={`${tool.label} settings`}>
         <span className="drawing-toolbar-name">{tool.label}</span>
+      {!saved && (
+        <span className="drawing-toolbar-name is-down" role="alert">
+          Not saved
+        </span>
+      )}
         <div className="drawing-swatches" role="group" aria-label="Colour">
           {COLORS.map((color) => (
             <button

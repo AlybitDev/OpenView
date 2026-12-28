@@ -22,6 +22,8 @@ export interface DrawingStore {
   undo(symbol: string): void
   redo(symbol: string): void
   subscribe(listener: () => void): () => void
+  /** False while some change exists only in this tab's memory. */
+  isSaved(): boolean
   /** Picks up what another tab wrote. */
   reload(): void
 }
@@ -35,6 +37,8 @@ export function createDrawingStore(storage: StorageLike | null): DrawingStore {
   const histories = new Map<string, History<Drawing[]>>()
   const listeners = new Set<() => void>()
   let saved = read(storage)
+  /** Symbols whose latest drawings could not be written. */
+  const unsaved = new Set<string>()
 
   const history = (symbol: string): History<Drawing[]> => {
     let entry = histories.get(symbol)
@@ -49,9 +53,12 @@ export function createDrawingStore(storage: StorageLike | null): DrawingStore {
     if (next === history(symbol)) return
     histories.set(symbol, next)
     // Re-read first: another tab may have saved other symbols since.
-    saved = { ...saved, ...read(storage), [symbol]: next.present }
+    saved = { ...saved, ...read(storage) }
+    unsaved.add(symbol)
+    for (const pending of unsaved) saved[pending] = histories.get(pending)?.present ?? EMPTY
     try {
       storage?.setItem(STORAGE_KEY, JSON.stringify(saved))
+      unsaved.clear()
     } catch {
       // Quota or a disabled store: the session stays usable.
     }
@@ -60,6 +67,7 @@ export function createDrawingStore(storage: StorageLike | null): DrawingStore {
 
   return {
     get: (symbol) => history(symbol).present,
+    isSaved: () => unsaved.size === 0,
     commit: (symbol, next) => apply(symbol, pushHistory(history(symbol), next, 100)),
     amend: (symbol, next) => apply(symbol, { ...history(symbol), present: next }),
     undo: (symbol) => apply(symbol, undoHistory(history(symbol))),
@@ -67,6 +75,7 @@ export function createDrawingStore(storage: StorageLike | null): DrawingStore {
     reload() {
       saved = read(storage)
       for (const [symbol, entry] of histories) {
+        if (unsaved.has(symbol)) continue
         const next = saved[symbol] ?? EMPTY
         if (JSON.stringify(next) !== JSON.stringify(entry.present)) {
           histories.set(symbol, pushHistory(entry, next, 100))

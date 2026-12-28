@@ -77,7 +77,7 @@ export interface AgentApp {
   savedLayouts: SavedLayout[]
   panel: SidePanelId | null
   drawing: DrawingSettings
-  store: Pick<DrawingStore, 'get' | 'commit' | 'undo' | 'redo'>
+  store: Pick<DrawingStore, 'get' | 'commit' | 'undo' | 'redo' | 'isSaved'>
   setCharts(charts: Market[], active: number, sync?: LayoutSync): void
   setChartType(type: ChartType): void
   setIndicators(settings: IndicatorSettings): void
@@ -292,16 +292,19 @@ function updateDrawings(args: Args, app: AgentApp): unknown {
       throw new Error('That offset moves a drawing out of range.')
     }
     if (levels !== undefined && !TOOLS[drawing.kind].levels) throw new Error(`${drawing.kind} drawings have no levels`)
+    if (patch.src !== undefined && drawing.kind !== 'image') throw new Error(`${drawing.kind} drawings hold no picture`)
     let saved = {}
     if (args.template !== undefined) {
       const template = templateStore.get(drawing.kind).named.find((other) => other.name === args.template)
       if (!template) throw new Error(`No ${drawing.kind} template named "${String(args.template)}"`)
       saved = { levels: undefined, ...template.look }
     }
-    return { ...drawing, ...saved, ...patch, points }
+    // Only a table has room for more than a line.
+    const text = patch.text === undefined || TOOLS[drawing.kind].multiline ? {} : { text: patch.text.slice(0, 80) }
+    return { ...drawing, ...saved, ...patch, ...text, points }
   })
   if (updated > 0) app.store.commit(symbol, next)
-  return { symbol, updated }
+  return { symbol, updated, saved: app.store.isSaved() }
 }
 
 /** Saving takes the look of an existing drawing, as the toolbar does. */

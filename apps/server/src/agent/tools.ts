@@ -80,7 +80,7 @@ function drawing(raw: Args): AgentDrawing {
     ...(typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? { color } : {}),
     ...(typeof width === 'number' && width > 0 && width <= 16 ? { width } : {}),
     ...(style === 'solid' || style === 'dashed' || style === 'dotted' ? { style } : {}),
-    ...(typeof text === 'string' ? { text: text.slice(0, 400) } : {}),
+    ...(typeof text === 'string' ? { text: text.slice(0, raw.tool === 'table' ? 400 : 80) } : {}),
   }
 }
 
