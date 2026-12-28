@@ -289,6 +289,7 @@ export async function callTool(tool: Tool, args: unknown, context: ToolContext):
 function workspaceTools(): Tool[] {
   const chart = { type: 'integer', minimum: 1, description: 'Chart number from get_workspace; default the active one.' }
   const text = { type: 'string' }
+  const numberOrNull = { type: ['number', 'null'] }
   const flag = { type: 'boolean' }
   const number = { type: 'number' }
   const texts = { type: 'array', items: text }
@@ -377,6 +378,35 @@ function workspaceTools(): Tool[] {
         clear: flag,
       },
     ),
+    tool('get_paper', 'The paper (simulated) trading account: funds, positions, working orders and recent trades.', {}),
+    tool(
+      'paper_order',
+      'Place, change or cancel a simulated order; no real money or exchange is involved. Only trade when asked to. Placing needs symbol, side and qty (in base units); limit and stop orders need price.',
+      {
+        action: choice('place', 'cancel', 'modify'),
+        id: text,
+        symbol: symbolProperty,
+        side: choice('buy', 'sell'),
+        type: choice('market', 'limit', 'stop'),
+        qty: number,
+        price: number,
+        take_profit: numberOrNull,
+        stop_loss: numberOrNull,
+      },
+      ['action'],
+    ),
+    tool(
+      'paper_position',
+      'Close or reverse a simulated position, or set its take profit and stop loss (null removes one).',
+      { action: choice('close', 'reverse', 'protect'), symbol: symbolProperty, take_profit: numberOrNull, stop_loss: numberOrNull },
+      ['action', 'symbol'],
+    ),
+    tool(
+      'paper_account',
+      'Set the simulated leverage and commission, or reset the account. A reset erases its history for good: confirm with the user first.',
+      { action: choice('settings', 'reset'), starting_balance: number, leverage: number, commission: number },
+      ['action'],
+    ),
     tool('set_theme', 'Switch between the dark and the white glass theme.', { theme: choice('dark', 'light') }, ['theme']),
     tool('list_indicators', 'The indicators available, with their settings and defaults.', { query: text }),
     tool(
@@ -448,7 +478,7 @@ function workspaceTools(): Tool[] {
     tool(
       'show_panel',
       'Open a side panel, or close it with "none".',
-      { panel: choice('watchlist', 'alerts', 'objects', 'agent', 'none'), width: number },
+      { panel: choice('watchlist', 'alerts', 'objects', 'agent', 'trade', 'none'), width: number },
       ['panel'],
     ),
     tool('save_screenshot', 'Download the active chart as a PNG.'),

@@ -49,6 +49,10 @@ const STEP_LABELS: Record<string, string> = {
   search_symbols: 'Searched markets',
   list_indicators: 'Checked indicators',
   set_theme: 'Changed the theme',
+  get_paper: 'Checked the paper account',
+  paper_order: 'Updated paper orders',
+  paper_position: 'Updated a paper position',
+  paper_account: 'Changed the paper account',
 }
 
 /** Chat with the assistant that works on the charts beside it. */

@@ -25,6 +25,7 @@ import {
   updateIndicator,
   type IndicatorSettings,
 } from './indicatorSettings'
+import { describePaper, paperAccount, paperOrder, paperPosition } from './agentPaper'
 import { THEMES, themeStore } from './theme'
 import { normaliseLayoutName, removeSavedLayout, saveNamedLayout, type SavedLayout } from './savedLayouts'
 import { normaliseSymbol } from './watchlistStore'
@@ -360,6 +361,11 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
 
   set_indicators: setIndicators,
 
+  get_paper: () => describePaper(),
+  paper_order: paperOrder,
+  paper_position: paperPosition,
+  paper_account: paperAccount,
+
   set_theme(args) {
     const remembered = themeStore.set(oneOf(args.theme, THEMES, 'theme'))
     return { ...ok, remembered }
@@ -480,7 +486,7 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
   },
 
   show_panel(args, app) {
-    const panel = oneOf(args.panel, ['watchlist', 'alerts', 'objects', 'agent', 'none'], 'panel')
+    const panel = oneOf(args.panel, ['watchlist', 'alerts', 'objects', 'agent', 'trade', 'none'], 'panel')
     const width = args.width === undefined ? undefined : finite(args.width, 'width')
     app.setPanel(panel === 'none' ? null : panel)
     if (width !== undefined) app.setPanelWidth(width)

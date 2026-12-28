@@ -1,0 +1,182 @@
+/** What the assistant can do with the paper account: the same as a person. */
+import {
+  cancel,
+  close,
+  configure,
+  forgetPrice,
+  isFollowed,
+  marketsOf,
+  modify,
+  onPrice,
+  priceStore,
+  protect,
+  reset,
+  reverse,
+  submitOrder,
+} from '../trading/account'
+import { summarise } from '../trading/engine'
+import { paperStore } from '../trading/store'
+import { subscribeLive } from './liveStream'
+import { normaliseSymbol } from './watchlistStore'
+
+type Args = Record<string, unknown>
+
+/** Enough history to answer with, without flooding the assistant. */
+const RECENT = 30
+
+function oneOf<T extends string>(value: unknown, options: readonly T[], name: string): T {
+  const match = options.find((option) => option === value)
+  if (match === undefined) throw new Error(`${name} must be one of ${options.join(', ')}`)
+  return match
+}
+
+function symbolOf(value: unknown): string {
+  const symbol = typeof value === 'string' ? normaliseSymbol(value) : null
+  if (!symbol) throw new Error(`"${String(value)}" is not a symbol such as BTCUSDT`)
+  return symbol
+}
+
+function number(value: unknown, name: string): number | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${name} must be a number`)
+  return value
+}
+
+/** `null` removes a take profit or stop loss. */
+const level = (value: unknown, name: string): number | null | undefined => (value === null ? null : number(value, name))
+
+function levels(args: Args): { takeProfit?: number | null; stopLoss?: number | null } {
+  const takeProfit = level(args.take_profit, 'take_profit')
+  const stopLoss = level(args.stop_loss, 'stop_loss')
+  return { ...(takeProfit === undefined ? {} : { takeProfit }), ...(stopLoss === undefined ? {} : { stopLoss }) }
+}
+
+function done(error: string | null): unknown {
+  if (error) throw new Error(error)
+  return describePaper()
+}
+
+export function describePaper(): unknown {
+  const account = paperStore.get()
+  const prices = priceStore.get()
+  return {
+    simulated: true,
+    // False: the browser refused the write, so a reload loses the change.
+    saved: paperStore.isSaved(),
+    ...summarise(account, prices),
+    leverage: account.leverage,
+    commission: account.commission,
+    positions: account.positions.map((position) => ({ ...position, lastPrice: prices[position.symbol] })),
+    orders: account.orders,
+    recentTrades: account.fills.slice(0, RECENT),
+  }
+}
+
+/**
+ * How long to wait for a market's first live tick: well inside the server's
+ * deadline for a trade, so none goes through after the assistant gave up.
+ */
+const PRICE_WAIT_MS = 8000
+
+/** The next price on a market's live feed; a stored one could be a minute old. */
+function livePrice(symbol: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let stop: (() => void) | null = null
+    const fail = () => {
+      stop?.()
+      reject(new Error(`No live price for ${symbol}`))
+    }
+    const timer = setTimeout(fail, PRICE_WAIT_MS)
+    stop = subscribeLive(symbol, '1m', {
+      onCandle(candle) {
+        clearTimeout(timer)
+        onPrice(symbol, candle.close)
+        stop?.()
+        resolve()
+      },
+      onResync: () => {},
+      onStatus: () => {},
+    })
+    if (!stop) {
+      clearTimeout(timer)
+      fail()
+    }
+  })
+}
+
+/**
+ * Runs an action on a market, first fetching a price where none is followed. A
+ * price fetched only for this is dropped again unless the account now holds the
+ * market, which keeps its feed open.
+ */
+function priced(symbol: string, action: () => unknown): unknown {
+  if (priceStore.get()[symbol] !== undefined) return action()
+  return livePrice(symbol).then(() => {
+    try {
+      return action()
+    } finally {
+      if (!isFollowed(symbol) && !marketsOf(paperStore.get()).includes(symbol)) forgetPrice(symbol)
+    }
+  })
+}
+
+export function paperOrder(args: Args): unknown {
+  const action = oneOf(args.action, ['place', 'cancel', 'modify'], 'action')
+  const id = String(args.id)
+  if (action === 'cancel') return done(cancel(id))
+  const qty = number(args.qty, 'qty')
+  const price = number(args.price, 'price')
+  if (action === 'modify') {
+    const changes = { ...levels(args), ...(qty === undefined ? {} : { qty }), ...(price === undefined ? {} : { price }) }
+    const change = () => done(modify(id, changes))
+    // Without a price, a stop could be moved to where it fills at once.
+    const order = paperStore.get().orders.find((candidate) => candidate.id === id)
+    return order ? priced(order.symbol, change) : change()
+  }
+  const symbol = symbolOf(args.symbol)
+  const side = oneOf(args.side, ['buy', 'sell'], 'side')
+  const type = oneOf(args.type ?? 'market', ['market', 'limit', 'stop'], 'type')
+  if (qty === undefined) throw new Error('qty is required')
+  const { takeProfit, stopLoss } = levels(args)
+  const place = () =>
+    done(
+      submitOrder({
+        symbol,
+        side,
+        type,
+        qty,
+        ...(type === 'market' || price === undefined ? {} : { price }),
+        ...(typeof takeProfit === 'number' ? { takeProfit } : {}),
+        ...(typeof stopLoss === 'number' ? { stopLoss } : {}),
+      }),
+    )
+  return priced(symbol, place)
+}
+
+export function paperPosition(args: Args): unknown {
+  const action = oneOf(args.action, ['close', 'reverse', 'protect'], 'action')
+  const symbol = symbolOf(args.symbol)
+  const openedAt = () => paperStore.get().positions.find((position) => position.symbol === symbol)?.openedAt
+  const asked = openedAt()
+  if (asked === undefined) throw new Error(`No position in ${symbol}`)
+  const run = () => {
+    // Another tab can replace the position while a price is on its way.
+    if (openedAt() !== asked) throw new Error(`The ${symbol} position changed; read the account again`)
+    return done(action === 'close' ? close(symbol) : action === 'reverse' ? reverse(symbol) : protect(symbol, levels(args)))
+  }
+  return priced(symbol, run)
+}
+
+export function paperAccount(args: Args): unknown {
+  const action = oneOf(args.action, ['settings', 'reset'], 'action')
+  const startingBalance = number(args.starting_balance, 'starting_balance')
+  const leverage = number(args.leverage, 'leverage')
+  const commission = number(args.commission, 'commission')
+  const settings = {
+    ...(startingBalance === undefined ? {} : { startingBalance }),
+    ...(leverage === undefined ? {} : { leverage }),
+    ...(commission === undefined ? {} : { commission }),
+  }
+  if (action === 'settings' && startingBalance !== undefined) throw new Error('A new starting_balance needs a reset')
+  return done(action === 'reset' ? reset(settings) : configure(settings))
+}

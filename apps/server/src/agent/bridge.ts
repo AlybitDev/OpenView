@@ -9,6 +9,8 @@ export interface ChartClient {
 }
 
 const TIMEOUT_MS = 10_000
+/** A trade may first wait for a market's live price; it must not outlive the call. */
+const TRADE_TIMEOUT_MS = 2 * TIMEOUT_MS
 
 /** Relays commands to the open chart the user touched last, and awaits its answer. */
 export class AgentBridge {
@@ -55,10 +57,11 @@ export class AgentBridge {
       return Promise.reject(new Error('Reload the OpenView tab: it is running an older version.'))
     }
     const id = randomUUID()
+    const trades = command.type === 'workspace' && command.action.startsWith('paper_')
     return new Promise((resolve, reject) => {
       const timer = setTimeout(
         () => settle({ id, ok: false, error: 'The chart did not answer in time.' }),
-        this.timeoutMs,
+        trades ? Math.max(this.timeoutMs, TRADE_TIMEOUT_MS) : this.timeoutMs,
       )
       const settle = (reply: AgentReply): void => {
         clearTimeout(timer)
