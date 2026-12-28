@@ -1,3 +1,4 @@
+import { randomId } from '../lib/id'
 import { isInterval, type Candle, type Interval, type WorkspaceAction } from '@openview/shared'
 import { isChartType, type ChartType } from '../chart/chartTypes'
 import type { MagnetMode, Tool } from '../chart/controller'
@@ -478,7 +479,7 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
       const price = finite(request.price, 'price')
       if (price <= 0) throw new Error('price must be positive')
       return {
-        id: crypto.randomUUID(),
+        id: randomId(),
         symbol: request.symbol === undefined ? (app.charts[app.active]?.symbol ?? '') : symbolOf(request.symbol),
         condition: oneOf(request.condition ?? 'crossing', ['crossing', 'above', 'below'], 'condition'),
         price,
