@@ -5,6 +5,8 @@ export interface ChartClient {
   id: string
   /** A tab loaded before an upgrade; it would misread newer commands. */
   outdated?: boolean
+  /** On another machine, so it never takes unpinned work from a local tab. */
+  remote?: boolean
   send(request: AgentRequest): void
 }
 
@@ -47,9 +49,11 @@ export class AgentBridge {
   /** `clientId` pins the command to one tab; otherwise the focused one gets it. */
   call(command: AgentCommand, clientId?: string): Promise<unknown> {
     // An empty id is still an id: only an omitted one falls back to focus.
+    const local = this.clients.filter((other) => !other.remote)
+    const unpinned = local.length > 0 ? local : this.clients
     const client = clientId !== undefined
       ? this.clients.find((other) => other.id === clientId)
-      : (this.clients.find((other) => other.id === this.focused) ?? this.clients[0])
+      : (unpinned.find((other) => other.id === this.focused) ?? unpinned[0])
     if (!client) {
       return Promise.reject(new Error('No chart is open. Open OpenView in a browser and try again.'))
     }

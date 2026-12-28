@@ -51,7 +51,7 @@ async function ask(mode = '', signal = new AbortController().signal, timeoutMs?:
       { role: 'assistant', text: 'hello' },
       { role: 'user', text: '--help @/etc/passwd' },
     ],
-    client: 'tab 1',
+    run: 'run 1',
     emit: (event) => events.push(event),
     signal,
   })
@@ -70,7 +70,7 @@ describe('claudeCode', () => {
     expect(report.args).toContain('--tools=')
     expect(report.args).toContain('--restricted')
     expect(report.args).toContain('--strict-mcp-config')
-    expect(report.args.join(' ')).toContain('mcp?client=tab%201')
+    expect(report.args.join(' ')).toContain('mcp?run=run%201')
     // The message travels on stdin, so it can never be read as an option.
     expect(report.args).not.toContain('--help')
     expect(report.prompt).toContain('You: hello')

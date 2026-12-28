@@ -1,11 +1,13 @@
 import type { AgentReply, ChatEvent, ChatMessage } from '@openview/shared'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
 import { hostname as machineName } from 'node:os'
 import { AgentBridge } from '../agent/bridge.ts'
 import { runChat, SYSTEM_PROMPT } from '../agent/chat.ts'
 import { handleMcp, PROTOCOL_VERSIONS } from '../agent/mcp.ts'
 import { agentStatus, type ProviderSetup } from '../agent/providers.ts'
+import type { ToolContext } from '../agent/tools.ts'
 import { ApiError } from '../errors.ts'
 import type { CandleSource } from '../market/types.ts'
 
@@ -102,6 +104,9 @@ export function registerAgentRoutes(
     return agentStatus(setup)
   })
 
+  /** Chats that Claude Code is answering now; only these may call back. */
+  const runs = new Map<string, { client: string; signal: AbortSignal }>()
+
   // Spends the user's API credit, hence the same local-only check.
   app.post('/api/agent/chat', async (request, reply) => {
     assertPanel(request)
@@ -120,13 +125,19 @@ export function registerAgentRoutes(
     }
     try {
       if ('runner' in setup) {
-        await setup.runner.run({
-          system: SYSTEM_PROMPT,
-          history: chat.messages,
-          client: chat.client,
-          emit,
-          signal: stopped.signal,
-        })
+        const run = randomUUID()
+        runs.set(run, { client: chat.client, signal: stopped.signal })
+        try {
+          await setup.runner.run({
+            system: SYSTEM_PROMPT,
+            history: chat.messages,
+            run,
+            emit,
+            signal: stopped.signal,
+          })
+        } finally {
+          runs.delete(run)
+        }
       } else {
         await runChat({
           provider: setup.provider,
@@ -162,6 +173,7 @@ export function registerAgentRoutes(
     const disconnect = bridge.connect({
       id: request.query.client ?? '',
       outdated: request.query.v !== '8',
+      remote: !LOOPBACK_ADDRESSES.has(request.ip),
       send: (command) => void reply.raw.write(`data: ${JSON.stringify(command)}\n\n`),
     })
     const heartbeat = setInterval(() => reply.raw.write(': ping\n\n'), HEARTBEAT_MS)
@@ -188,7 +200,7 @@ export function registerAgentRoutes(
     return reply.code(204).send()
   })
 
-  app.post<{ Querystring: { client?: string } }>('/mcp', async (request, reply) => {
+  app.post<{ Querystring: { run?: string } }>('/mcp', async (request, reply) => {
     assertLocal(request)
     const version = request.headers['mcp-protocol-version']
     if (typeof version === 'string' && !PROTOCOL_VERSIONS.includes(version)) {
@@ -198,12 +210,18 @@ export function registerAgentRoutes(
         error: { code: -32000, message: `Unsupported protocol version. Supported: ${PROTOCOL_VERSIONS.join(', ')}` },
       })
     }
-    // Set for the chat panel's own Claude Code, so it works on the tab that asked.
-    const { client } = request.query
-    const response = await handleMcp(request.body, {
-      bridge: client ? { call: (command) => bridge.call(command, client) } : bridge,
-      candles,
-    })
+    // Set by the chat panel's own Claude Code: it works on the tab that asked,
+    // and no longer at all once that chat is stopped, even for calls in transit.
+    const { run } = request.query
+    let context: ToolContext = { bridge, candles }
+    if (run !== undefined) {
+      const chat = runs.get(run)
+      if (!chat || chat.signal.aborted) throw new ApiError('bad_request', 'That chat has ended.', 403)
+      const call: ToolContext['bridge']['call'] = (command) =>
+        chat.signal.aborted ? Promise.reject(new Error('The user stopped the chat.')) : bridge.call(command, chat.client)
+      context = { bridge: { call }, candles, signal: chat.signal }
+    }
+    const response = await handleMcp(request.body, context)
     return response === null ? reply.code(202).send() : response
   })
 

@@ -25,8 +25,8 @@ export interface Runner {
   run(options: {
     system: string
     history: ChatMessage[]
-    /** The browser tab that asked; its charts are the ones to work on. */
-    client: string
+    /** Names this run at the MCP endpoint, which ties it to the tab that asked. */
+    run: string
     emit: (event: ChatEvent) => void
     signal: AbortSignal
   }): Promise<void>
@@ -73,7 +73,11 @@ export function claudeCode(options: {
   return {
     name: 'claude-code',
     model: model || 'Claude Code',
-    async run({ system, history, client, emit, signal }) {
+    async run({ system, history, run, emit, signal }) {
+      if (!mcpUrl) {
+        emit({ type: 'error', message: 'Claude Code needs HOST to be 127.0.0.1 or 0.0.0.0 to reach the charts.' })
+        return
+      }
       if (running >= MAX_RUNS) {
         emit({ type: 'error', message: 'The assistant is busy with other requests. Try again in a moment.' })
         return
@@ -83,7 +87,7 @@ export function claudeCode(options: {
       try {
         directory = await mkdtemp(join(tmpdir(), 'openview-agent-'))
         signal.throwIfAborted()
-        const url = `${mcpUrl}?client=${encodeURIComponent(client)}`
+        const url = `${mcpUrl}?run=${encodeURIComponent(run)}`
         const args = [
           '--print',
           '--output-format=stream-json',
@@ -181,7 +185,7 @@ export function claudeCode(options: {
 
         const code = await new Promise<number | null>((resolve, reject) => {
           child.on('error', (error: NodeJS.ErrnoException) =>
-            reject(error.code === 'ENOENT' ? new Error('Claude Code was not found on this machine.') : error),
+            reject(error.code === 'ENOENT' ? new Error(`Could not start "${command}": Claude Code must be installed and on the server's PATH.`) : error),
           )
           child.on('close', resolve)
         }).finally(() => {

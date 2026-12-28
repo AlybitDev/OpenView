@@ -35,3 +35,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     serveStatic: env.NODE_ENV !== 'development',
   }
 }
+
+/**
+ * Where a process on this machine reaches `/mcp`, which only accepts loopback.
+ * Empty when `HOST` is one particular network address, which has no loopback.
+ */
+export function loopbackMcpUrl(config: Pick<ServerConfig, 'host' | 'port'>): string {
+  const names: Record<string, string> = {
+    '0.0.0.0': '127.0.0.1',
+    '::': '127.0.0.1',
+    '127.0.0.1': '127.0.0.1',
+    localhost: 'localhost',
+    '::1': '[::1]',
+  }
+  const name = names[config.host]
+  return name ? `http://${name}:${config.port}/mcp` : ''
+}

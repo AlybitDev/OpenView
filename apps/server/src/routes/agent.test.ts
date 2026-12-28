@@ -2,6 +2,7 @@ import type { AgentRequest, Candle, ChatMessage } from '@openview/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { AgentBridge } from '../agent/bridge.ts'
+import type { Runner } from '../agent/claudeCode.ts'
 import type { Conversation, Provider } from '../agent/providers.ts'
 import { findLevels } from '../agent/levels.ts'
 import { createServer } from '../app.ts'
@@ -121,10 +122,10 @@ describe('MCP endpoint', () => {
     expect(mcp.statusCode).toBe(403)
   })
 
-  it('sends a tool call to the tab named in the address', async () => {
+  it('lets a Claude Code run work on the tab that asked, only while it is answering', async () => {
     const bridge = new AgentBridge(50)
     const asked: string[] = []
-    for (const id of ['first', 'second']) {
+    for (const id of ['focused', '']) {
       bridge.connect({
         id,
         send: (request) => {
@@ -133,13 +134,49 @@ describe('MCP endpoint', () => {
         },
       })
     }
-    app = Fastify()
-    registerAgentRoutes(app, source, new Set(), bridge)
-    for (const client of ['first', 'second']) {
-      const payload = rpc('tools/call', { name: 'get_chart', arguments: {} })
-      await app.inject({ method: 'POST', url: `/mcp?client=${client}`, headers, payload })
+    bridge.focus('focused')
+    const tool = rpc('tools/call', { name: 'get_chart', arguments: {} })
+    const callBack = (run: string) => server.inject({ method: 'POST', url: `/mcp?run=${run}`, headers, payload: tool })
+    let during = 0
+    let id = ''
+    const runner: Runner = {
+      name: 'claude-code',
+      model: 'test',
+      run: async ({ run }) => {
+        id = run
+        during = (await callBack(run)).statusCode
+      },
     }
-    expect(asked).toEqual(['first', 'second'])
+    const server = Fastify()
+    app = server
+    registerAgentRoutes(server, source, new Set(), bridge, { runner })
+    const payload = { client: '', messages: [{ role: 'user', text: 'hi' }] }
+    await server.inject({ method: 'POST', url: '/api/agent/chat', headers, payload })
+    expect(during).toBe(200)
+    // An empty tab id is still that tab, never the focused one.
+    expect(asked).toEqual([''])
+    expect((await callBack(id)).statusCode).toBe(403)
+    expect(asked).toEqual([''])
+  })
+
+  it('keeps unpinned work on a local tab even when a remote one has focus', async () => {
+    const bridge = new AgentBridge(50)
+    const asked: string[] = []
+    const tab = (id: string, remote: boolean) =>
+      bridge.connect({
+        id,
+        remote,
+        send: (request) => {
+          asked.push(id)
+          queueMicrotask(() => bridge.reply({ id: request.id, ok: true, result: null }))
+        },
+      })
+    tab('remote', true)
+    bridge.focus('remote')
+    await bridge.call({ type: 'get_chart' })
+    tab('local', false)
+    await bridge.call({ type: 'get_chart' })
+    expect(asked).toEqual(['remote', 'local'])
   })
 
   it('sends labelled, coloured levels to the chart', async () => {
