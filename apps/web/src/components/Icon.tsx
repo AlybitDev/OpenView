@@ -254,9 +254,8 @@ const ICONS: Record<IconName, ReactNode> = {
   ),
   measure: (
     <>
-      <path d="M3 12h18" />
-      <path d="M6 12V9M10 12v-2M14 12v-2M18 12V9" />
-      <path d="M3 9l3 3-3 3M21 9l-3 3 3 3" />
+      <path d="M3 16.5 16.5 3 21 7.5 7.5 21z" />
+      <path d="M6.5 13l2 2M9.5 10l3 3M12.5 7l2 2" />
     </>
   ),
   more: (

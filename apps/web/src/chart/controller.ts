@@ -67,6 +67,7 @@ type Gesture =
 const CLICK_SLOP = 5
 const FRICTION = 0.92
 const FONT = '11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+const MEASURE_UP = '#2962ff'
 const SELECTION = '#2962ff'
 
 const REVEAL_MS = 650
@@ -166,7 +167,8 @@ export class ChartController {
     }
     if (previous.tool !== data.tool) {
       this.draft = null
-      this.measure = null
+      // A finished measurement outlives the switch back to the cursor.
+      if (!(data.tool === 'cursor' && this.measure?.done)) this.measure = null
       if (data.tool !== 'cursor') this.select(null)
     }
     if (data.candles.length > 0 && data.candles.length !== previous.candles.length) {
@@ -487,6 +489,11 @@ export class ChartController {
     else this.cancel()
   }
 
+  /** Measuring is a one-off: the tool is put away once the second point is set. */
+  private finishMeasure(): void {
+    if (this.measure?.done && this.data.tool === 'measure') this.events.onToolDone()
+  }
+
   private cancel(): void {
     this.gesture = null
     this.draft = null
@@ -547,6 +554,7 @@ export class ChartController {
         this.measure && !this.measure.done
           ? { ...this.measure, end: anchor, done: true }
           : { start: anchor, end: anchor, done: false }
+      this.finishMeasure()
       this.invalidate(false)
       return
     }
@@ -718,7 +726,10 @@ export class ChartController {
     } else if (this.measure && !this.measure.done) {
       const env = this.env()
       const start = { x: env.x(timeToIndex(this.measure.start.time, this.data.candles)), y: env.y(this.measure.start.price) }
-      if (distance(point, start) > CLICK_SLOP) this.measure = { ...this.measure, end: this.anchorAt(point, event), done: true }
+      if (distance(point, start) > CLICK_SLOP) {
+        this.measure = { ...this.measure, end: this.anchorAt(point, event), done: true }
+        this.finishMeasure()
+      }
     }
 
     // A finger has no hover: leave no crosshair behind.
@@ -983,11 +994,13 @@ export class ChartController {
       paintShapes(ctx, shapes, preview, main, 0)
       if (!free) this.paintHandles(ctx, preview, env, true)
     }
-    if (this.measure) {
+    const { start, end } = this.measure ?? {}
+    // Until the pointer has moved there is nothing to read.
+    if (this.measure && (start?.time !== end?.time || start?.price !== end?.price)) {
       const rising = this.measure.end.price >= this.measure.start.price
       const ruler = {
         ...newDrawing('date-price-range', [this.measure.start, this.measure.end], 'measure'),
-        color: rising ? this.palette.up : this.palette.down,
+        color: rising ? MEASURE_UP : this.palette.down,
       }
       paintShapes(ctx, shapesFor(ruler, env), ruler, main, 0)
     }

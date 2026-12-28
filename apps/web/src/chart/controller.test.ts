@@ -212,3 +212,21 @@ describe('ChartController price coordinates', () => {
     expect(controller.pixelToPrice(100)).toBeNull()
   })
 })
+
+describe('ChartController measure', () => {
+  const measured = (controller: ChartController) => (controller as unknown as { measure: { done: boolean } | null }).measure
+
+  it('puts the tool away after the second point and keeps the reading until the next click', () => {
+    const { controller, events, fire, input } = setup({ tool: 'measure' })
+    fire('pointerdown', 100, 200)
+    fire('pointerup', 100, 200)
+    expect(events.onToolDone).not.toHaveBeenCalled()
+    fire('pointerdown', 300, 100)
+    expect(events.onToolDone).toHaveBeenCalledOnce()
+    fire('pointerup', 300, 100)
+    controller.update({ ...input, tool: 'cursor' })
+    expect(measured(controller)?.done).toBe(true)
+    fire('pointerdown', 200, 150)
+    expect(measured(controller)).toBeNull()
+  })
+})

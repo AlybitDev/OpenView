@@ -1,20 +1,13 @@
 import { linearRegression, regressionValue } from '../../regression'
 import { add, distance, lerp, mid, sub } from '../geometry'
 import type { Handle, Point, Shape, ToolDefinition, ToolEnv } from '../types'
-import { badge, fill, label, line, one, three, two } from './shared'
+import { badge, fill, label, line, one, span, three, two } from './shared'
 
 export function moveText(a: Handle, b: Handle, env: ToolEnv): string {
   const delta = b.price - a.price
   const percent = a.price === 0 ? 0 : (delta / a.price) * 100
   const sign = delta >= 0 ? '+' : '−'
   return `${sign}${env.formatPrice(Math.abs(delta))} (${sign}${Math.abs(percent).toFixed(2)}%)`
-}
-
-const span = (ms: number): string => {
-  const minutes = Math.round(Math.abs(ms) / 60_000)
-  if (minutes < 60) return `${minutes}m`
-  if (minutes < 1440) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-  return `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h`
 }
 
 /** Two parallel rails and the tinted band between them. */
