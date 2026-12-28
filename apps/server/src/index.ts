@@ -1,6 +1,6 @@
 import { providerFromEnv } from './agent/providers.ts'
 import { createServer } from './app.ts'
-import { loadConfig } from './config.ts'
+import { loadConfig, loopbackMcpUrl } from './config.ts'
 import { createCandleService } from './market/candles.ts'
 import {
   createExchangeAdapter,
@@ -24,7 +24,8 @@ const liveStream = createCandleStreamHub({
 
 const app = await createServer({
   ...config,
-  agent: providerFromEnv(process.env),
+  // Claude Code runs on this machine and calls back over loopback.
+  agent: providerFromEnv(process.env, fetch, loopbackMcpUrl(config)),
   exchange: exchangeSummary(exchange),
   candleSource,
   liveStream,

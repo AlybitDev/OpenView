@@ -25,6 +25,8 @@ export interface ServerOptions {
   exchange?: ExchangeSummary
   /** The model behind the chat panel; MCP works without one. */
   agent?: ProviderSetup
+  /** Let other machines use the assistant. */
+  agentNetwork?: boolean
   logger?: FastifyServerOptions['logger']
 }
 
@@ -58,7 +60,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   }
 
   if (candleSource) {
-    registerAgentRoutes(app, candleSource, activeStreams, undefined, options.agent)
+    registerAgentRoutes(app, candleSource, activeStreams, undefined, options.agent, options.agentNetwork)
   }
 
   // An open SSE response never completes on its own; end them before Fastify

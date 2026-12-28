@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer } from './app.ts'
-import { loadConfig } from './config.ts'
+import { loadConfig, loopbackMcpUrl } from './config.ts'
 
 describe('createServer', () => {
   it('answers the health check', async () => {
@@ -125,5 +125,13 @@ describe('loadConfig', () => {
   it('falls back on an invalid port', () => {
     expect(loadConfig({ PORT: 'not-a-port' }).port).toBe(8787)
     expect(loadConfig({ PORT: '70000' }).port).toBe(8787)
+  })
+})
+
+describe('loopbackMcpUrl', () => {
+  it('uses loopback, and has no answer for one particular network address', () => {
+    expect(loopbackMcpUrl({ host: '0.0.0.0', port: 1 })).toBe('http://127.0.0.1:1/mcp')
+    expect(loopbackMcpUrl({ host: '::1', port: 1 })).toBe('http://[::1]:1/mcp')
+    expect(loopbackMcpUrl({ host: '192.168.1.5', port: 1 })).toBe('')
   })
 })

@@ -2,6 +2,7 @@ import type { AgentRequest, Candle, ChatMessage } from '@openview/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { AgentBridge } from '../agent/bridge.ts'
+import type { Runner } from '../agent/claudeCode.ts'
 import type { Conversation, Provider } from '../agent/providers.ts'
 import { findLevels } from '../agent/levels.ts'
 import { createServer } from '../app.ts'
@@ -98,6 +99,84 @@ describe('MCP endpoint', () => {
       ...(remoteAddress ? { remoteAddress } : {}),
     })
     expect(response.statusCode).toBe(status)
+  })
+
+  it.each([
+    ['another machine by address', { host: '192.168.7.8:8787', origin: 'http://192.168.7.8:8787' }, 200],
+    ['a domain pointed at us', { host: 'evil.example', origin: 'http://evil.example' }, 403],
+    ['another site', { host: '192.168.7.8:8787', origin: 'http://evil.example' }, 403],
+    ['another port on this machine', { host: '192.168.7.8:8787', origin: 'http://192.168.7.8:3000' }, 403],
+  ])('opened to the network, answers %s with %i', async (_name, extra, status) => {
+    app = Fastify()
+    registerAgentRoutes(app, source, new Set(), undefined, undefined, true)
+    const panel = await app.inject({ url: '/api/agent/status', headers: extra, remoteAddress: '192.168.7.20' })
+    expect(panel.statusCode).toBe(status)
+    // MCP stays on this machine either way.
+    const mcp = await app.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers: { ...extra, 'content-type': 'application/json' },
+      payload: rpc('tools/list'),
+      remoteAddress: '192.168.7.20',
+    })
+    expect(mcp.statusCode).toBe(403)
+  })
+
+  it('lets a Claude Code run work on the tab that asked, only while it is answering', async () => {
+    const bridge = new AgentBridge(50)
+    const asked: string[] = []
+    for (const id of ['focused', '']) {
+      bridge.connect({
+        id,
+        send: (request) => {
+          asked.push(id)
+          queueMicrotask(() => bridge.reply({ id: request.id, ok: true, result: null }))
+        },
+      })
+    }
+    bridge.focus('focused')
+    const tool = rpc('tools/call', { name: 'get_chart', arguments: {} })
+    const callBack = (run: string) => server.inject({ method: 'POST', url: `/mcp?run=${run}`, headers, payload: tool })
+    let during = 0
+    let id = ''
+    const runner: Runner = {
+      name: 'claude-code',
+      model: 'test',
+      run: async ({ run }) => {
+        id = run
+        during = (await callBack(run)).statusCode
+      },
+    }
+    const server = Fastify()
+    app = server
+    registerAgentRoutes(server, source, new Set(), bridge, { runner })
+    const payload = { client: '', messages: [{ role: 'user', text: 'hi' }] }
+    await server.inject({ method: 'POST', url: '/api/agent/chat', headers, payload })
+    expect(during).toBe(200)
+    // An empty tab id is still that tab, never the focused one.
+    expect(asked).toEqual([''])
+    expect((await callBack(id)).statusCode).toBe(403)
+    expect(asked).toEqual([''])
+  })
+
+  it('keeps unpinned work on a local tab even when a remote one has focus', async () => {
+    const bridge = new AgentBridge(50)
+    const asked: string[] = []
+    const tab = (id: string, remote: boolean) =>
+      bridge.connect({
+        id,
+        remote,
+        send: (request) => {
+          asked.push(id)
+          queueMicrotask(() => bridge.reply({ id: request.id, ok: true, result: null }))
+        },
+      })
+    tab('remote', true)
+    bridge.focus('remote')
+    await bridge.call({ type: 'get_chart' })
+    tab('local', false)
+    await bridge.call({ type: 'get_chart' })
+    expect(asked).toEqual(['remote', 'local'])
   })
 
   it('sends labelled, coloured levels to the chart', async () => {

@@ -74,5 +74,5 @@ export type ChatEvent =
   | { type: 'done' }
 
 export type AgentStatus =
-  | { enabled: true; provider: 'anthropic' | 'openai'; model: string }
+  | { enabled: true; provider: 'anthropic' | 'openai' | 'claude-code'; model: string }
   | { enabled: false; reason: string }
