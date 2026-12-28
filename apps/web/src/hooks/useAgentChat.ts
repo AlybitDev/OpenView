@@ -79,7 +79,7 @@ export function useAgentChat(): AgentChat {
       const response = await fetch('/api/agent/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: // Refused if something else now answers than what the panel shows.
+        // Refused if something else now answers than what the panel shows.
         body: JSON.stringify({
           client: AGENT_CLIENT_ID,
           provider: status?.enabled ? status.provider : undefined,
