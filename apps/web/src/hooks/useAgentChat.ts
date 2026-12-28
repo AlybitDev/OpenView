@@ -1,5 +1,5 @@
 import type { AgentStatus, ChatEvent, ChatMessage } from '@openview/shared'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AGENT_CLIENT_ID } from './useAgentBridge'
 
 export interface ToolStep {
@@ -20,6 +20,8 @@ export interface AgentChat {
   busy: boolean
   send(text: string): void
   stop(): void
+  /** Asks again what answers, after a sign-in or a switch. */
+  refresh(): void
   clear(): void
 }
 
@@ -47,13 +49,17 @@ export function useAgentChat(): AgentChat {
   const running = useRef<AbortController | null>(null)
   const nextId = useRef(0)
 
-  useEffect(() => {
+  const refresh = useCallback(() => {
     void fetch('/api/agent/status')
       .then((response) => response.json() as Promise<AgentStatus>)
       .then((value) => setStatus('enabled' in value ? value : { enabled: false, reason: 'Unavailable.' }))
       .catch(() => setStatus({ enabled: false, reason: 'The server cannot be reached.' }))
-    return () => running.current?.abort()
   }, [])
+
+  useEffect(() => {
+    refresh()
+    return () => running.current?.abort()
+  }, [refresh])
 
   async function send(text: string) {
     if (running.current || text.trim() === '') return
@@ -106,6 +112,7 @@ export function useAgentChat(): AgentChat {
     status,
     entries,
     busy,
+    refresh,
     send: (text) => void send(text),
     stop: () => running.current?.abort(),
     clear() {

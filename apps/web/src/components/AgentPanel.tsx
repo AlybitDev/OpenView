@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
 import type { AgentChat } from '../hooks/useAgentChat'
+import { AgentAccounts, USAGE_URL } from './AgentAccounts'
 import { Icon } from './Icon'
 import './SidePanel.css'
 import './AgentPanel.css'
@@ -56,6 +57,24 @@ const STEP_LABELS: Record<string, string> = {
   drawing_templates: 'Updated drawing templates',
 }
 
+const WELCOMED_KEY = 'openview:chatgpt-welcome'
+
+function readWelcomed(): boolean {
+  try {
+    return localStorage.getItem(WELCOMED_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+function writeWelcomed(): void {
+  try {
+    localStorage.setItem(WELCOMED_KEY, '1')
+  } catch {
+    // Blocked storage: it shows again next time.
+  }
+}
+
 /** Chat with the assistant that works on the charts beside it. */
 export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElement {
   const [draft, setDraft] = useState('')
@@ -64,6 +83,11 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
   /** Follow new text only while the reader is at the bottom. */
   const following = useRef(true)
   const ready = status?.enabled === true
+  const [choosing, setChoosing] = useState(false)
+  const [welcomed, setWelcomed] = useState(() => readWelcomed())
+  const onPlan = status?.enabled === true && status.provider === 'chatgpt'
+  // With nothing to answer, choosing is the only thing to do.
+  const showAccounts = choosing || status?.enabled === false
 
   useEffect(() => {
     const list = listRef.current
@@ -72,6 +96,7 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
 
   function submit(text: string) {
     if (!ready || busy || text.trim() === '') return
+    setChoosing(false)
     following.current = true
     chat.send(text)
     setDraft('')
@@ -91,6 +116,16 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
           {ready && <span className="agent-model">{status.model}</span>}
         </h2>
         <div className="panel-actions">
+          <button
+            type="button"
+            className="panel-icon"
+            title="Accounts"
+            aria-label="Accounts"
+            aria-pressed={showAccounts}
+            onClick={() => setChoosing((open) => !open)}
+          >
+            <Icon name="settings" size={18} />
+          </button>
           <button type="button" className="panel-icon" title="New chat" aria-label="New chat" onClick={chat.clear}>
             <Icon name="plus" size={18} />
           </button>
@@ -105,19 +140,37 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
           following.current = log.scrollHeight - log.scrollTop - log.clientHeight < 40
         }}
         role="log" aria-live="polite">
-        {status?.enabled === false && (
+        {showAccounts && (
           <div className="agent-setup">
-            <h3>Connect a model</h3>
-            <p>{status.reason}</p>
-            <p>
-              Copy <code>.env.example</code> to <code>.env</code>, add your API key (or a local Ollama address) and
-              restart OpenView.
-            </p>
-            <p>Already use Claude Code or OpenCode? They can drive these charts over MCP without a key here.</p>
+            {status?.enabled === false && (
+              <>
+                <h3>Connect a model</h3>
+                <p>{status.reason}</p>
+              </>
+            )}
+            <AgentAccounts onChange={chat.refresh} />
           </div>
         )}
 
-        {ready && entries.length === 0 && (
+        {onPlan && !welcomed && (
+          <div className="agent-setup agent-welcome">
+            <h3>You’re using your ChatGPT plan</h3>
+            <p>What you ask here counts against your plan. You can manage usage in ChatGPT settings.</p>
+            <button
+              type="button"
+              className="agent-suggestion"
+              onClick={() => {
+                writeWelcomed()
+                setWelcomed(true)
+                setChoosing(false)
+              }}
+            >
+              Got it
+            </button>
+          </div>
+        )}
+
+        {ready && !showAccounts && entries.length === 0 && (
           <div className="agent-empty">
             <h3>Trade ideas, on the chart</h3>
             <p>Ask for anything you could do by hand. You keep control and can undo drawings.</p>
@@ -129,7 +182,7 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
           </div>
         )}
 
-        {entries.map((entry, i) => {
+        {!choosing && entries.map((entry, i) => {
           const working = busy && i === entries.length - 1 && entry.role === 'assistant'
           return (
             <div key={entry.id} className={`agent-message is-${entry.role}`}>
@@ -179,7 +232,20 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
           </button>
         )}
       </form>
-      {ready && <p className="agent-footnote">Chart data and your messages go to your model provider. Not financial advice.</p>}
+      {ready && (
+        <p className="agent-footnote">
+          {onPlan && (
+            <>
+              Using ChatGPT plan ·{' '}
+              <a href={USAGE_URL} target="_blank" rel="noreferrer">
+                Manage usage
+              </a>
+              .{' '}
+            </>
+          )}
+          Chart data and your messages go to your model provider. Not financial advice.
+        </p>
+      )}
     </aside>
   )
 }
