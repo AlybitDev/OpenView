@@ -1,5 +1,7 @@
 import type { AgentStatus, ChatEvent, ChatMessage } from '@openview/shared'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { latestOnly } from '../lib/latest'
+import { useAgentAccounts, type AgentAccountsState } from './useAgentAccounts'
 import { AGENT_CLIENT_ID } from './useAgentBridge'
 
 export interface ToolStep {
@@ -20,6 +22,7 @@ export interface AgentChat {
   busy: boolean
   send(text: string): void
   stop(): void
+  accounts: AgentAccountsState
   clear(): void
 }
 
@@ -47,13 +50,25 @@ export function useAgentChat(): AgentChat {
   const running = useRef<AbortController | null>(null)
   const nextId = useRef(0)
 
-  useEffect(() => {
+  const [newest] = useState(latestOnly)
+
+  const refresh = useCallback(() => {
+    const current = newest()
     void fetch('/api/agent/status')
       .then((response) => response.json() as Promise<AgentStatus>)
-      .then((value) => setStatus('enabled' in value ? value : { enabled: false, reason: 'Unavailable.' }))
-      .catch(() => setStatus({ enabled: false, reason: 'The server cannot be reached.' }))
+      .then((value) => {
+        if (current()) setStatus('enabled' in value ? value : { enabled: false, reason: 'Unavailable.' })
+      })
+      .catch(() => {
+        if (current()) setStatus({ enabled: false, reason: 'The server cannot be reached.' })
+      })
+  }, [newest])
+  const accounts = useAgentAccounts(refresh)
+
+  useEffect(() => {
+    refresh()
     return () => running.current?.abort()
-  }, [])
+  }, [refresh])
 
   async function send(text: string) {
     if (running.current || text.trim() === '') return
@@ -73,10 +88,16 @@ export function useAgentChat(): AgentChat {
       const response = await fetch('/api/agent/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ client: AGENT_CLIENT_ID, messages: history }),
+        // Refused if something else now answers than what the panel shows.
+        body: JSON.stringify({
+          client: AGENT_CLIENT_ID,
+          provider: status?.enabled ? status.provider : undefined,
+          messages: history,
+        }),
         signal: controller.signal,
       })
       if (!response.ok || !response.body) {
+        if (response.status === 409) refresh()
         const body = (await response.json().catch(() => null)) as { message?: string } | null
         throw new Error(body?.message ?? `The server answered ${response.status}`)
       }
@@ -106,6 +127,7 @@ export function useAgentChat(): AgentChat {
     status,
     entries,
     busy,
+    accounts,
     send: (text) => void send(text),
     stop: () => running.current?.abort(),
     clear() {

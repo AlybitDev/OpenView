@@ -1,0 +1,97 @@
+.accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.account,
+.account form,
+.account label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.account header,
+.account .account-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.account p {
+  margin: 0;
+}
+
+.account-badge {
+  margin-left: auto;
+  color: var(--up);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.account button,
+.account select,
+.account input {
+  padding: 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.account button {
+  cursor: pointer;
+}
+
+.account button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The black button OpenAI asks for, outlined so it shows on the dark theme. */
+.account .account-chatgpt {
+  border-color: #6b6b6b;
+  background: #000;
+  color: #fff;
+  font-weight: 600;
+}
+
+.account .account-actions a {
+  margin-right: auto;
+  color: var(--focus);
+}
+
+.account .account-error {
+  color: var(--down);
+}
+
+.account-note {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.account .account-other {
+  align-self: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--focus);
+  font-size: 12px;
+}

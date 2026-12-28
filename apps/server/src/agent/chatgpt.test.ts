@@ -107,8 +107,10 @@ describe('Sign in with ChatGPT', () => {
   it('ignores an address from another attempt and keeps waiting', async () => {
     const { auth, back } = await signIn()
     await expect(auth.finish(`${back}x`)).rejects.toThrow('another sign-in')
+    expect(auth.pending()).toBe(true)
     await auth.finish(back)
     expect(auth.account()?.subject).toBe('u1')
+    expect(auth.pending()).toBe(false)
   })
 
   it('refreshes once when two requests need a token together', async () => {

@@ -203,3 +203,7 @@
     animation: none;
   }
 }
+
+.agent-footnote a {
+  color: var(--focus);
+}

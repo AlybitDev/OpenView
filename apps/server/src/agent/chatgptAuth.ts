@@ -53,6 +53,8 @@ interface TokenReply {
 
 export interface ChatGptAuth {
   account(): ChatGptAccount | undefined
+  /** True while a sign-in is waiting for its redirect. */
+  pending(): boolean
   /** Why the last sign-in failed, for the panel to show. */
   problem(): string | undefined
   /**
@@ -315,6 +317,7 @@ export function chatGptAuth(options: { store: Store; send?: typeof fetch; port?:
 
   return {
     account: () => store.read().chatgpt,
+    pending: () => pending !== undefined,
     problem: () => lastProblem,
     finish: complete,
     start(newAccount = false) {
