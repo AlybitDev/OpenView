@@ -79,10 +79,16 @@ export function useAgentChat(): AgentChat {
       const response = await fetch('/api/agent/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ client: AGENT_CLIENT_ID, messages: history }),
+        body: // Refused if something else now answers than what the panel shows.
+        body: JSON.stringify({
+          client: AGENT_CLIENT_ID,
+          provider: status?.enabled ? status.provider : undefined,
+          messages: history,
+        }),
         signal: controller.signal,
       })
       if (!response.ok || !response.body) {
+        if (response.status === 409) refresh()
         const body = (await response.json().catch(() => null)) as { message?: string } | null
         throw new Error(body?.message ?? `The server answered ${response.status}`)
       }

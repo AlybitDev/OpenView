@@ -86,3 +86,12 @@
   color: var(--text-dim);
   font-size: 11px;
 }
+
+.account .account-other {
+  align-self: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--focus);
+  font-size: 12px;
+}

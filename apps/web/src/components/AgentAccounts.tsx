@@ -23,8 +23,11 @@ export function AgentAccounts({ onChange }: { onChange: () => void }): ReactElem
         {chatgpt.email === null ? (
           <>
             <p>Use your ChatGPT Plus or Pro plan to answer in OpenView.</p>
-            <button type="button" className="account-chatgpt" onClick={signIn}>
+            <button type="button" className="account-chatgpt" onClick={() => signIn()}>
               Continue with ChatGPT
+            </button>
+            <button type="button" className="account-other" onClick={() => signIn(true)}>
+              Use a different account
             </button>
             {waiting && (
               <form

@@ -8,7 +8,8 @@ export interface AgentAccountsState {
   error: string | null
   /** A ChatGPT sign-in page is open and not finished yet. */
   waiting: boolean
-  signIn(): void
+  /** `newAccount` registers another ChatGPT account. */
+  signIn(newAccount?: boolean): void
   /** For a browser on another machine, where the redirect cannot reach the server. */
   finish(url: string): void
   signOut(): void
@@ -76,13 +77,13 @@ export function useAgentAccounts(onChange: () => void): AgentAccountsState {
     accounts,
     error,
     waiting,
-    signIn() {
+    signIn(newAccount = false) {
       // Opened at once, or the browser would treat it as an unwanted popup.
       const tab = window.open('', '_blank')
       if (tab) tab.opener = null
       run(async () => {
         try {
-          const { url } = await request<{ url: string }>('/api/agent/chatgpt/start', {})
+          const { url } = await request<{ url: string }>('/api/agent/chatgpt/start', { newAccount })
           setWaiting(true)
           if (tab) tab.location.href = url
           else window.location.assign(url)
