@@ -94,6 +94,12 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
     if (list && following.current) list.scrollTop = list.scrollHeight
   }, [entries])
 
+  // Setup sits at the top of the log, which may be scrolled to old messages.
+  useEffect(() => {
+    const list = listRef.current
+    if (list && showAccounts) list.scrollTop = 0
+  }, [showAccounts])
+
   function submit(text: string) {
     if (!ready || busy || text.trim() === '') return
     setChoosing(false)
@@ -148,7 +154,7 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
                 <p>{status.reason}</p>
               </>
             )}
-            <AgentAccounts onChange={chat.refresh} />
+            <AgentAccounts state={chat.accounts} />
           </div>
         )}
 

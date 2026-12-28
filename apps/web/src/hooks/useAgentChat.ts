@@ -1,5 +1,7 @@
 import type { AgentStatus, ChatEvent, ChatMessage } from '@openview/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { latestOnly } from '../lib/latest'
+import { useAgentAccounts, type AgentAccountsState } from './useAgentAccounts'
 import { AGENT_CLIENT_ID } from './useAgentBridge'
 
 export interface ToolStep {
@@ -20,8 +22,7 @@ export interface AgentChat {
   busy: boolean
   send(text: string): void
   stop(): void
-  /** Asks again what answers, after a sign-in or a switch. */
-  refresh(): void
+  accounts: AgentAccountsState
   clear(): void
 }
 
@@ -49,12 +50,20 @@ export function useAgentChat(): AgentChat {
   const running = useRef<AbortController | null>(null)
   const nextId = useRef(0)
 
+  const [newest] = useState(latestOnly)
+
   const refresh = useCallback(() => {
+    const current = newest()
     void fetch('/api/agent/status')
       .then((response) => response.json() as Promise<AgentStatus>)
-      .then((value) => setStatus('enabled' in value ? value : { enabled: false, reason: 'Unavailable.' }))
-      .catch(() => setStatus({ enabled: false, reason: 'The server cannot be reached.' }))
-  }, [])
+      .then((value) => {
+        if (current()) setStatus('enabled' in value ? value : { enabled: false, reason: 'Unavailable.' })
+      })
+      .catch(() => {
+        if (current()) setStatus({ enabled: false, reason: 'The server cannot be reached.' })
+      })
+  }, [newest])
+  const accounts = useAgentAccounts(refresh)
 
   useEffect(() => {
     refresh()
@@ -118,7 +127,7 @@ export function useAgentChat(): AgentChat {
     status,
     entries,
     busy,
-    refresh,
+    accounts,
     send: (text) => void send(text),
     stop: () => running.current?.abort(),
     clear() {

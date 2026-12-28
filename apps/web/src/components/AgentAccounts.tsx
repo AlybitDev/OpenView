@@ -1,15 +1,33 @@
-import { useState, type ReactElement } from 'react'
-import { useAgentAccounts } from '../hooks/useAgentAccounts'
+import { useEffect, useState, type ReactElement } from 'react'
+import type { AgentAccountsState } from '../hooks/useAgentAccounts'
 import './AgentAccounts.css'
 
 export const USAGE_URL = 'https://chatgpt.com/settings/usage'
 
 /** Where the assistant's model comes from: sign in, pick, sign out. */
-export function AgentAccounts({ onChange }: { onChange: () => void }): ReactElement {
-  const { accounts, error, waiting, signIn, finish, signOut, use } = useAgentAccounts(onChange)
+export function AgentAccounts({ state }: { state: AgentAccountsState }): ReactElement {
+  const { accounts, error, reload, signIn, finish, signOut, use } = state
   const [address, setAddress] = useState('')
 
-  if (!accounts) return <p className="account-note">{error ?? 'Checking your accounts…'}</p>
+  // On opening, and on coming back from a terminal or a sign-in tab.
+  useEffect(() => {
+    reload()
+    window.addEventListener('focus', reload)
+    return () => window.removeEventListener('focus', reload)
+  }, [reload])
+
+  if (!accounts) {
+    return (
+      <div className="accounts">
+        <p className="account-note">{error ?? 'Checking your accounts…'}</p>
+        {error && (
+          <button type="button" className="agent-suggestion" onClick={reload}>
+            Try again
+          </button>
+        )}
+      </div>
+    )
+  }
   const { chatgpt, claude, active } = accounts
   const problem = error ?? chatgpt.problem
 
@@ -29,7 +47,7 @@ export function AgentAccounts({ onChange }: { onChange: () => void }): ReactElem
             <button type="button" className="account-other" onClick={() => signIn(true)}>
               Use a different account
             </button>
-            {waiting && (
+            {chatgpt.pending && (
               <form
                 onSubmit={(event) => {
                   event.preventDefault()
@@ -111,6 +129,13 @@ export function AgentAccounts({ onChange }: { onChange: () => void }): ReactElem
             {claude.installed ? ', run ' : ', then run '}
             <code>claude auth login</code>. Anthropic does not let other apps sign you in.
           </p>
+        )}
+        {!(claude.installed && claude.signedIn) && (
+          <div className="account-actions">
+            <button type="button" onClick={reload}>
+              Check again
+            </button>
+          </div>
         )}
       </section>
       <p className="account-note">Subscriptions are for your own use. API keys go in the server’s .env file.</p>

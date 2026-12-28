@@ -111,6 +111,7 @@ export function createAccounts(options: {
           email: account?.email ?? null,
           models: list.value,
           model: chosenModel(list.value) ?? null,
+          pending: auth.pending(),
           problem: auth.problem() ?? list.error ?? null,
         },
       }

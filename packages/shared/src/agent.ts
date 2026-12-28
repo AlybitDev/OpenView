@@ -88,6 +88,8 @@ export interface AgentAccounts {
     email: string | null
     models: { id: string; name: string }[]
     model: string | null
+    /** A sign-in has been started and not finished. */
+    pending: boolean
     problem: string | null
   }
 }
