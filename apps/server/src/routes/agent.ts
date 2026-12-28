@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
 import { hostname as machineName } from 'node:os'
 import { AgentBridge } from '../agent/bridge.ts'
+import type { Accounts } from '../agent/accounts.ts'
 import { runChat, SYSTEM_PROMPT } from '../agent/chat.ts'
 import { handleMcp, PROTOCOL_VERSIONS } from '../agent/mcp.ts'
 import { agentStatus, type ProviderSetup } from '../agent/providers.ts'
@@ -87,6 +88,52 @@ function chatRequest(body: unknown): { client: string; messages: ChatMessage[] }
   return valid && recent.at(-1)?.role === 'user' ? { client, messages: recent } : null
 }
 
+/** Signing in and choosing a model, behind the same check as the chat itself. */
+function registerAccountRoutes(app: FastifyInstance, accounts: Accounts, assert: (request: FastifyRequest) => void): void {
+  /** Turns a refusal into a message the panel can show. */
+  const attempt = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work()
+    } catch (error) {
+      throw new ApiError('bad_request', error instanceof Error ? error.message : 'That did not work.', 400)
+    }
+  }
+
+  app.get('/api/agent/accounts', async (request) => {
+    assert(request)
+    return attempt(() => accounts.overview())
+  })
+
+  app.post<{ Body: { provider?: unknown; model?: unknown } | null }>('/api/agent/accounts/use', async (request, reply) => {
+    assert(request)
+    const { provider, model } = request.body ?? {}
+    if (provider !== 'chatgpt' && provider !== 'claude-code') throw new ApiError('bad_request', 'Unknown provider.', 400)
+    const local = LOOPBACK_ADDRESSES.has(request.ip)
+    await attempt(() => accounts.use(provider, typeof model === 'string' ? model : undefined, local))
+    return reply.code(204).send()
+  })
+
+  app.post<{ Body: { newAccount?: unknown } | null }>('/api/agent/chatgpt/start', async (request) => {
+    assert(request)
+    const newAccount = request.body?.newAccount === true
+    return { url: await attempt(() => accounts.startChatGpt(newAccount)) }
+  })
+
+  app.post<{ Body: { url?: unknown } | null }>('/api/agent/chatgpt/finish', async (request, reply) => {
+    assert(request)
+    const url = request.body?.url
+    if (typeof url !== 'string') throw new ApiError('bad_request', 'Paste the address the sign-in ended on.', 400)
+    await attempt(() => accounts.finishChatGpt(url))
+    return reply.code(204).send()
+  })
+
+  app.post('/api/agent/chatgpt/sign-out', async (request, reply) => {
+    assert(request)
+    await attempt(() => accounts.signOutChatGpt())
+    return reply.code(204).send()
+  })
+}
+
 /** The MCP endpoint, the chat panel and the link to the open chart. */
 export function registerAgentRoutes(
   app: FastifyInstance,
@@ -95,14 +142,20 @@ export function registerAgentRoutes(
   bridge = new AgentBridge(),
   setup: ProviderSetup = { reason: 'No model is configured.' },
   network = false,
+  accounts?: Accounts,
 ): void {
+  /** What answers right now; it changes when the user picks in the panel. */
+  const current = async () => (accounts ? accounts.setup() : setup)
+
   // The panel's routes; /mcp stays local whatever this says.
   const assertPanel = network ? assertNetwork : assertLocal
 
   app.get('/api/agent/status', async (request) => {
     assertPanel(request)
-    return agentStatus(setup)
+    return agentStatus(await current())
   })
+
+  if (accounts) registerAccountRoutes(app, accounts, assertPanel)
 
   /** Chats that Claude Code is answering now; only these may call back. */
   const runs = new Map<string, { client: string; signal: AbortSignal }>()
@@ -110,25 +163,35 @@ export function registerAgentRoutes(
   // Spends the user's API credit, hence the same local-only check.
   app.post('/api/agent/chat', async (request, reply) => {
     assertPanel(request)
-    if ('reason' in setup) throw new ApiError('bad_request', setup.reason, 400)
-    const chat = chatRequest(request.body)
-    if (!chat) throw new ApiError('bad_request', 'Not a chat request.', 400)
-
-    reply.hijack()
-    reply.raw.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-cache' })
+    // Listening before anything is awaited, so an early Stop is not lost.
     const stopped = new AbortController()
     const stop = () => stopped.abort()
     reply.raw.on('close', stop)
+    const active = await current()
+    if ('reason' in active) throw new ApiError('bad_request', active.reason, 400)
+    const chat = chatRequest(request.body)
+    if (!chat) throw new ApiError('bad_request', 'Not a chat request.', 400)
+    // The panel names what it showed: a conversation must not go elsewhere unseen.
+    const shown = (request.body as { provider?: unknown }).provider
+    const name = 'runner' in active ? active.runner.name : active.provider.name
+    if (shown !== undefined && shown !== name) {
+      throw new ApiError('bad_request', 'The assistant’s model was changed. Check it and send again.', 409)
+    }
+
+    reply.hijack()
+    reply.raw.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-cache' })
+    if (reply.raw.destroyed) stop()
     activeStreams.add(stop)
     const emit = (event: ChatEvent) => {
       if (!reply.raw.destroyed) reply.raw.write(`${JSON.stringify(event)}\n`)
     }
     try {
-      if ('runner' in setup) {
+      stopped.signal.throwIfAborted()
+      if ('runner' in active) {
         const run = randomUUID()
         runs.set(run, { client: chat.client, signal: stopped.signal })
         try {
-          await setup.runner.run({
+          await active.runner.run({
             system: SYSTEM_PROMPT,
             history: chat.messages,
             run,
@@ -140,7 +203,7 @@ export function registerAgentRoutes(
         }
       } else {
         await runChat({
-          provider: setup.provider,
+          provider: active.provider,
           history: chat.messages,
           // Act on the tab that asked, whichever one has focus by now.
           context: { bridge: { call: (command) => bridge.call(command, chat.client) }, candles, signal: stopped.signal },

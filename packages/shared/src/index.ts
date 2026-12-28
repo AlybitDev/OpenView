@@ -20,5 +20,7 @@ export type {
   ChatEvent,
   ChatMessage,
   WorkspaceAction,
+  AgentAccounts,
+  AgentProviderId,
 } from './agent.ts'
 export { WORKSPACE_ACTIONS } from './agent.ts'

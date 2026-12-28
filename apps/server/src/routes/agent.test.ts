@@ -1,6 +1,7 @@
 import type { AgentRequest, Candle, ChatMessage } from '@openview/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
+import type { Accounts } from '../agent/accounts.ts'
 import { AgentBridge } from '../agent/bridge.ts'
 import type { Runner } from '../agent/claudeCode.ts'
 import type { Conversation, Provider } from '../agent/providers.ts'
@@ -120,6 +121,31 @@ describe('MCP endpoint', () => {
       remoteAddress: '192.168.7.20',
     })
     expect(mcp.statusCode).toBe(403)
+  })
+
+  it('guards the sign-in routes like the chat and reports refusals', async () => {
+    const used: string[] = []
+    const accounts = {
+      use: async (provider: string) => {
+        if (provider === 'chatgpt') throw new Error('Sign in with ChatGPT first.')
+        used.push(provider)
+      },
+    } as unknown as Accounts
+    app = Fastify()
+    registerAgentRoutes(app, source, new Set(), undefined, undefined, false, accounts)
+    const server = app
+    const use = (payload: object, extra: Record<string, string> = headers) =>
+      server.inject({ method: 'POST', url: '/api/agent/accounts/use', headers: extra, payload })
+    expect((await use({ provider: 'claude-code' })).statusCode).toBe(204)
+    expect((await use({ provider: 'claude-code' }, { ...headers, origin: 'https://evil.example' })).statusCode).toBe(403)
+    expect((await use({ provider: 'other' })).statusCode).toBe(400)
+    expect((await use({ provider: 'chatgpt' })).body).toContain('Sign in with ChatGPT first')
+    expect(used).toEqual(['claude-code'])
+    const foreign = { ...headers, origin: 'https://evil.example' }
+    for (const url of ['/api/agent/chatgpt/start', '/api/agent/chatgpt/finish', '/api/agent/chatgpt/sign-out']) {
+      expect((await server.inject({ method: 'POST', url, headers: foreign, payload: {} })).statusCode).toBe(403)
+    }
+    expect((await server.inject({ url: '/api/agent/accounts', headers: foreign })).statusCode).toBe(403)
   })
 
   it('lets a Claude Code run work on the tab that asked, only while it is answering', async () => {
@@ -274,6 +300,13 @@ describe('chat routes', () => {
     registerAgentRoutes(app, source, new Set(), bridge, { provider })
     return { server: app, histories }
   }
+
+  it('refuses to send a conversation to a model the panel did not show', async () => {
+    const { server } = await chatServer(async () => ({ calls: [] }))
+    const payload = { client: 'tab', provider: 'chatgpt', messages: [user('q')] }
+    const response = await server.inject({ method: 'POST', url: '/api/agent/chat', headers, payload })
+    expect(response.statusCode).toBe(409)
+  })
 
   it('reports the model and rejects a malformed request', async () => {
     const { server } = await chatServer(async () => ({ calls: [] }))

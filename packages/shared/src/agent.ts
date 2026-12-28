@@ -74,5 +74,20 @@ export type ChatEvent =
   | { type: 'done' }
 
 export type AgentStatus =
-  | { enabled: true; provider: 'anthropic' | 'openai' | 'claude-code'; model: string }
+  | { enabled: true; provider: 'anthropic' | 'openai' | 'chatgpt' | 'claude-code'; model: string }
   | { enabled: false; reason: string }
+
+/** The sign-ins the panel offers to switch between. */
+export type AgentProviderId = 'chatgpt' | 'claude-code'
+
+export interface AgentAccounts {
+  active: Extract<AgentStatus, { enabled: true }>['provider'] | null
+  claude: { installed: boolean; signedIn: boolean }
+  chatgpt: {
+    /** `null` when signed out. */
+    email: string | null
+    models: { id: string; name: string }[]
+    model: string | null
+    problem: string | null
+  }
+}

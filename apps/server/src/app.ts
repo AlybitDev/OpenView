@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { ApiErrorBody, ExchangeSummary } from '@openview/shared'
 import fastifyStatic from '@fastify/static'
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify'
+import type { Accounts } from './agent/accounts.ts'
 import type { ProviderSetup } from './agent/providers.ts'
 import { ApiError } from './errors.ts'
 import type { CandleStreamHub } from './market/stream.ts'
@@ -27,6 +28,8 @@ export interface ServerOptions {
   agent?: ProviderSetup
   /** Let other machines use the assistant. */
   agentNetwork?: boolean
+  /** Sign-ins the panel can switch between. */
+  accounts?: Accounts
   logger?: FastifyServerOptions['logger']
 }
 
@@ -60,7 +63,8 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   }
 
   if (candleSource) {
-    registerAgentRoutes(app, candleSource, activeStreams, undefined, options.agent, options.agentNetwork)
+    registerAgentRoutes(app, candleSource, activeStreams, undefined, options.agent, options.agentNetwork, options.accounts)
+    app.addHook('onClose', async () => options.accounts?.close())
   }
 
   // An open SSE response never completes on its own; end them before Fastify

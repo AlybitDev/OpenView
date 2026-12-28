@@ -1,4 +1,7 @@
+import { createAccounts } from './agent/accounts.ts'
+import { chatGptAuth } from './agent/chatgptAuth.ts'
 import { providerFromEnv } from './agent/providers.ts'
+import { fileStore } from './agent/store.ts'
 import { createServer } from './app.ts'
 import { loadConfig, loopbackMcpUrl } from './config.ts'
 import { createCandleService } from './market/candles.ts'
@@ -22,10 +25,16 @@ const liveStream = createCandleStreamHub({
   streamUrl: (key) => exchangeStreamUrl(exchange, key, process.env[exchange.streamUrlEnv]),
 })
 
+// Claude Code runs on this machine and calls back over loopback.
+const mcpUrl = loopbackMcpUrl(config)
+const agent = providerFromEnv(process.env, fetch, mcpUrl)
+const store = fileStore()
+const accounts = createAccounts({ auth: chatGptAuth({ store }), store, fallback: agent, mcpUrl })
+
 const app = await createServer({
   ...config,
-  // Claude Code runs on this machine and calls back over loopback.
-  agent: providerFromEnv(process.env, fetch, loopbackMcpUrl(config)),
+  agent,
+  accounts,
   exchange: exchangeSummary(exchange),
   candleSource,
   liveStream,
