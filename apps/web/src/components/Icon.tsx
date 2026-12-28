@@ -222,9 +222,10 @@ const ICONS: Record<IconName, ReactNode> = {
   ),
   keep: (
     <>
-      <path d="M4 8h9a4 4 0 0 1 0 8H8" />
-      <path d="M7 5 4 8l3 3" />
-      <path d="M11 20l3-3-3-3" />
+      <path d="M3 17.5 4 14 14 4l3.5 3.5-10 10z" />
+      <path d="M12 6l3.5 3.5" />
+      <rect x="13" y="15.5" width="8" height="5.5" rx="1.2" />
+      <path d="M15 15.5v-1.3a2 2 0 0 1 4 0v1.3" />
     </>
   ),
   layers: (
