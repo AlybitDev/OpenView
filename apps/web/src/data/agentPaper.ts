@@ -61,6 +61,8 @@ export function describePaper(): unknown {
   const prices = priceStore.get()
   return {
     simulated: true,
+    // False: the browser refused the write, so a reload loses the change.
+    saved: paperStore.isSaved(),
     ...summarise(account, prices),
     leverage: account.leverage,
     commission: account.commission,
@@ -70,7 +72,10 @@ export function describePaper(): unknown {
   }
 }
 
-/** How long to wait for a market's first live tick. */
+/**
+ * How long to wait for a market's first live tick: well inside the server's
+ * deadline for a trade, so none goes through after the assistant gave up.
+ */
 const PRICE_WAIT_MS = 8000
 
 /** The next price on a market's live feed; a stored one could be a minute old. */
@@ -122,7 +127,11 @@ export function paperOrder(args: Args): unknown {
   const qty = number(args.qty, 'qty')
   const price = number(args.price, 'price')
   if (action === 'modify') {
-    return done(modify(id, { ...levels(args), ...(qty === undefined ? {} : { qty }), ...(price === undefined ? {} : { price }) }))
+    const changes = { ...levels(args), ...(qty === undefined ? {} : { qty }), ...(price === undefined ? {} : { price }) }
+    const change = () => done(modify(id, changes))
+    // Without a price, a stop could be moved to where it fills at once.
+    const order = paperStore.get().orders.find((candidate) => candidate.id === id)
+    return order ? priced(order.symbol, change) : change()
   }
   const symbol = symbolOf(args.symbol)
   const side = oneOf(args.side, ['buy', 'sell'], 'side')
@@ -147,8 +156,14 @@ export function paperOrder(args: Args): unknown {
 export function paperPosition(args: Args): unknown {
   const action = oneOf(args.action, ['close', 'reverse', 'protect'], 'action')
   const symbol = symbolOf(args.symbol)
-  const run = () =>
-    done(action === 'close' ? close(symbol) : action === 'reverse' ? reverse(symbol) : protect(symbol, levels(args)))
+  const openedAt = () => paperStore.get().positions.find((position) => position.symbol === symbol)?.openedAt
+  const asked = openedAt()
+  if (asked === undefined) throw new Error(`No position in ${symbol}`)
+  const run = () => {
+    // Another tab can replace the position while a price is on its way.
+    if (openedAt() !== asked) throw new Error(`The ${symbol} position changed; read the account again`)
+    return done(action === 'close' ? close(symbol) : action === 'reverse' ? reverse(symbol) : protect(symbol, levels(args)))
+  }
   return priced(symbol, run)
 }
 

@@ -17,6 +17,11 @@ describe('assistant paper trading', () => {
     await expect(paperOrder({ action: 'place', symbol: 'SOLUSDT', side: 'buy', qty: 1 })).rejects.toThrow('No live price')
   })
 
+  it('names a missing position without waiting, and says whether changes are saved', () => {
+    expect(() => paperPosition({ action: 'close', symbol: 'DOGEUSDT' })).toThrow('No position in DOGEUSDT')
+    expect(describePaper()).toHaveProperty('saved')
+  })
+
   it('explains what it refuses', () => {
     onPrice('ETHUSDT', 2000)
     expect(() => paperOrder({ action: 'place', symbol: 'ETHUSDT', side: 'buy', qty: 1000 })).toThrow('Not enough funds')

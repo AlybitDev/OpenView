@@ -289,6 +289,7 @@ export async function callTool(tool: Tool, args: unknown, context: ToolContext):
 function workspaceTools(): Tool[] {
   const chart = { type: 'integer', minimum: 1, description: 'Chart number from get_workspace; default the active one.' }
   const text = { type: 'string' }
+  const numberOrNull = { type: ['number', 'null'] }
   const flag = { type: 'boolean' }
   const number = { type: 'number' }
   const texts = { type: 'array', items: text }
@@ -389,15 +390,15 @@ function workspaceTools(): Tool[] {
         type: choice('market', 'limit', 'stop'),
         qty: number,
         price: number,
-        take_profit: number,
-        stop_loss: number,
+        take_profit: numberOrNull,
+        stop_loss: numberOrNull,
       },
       ['action'],
     ),
     tool(
       'paper_position',
       'Close or reverse a simulated position, or set its take profit and stop loss (null removes one).',
-      { action: choice('close', 'reverse', 'protect'), symbol: symbolProperty, take_profit: number, stop_loss: number },
+      { action: choice('close', 'reverse', 'protect'), symbol: symbolProperty, take_profit: numberOrNull, stop_loss: numberOrNull },
       ['action', 'symbol'],
     ),
     tool(
