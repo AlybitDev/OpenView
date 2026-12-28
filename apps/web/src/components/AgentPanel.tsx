@@ -53,6 +53,7 @@ const STEP_LABELS: Record<string, string> = {
   paper_order: 'Updated paper orders',
   paper_position: 'Updated a paper position',
   paper_account: 'Changed the paper account',
+  drawing_templates: 'Updated drawing templates',
 }
 
 /** Chat with the assistant that works on the charts beside it. */

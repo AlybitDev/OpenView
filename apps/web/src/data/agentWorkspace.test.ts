@@ -176,3 +176,12 @@ describe('runWorkspaceAction', () => {
     expect(target.replay).toHaveBeenCalledWith(0, 'forward', undefined)
   })
 })
+
+describe('drawing levels and templates', () => {
+  it('rejects levels that are not numbers', () => {
+    const target = app()
+    expect(() => runWorkspaceAction('update_drawings', { ids: ['a'], levels: ['x'] }, target)).toThrow('levels')
+    expect(() => runWorkspaceAction('drawing_templates', { action: 'list', tool: 'nope' }, target)).toThrow('tool id')
+    expect(runWorkspaceAction('drawing_templates', { action: 'list', tool: 'fibonacci' }, target)).toMatchObject({ named: [] })
+  })
+})

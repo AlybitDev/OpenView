@@ -25,6 +25,9 @@ import {
   updateIndicator,
   type IndicatorSettings,
 } from './indicatorSettings'
+import { isLevels, MAX_LEVELS } from './levels'
+import { isDrawingKind } from '../chart/drawing/registry'
+import { lookOf, templateStore } from './templateStore'
 import { describePaper, paperAccount, paperOrder, paperPosition } from './agentPaper'
 import { THEMES, themeStore } from './theme'
 import { normaliseLayoutName, removeSavedLayout, saveNamedLayout, type SavedLayout } from './savedLayouts'
@@ -263,7 +266,10 @@ function updateDrawings(args: Args, app: AgentApp): unknown {
   if (width !== undefined && !(typeof width === 'number' && width > 0 && width <= 16)) {
     throw new Error('width must be above 0 and at most 16')
   }
+  if (args.levels !== undefined && !isLevels(args.levels)) throw new Error(`levels must be at most ${MAX_LEVELS} numbers`)
+  const levels = args.levels === undefined ? undefined : [...new Set(args.levels as number[])].sort((a, b) => a - b)
   const patch = {
+    ...(levels === undefined ? {} : { levels }),
     ...(color === undefined ? {} : { color }),
     ...(width === undefined ? {} : { width }),
     ...(args.style === undefined ? {} : { style: oneOf(args.style, ['solid', 'dashed', 'dotted'], 'style') }),
@@ -279,10 +285,36 @@ function updateDrawings(args: Args, app: AgentApp): unknown {
     if (points.some((p) => !Number.isFinite(p.time) || !Number.isFinite(p.price))) {
       throw new Error('That offset moves a drawing out of range.')
     }
-    return { ...drawing, ...patch, points }
+    let saved = {}
+    if (args.template !== undefined) {
+      const template = templateStore.get(drawing.kind).named.find((other) => other.name === args.template)
+      if (!template) throw new Error(`No ${drawing.kind} template named "${String(args.template)}"`)
+      saved = { levels: undefined, ...template.look }
+    }
+    return { ...drawing, ...saved, ...patch, points }
   })
   if (updated > 0) app.store.commit(symbol, next)
   return { symbol, updated }
+}
+
+/** Saving takes the look of an existing drawing, as the toolbar does. */
+function drawingTemplates(args: Args, app: AgentApp): unknown {
+  const action = oneOf(args.action, ['list', 'save', 'delete', 'set_default', 'clear_default'], 'action')
+  const kind = args.tool
+  if (!isDrawingKind(kind)) throw new Error('tool must be a drawing tool id from list_tools')
+  const look = (): ReturnType<typeof lookOf> => {
+    const symbol = args.symbol === undefined ? (app.charts[app.active]?.symbol ?? '') : symbolOf(args.symbol)
+    const drawing = app.store.get(symbol).find((other) => other.id === args.id && other.kind === kind)
+    if (!drawing) throw new Error(`id must be a ${kind} drawing on ${symbol}`)
+    return lookOf(drawing)
+  }
+  if (action === 'save') {
+    if (!templateStore.save(kind, String(args.name ?? ''), look())) throw new Error('Give a name; a tool holds 20 templates')
+  }
+  if (action === 'delete') templateStore.remove(kind, String(args.name))
+  if (action === 'set_default') templateStore.setDefault(kind, look())
+  if (action === 'clear_default') templateStore.setDefault(kind, null)
+  return { tool: kind, ...templateStore.get(kind) }
 }
 
 type Handler = (args: Args, app: AgentApp) => unknown
@@ -465,6 +497,7 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
   },
 
   update_drawings: updateDrawings,
+  drawing_templates: drawingTemplates,
 
   history(args, app) {
     const action = oneOf(args.action, ['undo', 'redo'], 'action')

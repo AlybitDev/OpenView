@@ -96,3 +96,89 @@
   color: var(--text);
   font-size: 12px;
 }
+
+/* Sits under the toolbar, which scrolls sideways and would clip it. */
+.drawing-menu {
+  position: absolute;
+  top: 96px;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 240px;
+  max-height: calc(100% - 110px);
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--glass-float);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 40%);
+  color: var(--text);
+  font-size: 12px;
+  translate: -50% 0;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.drawing-menu button {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.drawing-menu button:hover:not(:disabled) {
+  background: var(--bg-active);
+}
+
+.drawing-menu button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.drawing-menu form,
+.drawing-template {
+  display: flex;
+  gap: 6px;
+}
+
+.drawing-menu form input,
+.drawing-template button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.drawing-menu form input {
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+}
+
+.drawing-template button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drawing-template i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.drawing-levels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px 8px;
+}
+
+.drawing-levels label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}

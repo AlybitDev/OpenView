@@ -1,4 +1,5 @@
 import type { DrawingStore } from '../data/drawingStore'
+import { templateStore } from '../data/templateStore'
 import { formatAdaptive, formatPrice } from '../lib/format'
 import { heikinAshi, type ChartType } from './chartTypes'
 import { barInterval, distance, indexToTime, timeToIndex } from './drawing/geometry'
@@ -287,7 +288,7 @@ export class ChartController {
   }
 
   /** `amend` folds the change into the previous undo step, for typing. */
-  patchSelected(patch: Partial<Pick<Drawing, 'color' | 'width' | 'style' | 'text' | 'locked'>>, amend = false): void {
+  patchSelected(patch: Partial<Pick<Drawing, 'color' | 'width' | 'style' | 'text' | 'locked' | 'levels'>>, amend = false): void {
     const next = this.drawings.map((d) => (d.id === this.selected ? { ...d, ...patch } : d))
     if (amend) this.store.amend(this.data.symbol, next)
     else this.replace(next)
@@ -549,7 +550,8 @@ export class ChartController {
       })
       points = tool.complete(handles, env).map((p) => ({ time: indexToTime(p.index, this.data.candles), price: p.price }))
     }
-    const drawing = newDrawing(draft.kind, points, crypto.randomUUID())
+    // The user's default look for this tool, if one was saved.
+    const drawing = { ...newDrawing(draft.kind, points, crypto.randomUUID()), ...templateStore.get(draft.kind).byDefault }
     this.draft = null
     this.replace([...this.drawings, drawing])
     this.select(drawing.id)
