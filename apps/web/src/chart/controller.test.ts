@@ -179,3 +179,36 @@ describe('ChartController views', () => {
     expect(events.onModes).toHaveBeenLastCalledWith({ auto: true, log: true })
   })
 })
+
+describe('ChartController price coordinates', () => {
+  const offset = (controller: ChartController, top: number) => {
+    const { host } = controller as unknown as { host: { getBoundingClientRect: () => unknown } }
+    host.getBoundingClientRect = () => ({ left: 0, top })
+  }
+
+  it('round-trips between page position and price, on linear and log scales', () => {
+    const { controller } = setup()
+    offset(controller, 50)
+    for (const log of [false, true]) {
+      if (log) controller.toggleLog()
+      const y = controller.priceToPixel(100)
+      expect(y).not.toBeNull()
+      expect(controller.pixelToPrice((y ?? 0) + 50)).toBeCloseTo(100, 6)
+    }
+  })
+
+  it('hides prices outside the price pane and clamps the pointer into it', () => {
+    const { controller } = setup({ studies: [{ id: 'rsi', label: 'RSI', color: '#000000', values: [] }] })
+    expect(controller.priceToPixel(1_000_000)).toBeNull()
+    for (const clientY of [-500, 5000]) {
+      const price = controller.pixelToPrice(clientY) ?? 0
+      expect(controller.priceToPixel(price)).not.toBeNull()
+    }
+  })
+
+  it('has no answer without candles', () => {
+    const { controller } = setup({ candles: [] })
+    expect(controller.priceToPixel(100)).toBeNull()
+    expect(controller.pixelToPrice(100)).toBeNull()
+  })
+})

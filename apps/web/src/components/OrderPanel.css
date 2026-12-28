@@ -1,0 +1,135 @@
+.order-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.order-title small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.order-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  overflow-y: auto;
+}
+
+.order-form .segmented {
+  flex: 0 0 auto;
+}
+
+.order-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.order-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.order-side.is-buy {
+  text-align: right;
+}
+
+.order-side b {
+  font-size: 15px;
+}
+
+.order-side.is-buy[aria-pressed='true'],
+.order-submit.is-buy {
+  border-color: var(--focus);
+  background: var(--focus);
+  color: #fff;
+}
+
+.order-side.is-sell[aria-pressed='true'],
+.order-submit.is-sell {
+  border-color: var(--down);
+  background: var(--down);
+  color: #fff;
+}
+
+.order-field,
+.order-bracket {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.order-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.order-input {
+  width: 140px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  text-align: right;
+}
+
+.order-info {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.order-info dd {
+  margin: 0;
+  color: var(--text);
+  text-align: right;
+}
+
+.order-submit {
+  padding: 11px;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.order-submit:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.order-message,
+.order-note {
+  margin: 0;
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.order-note {
+  color: var(--text-dim);
+}

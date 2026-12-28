@@ -10,7 +10,12 @@ import {
 import { PRESET_INTERVAL, type RangePreset } from './chart/ranges'
 import { isChartType, type ChartType } from './chart/chartTypes'
 import type { ChartController, MagnetMode, Tool } from './chart/controller'
+import { AccountPanel } from './components/AccountPanel'
 import { AlertsPanel } from './components/AlertsPanel'
+import { OrderPanel } from './components/OrderPanel'
+import { usePaperAccount, usePaperFeed } from './hooks/usePaperTrading'
+import { announceFills } from './trading/announce'
+import type { Side } from './trading/engine'
 import { ChartFooter } from './components/ChartFooter'
 import { ChartPane, type PaneSnapshot, type RangeCommand } from './components/ChartPane'
 import { IndicatorSettingsDialog } from './components/IndicatorSettingsDialog'
@@ -709,6 +714,28 @@ export default function App() {
     setAlerts((current) => current.filter((alert) => alert.id !== id))
   }
 
+  // The active chart first; every pane keeps its own stream as well.
+  usePaperFeed(
+    [symbol, ...panes.map((pane) => pane.symbol)],
+    new Set(panes.map((pane) => `${pane.symbol}:${pane.interval}`)).size,
+  )
+  const [orderSide, setOrderSide] = useState<Side>('buy')
+  function openOrder(side: Side) {
+    setOrderSide(side)
+    setPanel('trade')
+  }
+
+  // Fills can happen while nobody is looking at the account.
+  const fills = usePaperAccount().fills
+  const announced = useRef(fills[0]?.id)
+  useEffect(() => {
+    const message = announceFills(fills, announced.current)
+    announced.current = fills[0]?.id
+    // A fill is the external event driving this effect.
+    // oxlint-disable-next-line react/set-state-in-effect
+    if (message) setAgentNotice((current) => ({ id: (current?.id ?? 0) + 1, message }))
+  }, [fills])
+
   const layout = layoutForCount(panes.length as LayoutCount)
 
   return (
@@ -810,6 +837,7 @@ export default function App() {
                 onRangeApplied={handleRangeApplied}
                 onReplayChange={handleReplayChange}
                 onController={handleController}
+                onTrade={openOrder}
                 onToolDone={() => {
                   if (!keepDrawing) setTool('cursor')
                 }}
@@ -826,6 +854,8 @@ export default function App() {
               onRange={handleRange}
             />
           )}
+
+          <AccountPanel onSelectSymbol={handleSymbol} />
         </div>
 
         {panel !== null && (
@@ -836,6 +866,17 @@ export default function App() {
             onPointerDown={startResize}
             onResizeBy={resizeBy}
             onResizeTo={resizeTo}
+          />
+        )}
+
+        {panel === 'trade' && (
+          <OrderPanel
+            key={symbol}
+            symbol={symbol}
+            side={orderSide}
+            onSide={setOrderSide}
+            width={panelWidth}
+            onClose={() => setPanel(null)}
           />
         )}
 
@@ -917,6 +958,7 @@ export default function App() {
             onWatchlist={() => setPanel('watchlist')}
             onAlerts={() => setPanel('alerts')}
             onObjects={() => setPanel('objects')}
+            onTrade={() => setPanel('trade')}
             onIndicators={openIndicatorSettings}
             onDrawings={() => setToolRailOpen(true)}
             onFullscreen={toggleFullscreen}

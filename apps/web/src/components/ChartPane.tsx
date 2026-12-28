@@ -24,6 +24,7 @@ import { ChartLegend } from './ChartLegend'
 import { ChartSurface } from './ChartSurface'
 import { DrawingToolbar } from './DrawingToolbar'
 import { Icon } from './Icon'
+import { TradeOverlay } from './TradeOverlay'
 import './ChartPane.css'
 
 /** Older bars fetched when the user scrolls to the start of the series. */
@@ -96,6 +97,7 @@ interface ChartPaneProps {
   onReplayChange: (paneId: string, replaying: boolean) => void
   onController: (paneId: string, controller: ChartController | null) => void
   onToolDone: () => void
+  onTrade: (side: 'buy' | 'sell') => void
 }
 
 /**
@@ -125,6 +127,7 @@ export function ChartPane({
   onReplayChange,
   onController,
   onToolDone,
+  onTrade,
 }: ChartPaneProps) {
   const { candles, loading, loadingHistory, error, stream, loadOlderUntil, cancelHistory, reload } =
     useCandles({
@@ -369,6 +372,10 @@ export function ChartPane({
         <DrawingToolbar drawing={selection} controller={controller} />
       )}
 
+      {controller && !replay && shown.length > 0 && (
+        <TradeOverlay symbol={symbol} controller={controller} />
+      )}
+
       {shown.length > 0 && (
         <ChartLegend
           symbol={symbol}
@@ -380,6 +387,7 @@ export function ChartPane({
           exchangeLabel={exchangeLabel}
           replay={replay !== null}
           compact={compact}
+          onTrade={replay ? undefined : onTrade}
         />
       )}
 

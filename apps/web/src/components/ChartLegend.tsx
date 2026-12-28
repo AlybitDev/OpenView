@@ -1,11 +1,12 @@
-import { CoinLogo } from './CoinLogo'
 import type { Candle, Interval } from '@openview/shared'
+import { usePaperPrices } from '../hooks/usePaperTrading'
 import { legendRows } from '../chart/indicatorCatalog'
 import { valueAt } from '../chart/indicators'
 import type { OverlaySeries } from '../chart/render'
 import { describeSymbol } from '../data/symbols'
 import type { StreamStatus } from '../hooks/useCandles'
-import { formatCompact, formatPercent, formatPrice, formatSignedPrice } from '../lib/format'
+import { formatAdaptive, formatCompact, formatPercent, formatPrice, formatSignedPrice } from '../lib/format'
+import { CoinLogo } from './CoinLogo'
 import './ChartLegend.css'
 
 interface ChartLegendProps {
@@ -20,6 +21,8 @@ interface ChartLegendProps {
   exchangeLabel: string
   /** Replaying history: the series is frozen and the live badge would lie. */
   replay?: boolean
+  /** Opens the order panel; absent where trading is not offered. */
+  onTrade?: (side: 'buy' | 'sell') => void
   /** Small panes hide the verbose readouts. */
   compact?: boolean
 }
@@ -56,10 +59,12 @@ export function ChartLegend({
   status,
   overlays,
   exchangeLabel,
+  onTrade,
   replay = false,
   compact = false,
 }: ChartLegendProps) {
   const info = describeSymbol(symbol)
+  const price = usePaperPrices()[info.symbol]
   const change = candle ? candle.close - candle.open : 0
   const changePercent = candle && candle.open !== 0 ? (change / candle.open) * 100 : 0
   const tone = change >= 0 ? 'is-up' : 'is-down'
@@ -126,6 +131,17 @@ export function ChartLegend({
       {candle && (
         <div className="legend-volume">
           Vol · {info.base} {formatCompact(candle.volume)}
+        </div>
+      )}
+
+      {onTrade && candle && (
+        <div className="quick-trade" role="group" aria-label="Paper trade">
+          {(['sell', 'buy'] as const).map((side) => (
+            <button key={side} type="button" className={`is-${side}`} onClick={() => onTrade(side)}>
+              <b>{price === undefined ? '—' : formatAdaptive(price)}</b>
+              {side}
+            </button>
+          ))}
         </div>
       )}
 

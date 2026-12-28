@@ -108,6 +108,8 @@ export class ChartController {
   private reveals = new Map<string, { delay: number; start: number | null }>()
   private smoothCache: { source: readonly Candle[]; result: Candle[] } | null = null
   private frame = 0
+  private paintedExtent: PriceExtent | null = null
+  private readonly painted = new Set<() => void>()
   private baseDirty = true
   private momentum = 0
   private readonly cleanup: (() => void)[] = []
@@ -308,6 +310,30 @@ export class ChartController {
     else if (key === '-') this.zoomBy(1 / 0.85)
     else return false
     return true
+  }
+
+  /** Called after each repaint, for what is laid over the canvas. */
+  onPaint(listener: () => void): () => void {
+    this.painted.add(listener)
+    return () => this.painted.delete(listener)
+  }
+
+  /** Height of a price on screen, or null when it is outside the price pane. */
+  priceToPixel(price: number): number | null {
+    if (this.data.candles.length === 0 || this.height < 2) return null
+    // The scale as last painted: fitting it again scans every visible value.
+    const y = this.env(this.paintedExtent ?? this.extent()).y(price)
+    const { main } = this
+    return y >= main.y && y <= main.y + main.height ? y : null
+  }
+
+  /** The price under a pointer's page position, kept within the price pane. */
+  pixelToPrice(clientY: number): number | null {
+    if (this.data.candles.length === 0) return null
+    const { main } = this
+    // Inset by a pixel, so a line dragged to the edge stays on screen.
+    const y = clamp(this.local({ clientX: 0, clientY }).y, main.y + 1, main.y + main.height - 1)
+    return this.env().price(y)
   }
 
   /** The chart as currently shown, for a screenshot. */
@@ -829,6 +855,7 @@ export class ChartController {
   // ——— painting ———
 
   private invalidate(base = true): void {
+    if (base) this.paintedExtent = null
     this.baseDirty ||= base
     if (this.frame) return
     this.frame = requestAnimationFrame(() => {
@@ -840,9 +867,11 @@ export class ChartController {
   private paint(): void {
     if (this.width < 2 || this.height < 2) return
     const extent = this.extent()
+    this.paintedExtent = extent
     if (this.baseDirty) this.paintBase(extent)
     this.baseDirty = false
     this.paintTop(extent)
+    for (const listener of this.painted) listener()
   }
 
   private context(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {

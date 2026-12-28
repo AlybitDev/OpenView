@@ -13,6 +13,7 @@ const ITEMS: readonly { icon: IconName; label: string; panel: SidePanelId }[] = 
   { icon: 'note', label: 'Watchlist', panel: 'watchlist' },
   { icon: 'clock', label: 'Alerts', panel: 'alerts' },
   { icon: 'layers', label: 'Object tree', panel: 'objects' },
+  { icon: 'trade', label: 'Order panel', panel: 'trade' },
 ]
 
 export function RightRail({ panel, onPanel }: RightRailProps) {

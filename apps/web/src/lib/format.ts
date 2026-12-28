@@ -54,7 +54,9 @@ export function formatPrice(value: number): string {
 
 /** Signed absolute move, for the OHLC line: `+65.87`, `-9.75`. */
 export function formatSignedPrice(value: number): string {
-  return `${value > 0 ? '+' : ''}${formatPrice(value)}`
+  // A hair below zero would read as "-0.00".
+  const shown = Math.abs(value) < 0.005 ? 0 : value
+  return `${shown > 0 ? '+' : ''}${formatPrice(shown)}`
 }
 
 /**

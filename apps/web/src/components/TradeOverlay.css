@@ -1,0 +1,165 @@
+.trade-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.trade-line {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 0;
+  border-top: 1px dashed var(--line);
+  --line: var(--focus);
+}
+
+.trade-line.is-sell,
+.trade-line.is-loss {
+  --line: var(--down);
+}
+
+.trade-line.is-profit {
+  --line: var(--up);
+}
+
+.trade-tag {
+  position: absolute;
+  top: -11px;
+  right: 130px;
+  display: flex;
+  align-items: stretch;
+  height: 21px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.trade-tag > * {
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.trade-tag > .trade-handle {
+  border-left: 0;
+  background: var(--line);
+  color: #fff;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.trade-tag > button {
+  cursor: pointer;
+}
+
+.trade-tag > button:not(.trade-handle):hover {
+  background: var(--bg-active);
+}
+
+.trade-tag > button.trade-handle {
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+/* Over the price axis, as the price tags are. */
+.trade-price {
+  position: absolute;
+  top: -9px;
+  right: 1px;
+  width: 74px;
+  height: 18px;
+  padding-left: 7px;
+  background: var(--line);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.trade-error {
+  position: absolute;
+  bottom: 34px;
+  left: 50%;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--down);
+  color: #fff;
+  font-size: 12px;
+  translate: -50% 0;
+}
+
+/* Buy and sell at the market, under the legend. */
+.quick-trade {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  pointer-events: auto;
+}
+
+.quick-trade button {
+  display: flex;
+  min-width: 74px;
+  flex-direction: column;
+  padding: 4px 10px;
+  border: 1px solid;
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.quick-trade b {
+  font-size: 12.5px;
+  letter-spacing: 0;
+}
+
+.quick-trade .is-sell {
+  border-color: var(--down);
+  color: var(--down);
+}
+
+.quick-trade .is-buy {
+  border-color: var(--focus);
+  color: var(--focus);
+}
+
+.quick-trade button:hover {
+  color: #fff;
+}
+
+.quick-trade .is-sell:hover {
+  background: var(--down);
+}
+
+.quick-trade .is-buy:hover {
+  background: var(--focus);
+}
+
+/* Fingers need bigger and separate targets. */
+@media (pointer: coarse) {
+  .trade-tag {
+    top: -18px;
+    right: 90px;
+    gap: 8px;
+    height: 36px;
+  }
+
+  .trade-tag > button {
+    justify-content: center;
+    min-width: 36px;
+  }
+}

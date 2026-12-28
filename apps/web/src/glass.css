@@ -47,6 +47,7 @@ body {
 .side-panel,
 .chart-pane,
 .chart-footer,
+.account-panel,
 .mobile-nav {
   border: 1px solid var(--glass-edge);
   border-radius: var(--glass-radius);

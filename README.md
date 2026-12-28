@@ -78,6 +78,10 @@ Early. Live crypto data, drawing tools, indicators, layouts and the assistant wo
 | Measure | `Shift`+click twice |
 | Copy, paste, delete, undo | `Ctrl+C`, `Ctrl+V`, `Del`, `Ctrl+Z` |
 
+## Paper trading
+
+Trade with simulated money from the Buy and Sell buttons on the chart or the order panel: market, limit and stop orders, take profit and stop loss, leverage and commission. Positions and orders are lines on the chart (working orders, take profit and stop loss can be dragged), and the panel below lists them with your balance and history. The account is stored in your browser. Orders fill from live prices only while OpenView is open, and nothing is ever sent to an exchange.
+
 ## Charts and indicators
 
 Candles, hollow candles, bars, Heikin Ashi, line, markers, step, area, HLC area, baseline, columns and high-low. Over 30 indicators: eight moving averages; Supertrend, Ichimoku, Parabolic SAR, ADX/DMI and Aroon; RSI, Stochastic, Stochastic RSI, MACD, CCI, Williams %R, Momentum, ROC, Awesome Oscillator and TRIX; Bollinger, Keltner and Donchian bands, ATR and standard deviation; volume, VWAP, OBV, MFI, accumulation/distribution and Chaikin money flow. The Indicators button searches them; add as many copies as you like (up to 20 in all), each with its own settings and colour. Timeframes from 1 minute to 1 week; the range buttons pick a fitting timeframe. The camera button saves the chart as a PNG. The sun/moon button switches between dark glass and white glass.
