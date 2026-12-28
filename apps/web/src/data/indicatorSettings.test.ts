@@ -23,14 +23,20 @@ function memoryStorage(saved?: string): StorageLike {
 describe('indicator list', () => {
   it('keeps several copies with their own ids, settings and colours', () => {
     let list = addIndicator(addIndicator([], 'ema', { params: { period: 20 } }), 'ema', { params: { period: 200 } })
-    expect(list.map((i) => [i.id, i.params.period])).toEqual([
-      ['ema-1', 20],
-      ['ema-2', 200],
-    ])
-    expect(list[0]?.color).not.toBe(list[1]?.color)
-    list = updateIndicator(removeIndicator(list, 'ema-1'), 'ema-2', { params: { period: 0 }, color: 'red' })
-    expect(list).toEqual([expect.objectContaining({ params: { period: 200 } })])
-    expect(addIndicator(list, 'ema').map((i) => i.id)).toEqual(['ema-2', 'ema-1'])
+    const [first, second] = list
+    expect(list.map((i) => i.params.period)).toEqual([20, 200])
+    expect(first?.color).not.toBe(second?.color)
+    list = updateIndicator(removeIndicator(list, first?.id ?? ''), second?.id ?? '', {
+      params: { period: 0 },
+      color: 'red',
+    })
+    expect(list).toEqual([expect.objectContaining({ id: second?.id, params: { period: 200 } })])
+  })
+
+  it('never hands out an id twice', () => {
+    const [removed] = addIndicator([], 'ema')
+    const [added] = addIndicator([], 'ema')
+    expect(added?.id).not.toBe(removed?.id)
   })
 
   it('stops at the limit', () => {
@@ -41,6 +47,19 @@ describe('indicator list', () => {
 })
 
 describe('indicator storage', () => {
+  it('leaves what an earlier version saved untouched', () => {
+    const old = '{"sma":{"enabled":true,"period":10}}'
+    const storage = memoryStorage(old)
+    saveIndicatorSettings(storage, loadIndicatorSettings(storage))
+    expect(storage.getItem('openview:indicators')).toBe(old)
+  })
+
+  it('does not rename an indicator for entries beyond the limit', () => {
+    const entries = Array.from({ length: MAX_INDICATORS }, (_, i) => ({ type: 'ema', id: `ema-${i}` }))
+    const saved = JSON.stringify([...entries, { type: 'rsi', id: 'discarded' }])
+    expect(loadIndicatorSettings(memoryStorage(saved)).map((i) => i.id)).toEqual(entries.map((e) => e.id))
+  })
+
   it('round-trips the list, including an emptied one', () => {
     for (const list of [addIndicator(defaultIndicatorSettings(), 'macd', { params: { fast: 8 } }), []]) {
       const storage = memoryStorage()

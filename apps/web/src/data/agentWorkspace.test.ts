@@ -69,7 +69,7 @@ describe('runWorkspaceAction', () => {
 
   it('refuses a grid size and settings the app does not allow', () => {
     expect(() => runWorkspaceAction('set_layout', { count: 17 }, app())).toThrow('not 17')
-    for (const add of [{ type: 'rsi', params: { period: 0 } }, { type: 'rsi', params: { fast: 3 } }, { type: 'nope' }]) {
+    for (const add of [{ type: 'rsi', params: { period: 0 } }, { type: 'rsi', params: { fast: 3 } }, { type: 'nope' }, { type: 'rsi', params: 21 }, { type: 'rsi', params: [] }]) {
       expect(() => runWorkspaceAction('set_indicators', { add: [add] }, app())).toThrow()
     }
   })
@@ -79,12 +79,9 @@ describe('runWorkspaceAction', () => {
     target.setIndicators = vi.fn((next) => void (target.indicators = next))
     const add = [9, 21].map((period) => ({ type: 'ema', params: { period } }))
     runWorkspaceAction('set_indicators', { add }, target)
-    runWorkspaceAction('set_indicators', { update: [{ id: 'ema-2', params: { period: 200 } }] }, target)
-    expect(target.indicators.map((i) => [i.id, i.params.period])).toEqual([
-      ['volume-1', undefined],
-      ['ema-1', 9],
-      ['ema-2', 200],
-    ])
+    const id = target.indicators[2]?.id
+    runWorkspaceAction('set_indicators', { update: [{ id, params: { period: 200 } }] }, target)
+    expect(target.indicators.map((i) => i.params.period)).toEqual([undefined, 9, 200])
     runWorkspaceAction('set_indicators', { remove: ['ema'] }, target)
     expect(target.indicators.map((i) => i.id)).toEqual(['volume-1'])
   })

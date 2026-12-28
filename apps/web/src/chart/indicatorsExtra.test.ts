@@ -64,6 +64,41 @@ describe('trend and momentum', () => {
   })
 })
 
+describe('edge cases', () => {
+  it('reads a flat decimal window as zero', () => {
+    const flat = Array.from({ length: 20 }, () => bar(0.1, 0.1, 0.1))
+    expect(x.cci(flat, 20).at(-1)).toBe(0)
+  })
+
+  it('never lets the SAR factor exceed its maximum', () => {
+    const bars = [[10, 8, 9], [12, 9, 11], [14, 11, 13], [10, 7, 8], [9, 8, 8.5], [9, 8, 8.5]].map(
+      ([high, low, close]) => bar(close as number, high, low),
+    )
+    expect(x.psar(bars, 0.02, 0.001).at(-1)).toBeCloseTo(13.993, 3)
+  })
+
+  it('finds rolling extremes as a full scan would', () => {
+    const wavy = Array.from({ length: 200 }, (_, i) => bar(100 + Math.round(10 * Math.sin(i * 1.7)) + (i % 7)))
+    const { upper, lower } = x.donchian(wavy, 13)
+    const { up } = x.aroon(wavy, 13)
+    for (let i = 13; i < wavy.length; i += 1) {
+      const window = wavy.slice(i - 12, i + 1)
+      expect(upper[i]).toBe(Math.max(...window.map((c) => c.high)))
+      expect(lower[i]).toBe(Math.min(...window.map((c) => c.low)))
+      const highs = wavy.slice(i - 13, i + 1).map((c) => c.high)
+      expect(up[i]).toBeCloseTo((100 * highs.lastIndexOf(Math.max(...highs))) / 13, 10)
+    }
+  })
+
+  it('draws the chosen colour, and leaves bars two-toned until one is chosen', () => {
+    const build = (type: 'supertrend' | 'ao', color: string) =>
+      buildIndicators(rising, [{ id: 'a', type, color, params: { period: 10, factor: 3, fast: 5, slow: 34 } }])
+    expect(build('supertrend', '#ffffff').overlays[0]?.color).toBe('#ffffff')
+    expect(build('ao', '#ffffff').studies[0]?.tint).toBe('#ffffff')
+    expect(build('ao', definition('ao').color).studies[0]?.tint).toBeUndefined()
+  })
+})
+
 describe('volume', () => {
   const candles = [bar(10, 11, 9, 5), bar(11, 11, 9, 7), bar(10, 12, 10, 3)]
 

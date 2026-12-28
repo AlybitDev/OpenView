@@ -131,7 +131,7 @@ export const INDICATORS = {
     params: [period(10, 'period', 'ATR period'), factor(3, 'factor', 'Factor')],
     compute(candles, p) {
       const { up, down } = more.supertrend(candles, p.period as number, p.factor as number)
-      return { lines: [{ key: 'up', values: up, color: UP }, { key: 'down', values: down, color: DOWN }] }
+      return { lines: [{ key: 'up', values: up }, { key: 'down', values: down, color: DOWN }] }
     },
   },
   ichimoku: {
@@ -150,7 +150,7 @@ export const INDICATORS = {
       const c = more.ichimoku(candles, p.conversion as number, p.base as number, p.span as number, p.shift as number)
       return {
         lines: [
-          { key: 'conversion', label: 'conversion', values: c.conversion, color: '#2962ff' },
+          { key: 'conversion', label: 'conversion', values: c.conversion },
           { key: 'base', label: 'base', values: c.base, color: '#b71c1c' },
           { key: 'spanA', label: 'span A', values: c.spanA, color: UP },
           { key: 'spanB', label: 'span B', values: c.spanB, color: DOWN, fillTo: 'spanA' },
@@ -405,6 +405,8 @@ export function buildIndicators(
     const output = compute(candles, indicator.params)
     const label = indicatorLabel(indicator)
     const color = (line: IndicatorLine) => line.color ?? indicator.color
+    // Bars keep their rising and falling colours until another one is picked.
+    const tint = indicator.color === definition(indicator.type).color ? {} : { tint: indicator.color }
 
     if (place === 'price') {
       for (const line of output.lines) {
@@ -434,6 +436,7 @@ export function buildIndicators(
       ...(output.domain ? { domain: output.domain } : {}),
       ...(output.guides ? { guides: output.guides } : {}),
       ...(place === 'volume' ? { bars: true, onPrice: true } : {}),
+      ...tint,
     })
   }
   return { overlays, studies }

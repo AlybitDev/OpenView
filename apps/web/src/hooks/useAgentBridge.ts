@@ -25,7 +25,7 @@ export function useAgentBridge(chart: AgentChart, app: AgentApp): void {
 
   useEffect(() => {
     const client = AGENT_CLIENT_ID
-    const source = new EventSource(`/api/agent/stream?client=${client}&v=2`)
+    const source = new EventSource(`/api/agent/stream?client=${client}&v=3`)
     // With several tabs, commands go to the one the user touched last.
     const focus = () => post('/api/agent/focus', { client })
     source.onopen = () => {

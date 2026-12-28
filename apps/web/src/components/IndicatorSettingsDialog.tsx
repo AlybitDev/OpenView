@@ -135,7 +135,14 @@ export function IndicatorSettingsDialog({
             <h3>On the chart ({settings.length})</h3>
             {settings.length === 0 && <p className="indicator-dialog-note">Pick an indicator to add it.</p>}
             {settings.map((indicator) => (
-              <ActiveIndicator key={indicator.id} indicator={indicator} settings={settings} onChange={onChange} />
+              <ActiveIndicator
+                key={indicator.id}
+                indicator={indicator}
+                settings={settings}
+                onChange={onChange}
+                // The focused button goes with its row; keep focus in the dialog.
+                onRemoved={() => dialogRef.current?.focus()}
+              />
             ))}
             {full && <p className="indicator-dialog-note">The chart holds {MAX_INDICATORS}. Remove one to add more.</p>}
           </div>
@@ -149,10 +156,12 @@ function ActiveIndicator({
   indicator,
   settings,
   onChange,
+  onRemoved,
 }: {
   indicator: Indicator
   settings: IndicatorSettings
   onChange: (settings: IndicatorSettings) => void
+  onRemoved: () => void
 }): ReactElement {
   const label = indicatorLabel(indicator)
   return (
@@ -169,7 +178,10 @@ function ActiveIndicator({
           type="button"
           className="indicator-dialog-close"
           aria-label={`Remove ${label}`}
-          onClick={() => onChange(removeIndicator(settings, indicator.id))}
+          onClick={() => {
+            onChange(removeIndicator(settings, indicator.id))
+            onRemoved()
+          }}
         >
           <Icon name="close" size={14} />
         </button>

@@ -33,7 +33,7 @@ interface TopBarProps {
   exchange: ExchangeSummary
   onSymbol: (symbol: string) => void
   onInterval: (interval: Interval) => void
-  onIndicatorSettings: () => void
+  onIndicatorSettings: (opener?: HTMLElement) => void
   onUndo: () => void
   onRedo: () => void
   onFullscreen: () => void
@@ -323,9 +323,9 @@ export function TopBar({
           type="button"
           className="topbar-action topbar-wide"
           aria-haspopup="dialog"
-          onClick={() => {
+          onClick={(event) => {
             setMenu(null)
-            onIndicatorSettings()
+            onIndicatorSettings(event.currentTarget)
           }}
         >
           <Icon name="indicator" size={18} />

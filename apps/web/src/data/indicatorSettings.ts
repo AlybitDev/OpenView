@@ -10,7 +10,9 @@ export type IndicatorSettings = Indicator[]
 
 export const MAX_INDICATORS = 20
 
-const STORAGE_KEY = 'openview:indicators'
+const STORAGE_KEY = 'openview:indicators:v2'
+/** Written by earlier versions. Read once, never changed, so going back works. */
+const LEGACY_KEY = 'openview:indicators'
 const COLORS = ['#2962ff', '#f0b90b', '#e879f9', '#22d3ee', '#a3e635', '#fb923c', '#f472b6', '#34d399']
 
 export interface StorageLike {
@@ -34,10 +36,12 @@ function readParams(type: IndicatorType, raw: unknown, base: Record<string, numb
   )
 }
 
-function nextId(list: IndicatorSettings, type: IndicatorType): string {
-  let count = 1
-  while (list.some((indicator) => indicator.id === `${type}-${count}`)) count += 1
-  return `${type}-${count}`
+/**
+ * Ids are never handed out twice, so a reference the assistant holds cannot
+ * land on a later copy, or on another tab's. (randomUUID needs HTTPS.)
+ */
+function newId(type: IndicatorType): string {
+  return `${type}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 /** Adds a copy; a second one of a type gets its own colour. */
@@ -50,7 +54,7 @@ export function addIndicator(
   const copies = list.filter((indicator) => indicator.type === type).length
   const fallback = copies === 0 ? definition(type).color : (COLORS[(copies - 1) % COLORS.length] as string)
   const added: Indicator = {
-    id: nextId(list, type),
+    id: newId(type),
     type,
     params: readParams(type, options.params, {}),
     color: isColor(options.color) ? options.color : fallback,
@@ -80,13 +84,13 @@ export function updateIndicator(
 }
 
 export function defaultIndicatorSettings(): IndicatorSettings {
-  return addIndicator([], 'volume')
+  return addIndicator([], 'volume').map((indicator) => ({ ...indicator, id: 'volume-1' }))
 }
 
 /** Reads the list, or the on/off settings older versions saved. */
 export function loadIndicatorSettings(storage: StorageLike): IndicatorSettings {
   try {
-    const raw = storage.getItem(STORAGE_KEY)
+    const raw = storage.getItem(STORAGE_KEY) ?? storage.getItem(LEGACY_KEY)
     if (!raw) return defaultIndicatorSettings()
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) return defaultIndicatorSettings()
@@ -95,6 +99,7 @@ export function loadIndicatorSettings(storage: StorageLike): IndicatorSettings {
     if (Array.isArray(parsed)) {
       let list: IndicatorSettings = []
       for (const entry of parsed as (Partial<Indicator> | null)[]) {
+        if (list.length >= MAX_INDICATORS) break
         if (!entry || !known(entry.type)) continue
         list = addIndicator(list, entry.type, entry)
         const added = list.at(-1)

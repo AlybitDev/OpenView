@@ -660,9 +660,10 @@ export default function App() {
     else replayingRef.current.delete(paneId)
   }, [])
 
-  function openIndicatorSettings() {
+  function openIndicatorSettings(opener?: HTMLElement) {
     // A menu item is gone once its popover closes, so prefer the menu's button.
     indicatorOpenerRef.current =
+      opener ??
       document.querySelector<HTMLElement>('[data-popover-trigger][aria-expanded="true"]') ??
       (document.activeElement as HTMLElement | null)
     setIndicatorDialog(true)

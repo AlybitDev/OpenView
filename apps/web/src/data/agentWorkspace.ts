@@ -204,6 +204,9 @@ function checkSettings(type: IndicatorType, change: Args): void {
     throw new Error('color must look like #2962ff')
   }
   if (params === undefined) return
+  if (typeof params !== 'object' || params === null || Array.isArray(params)) {
+    throw new Error('params must be an object')
+  }
   const fields = definition(type).params
   for (const [key, value] of Object.entries(params as Args)) {
     const field = fields.find((candidate) => candidate.key === key)

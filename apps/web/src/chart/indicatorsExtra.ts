@@ -2,6 +2,20 @@
 import { atr, ema, rsi, sma, type Series } from './indicators'
 import type { Candle } from './types'
 
+interface Bands {
+  upper: Series
+  middle: Series
+  lower: Series
+}
+
+interface Cloud {
+  conversion: Series
+  base: Series
+  spanA: Series
+  spanB: Series
+  lagging: Series
+}
+
 const blank = (length: number): Series => Array.from({ length }, () => null)
 
 /** Runs `calculate` over the part of a series that has values, keeping alignment. */
@@ -19,16 +33,31 @@ function combine(a: Series, b: Series, join: (x: number, y: number) => number): 
   })
 }
 
-function highest(candles: readonly Candle[], index: number, period: number): number {
-  let value = -Infinity
-  for (let i = index - period + 1; i <= index; i += 1) value = Math.max(value, candles[i]?.high ?? value)
-  return value
+/**
+ * For each bar, where the extreme of the last `period` bars sits (the latest of
+ * equals). A queue of candidates keeps this linear however long the window is.
+ */
+function extremeAt(values: readonly number[], period: number, beats: (a: number, b: number) => boolean): number[] {
+  const queue: number[] = []
+  let head = 0
+  return values.map((value, i) => {
+    while (queue.length > head && !beats(values[queue.at(-1) as number] as number, value)) queue.pop()
+    queue.push(i)
+    if ((queue[head] as number) <= i - period) head += 1
+    return queue[head] as number
+  })
 }
 
-function lowest(candles: readonly Candle[], index: number, period: number): number {
-  let value = Infinity
-  for (let i = index - period + 1; i <= index; i += 1) value = Math.min(value, candles[i]?.low ?? value)
-  return value
+const above = (a: number, b: number) => a > b
+const below = (a: number, b: number) => a < b
+
+/** Highest high and lowest low of each full window. */
+function channel(candles: readonly Candle[], period: number): { high: Series; low: Series } {
+  const highs = candles.map((c) => c.high)
+  const lows = candles.map((c) => c.low)
+  const pick = (values: number[], beats: (a: number, b: number) => boolean): Series =>
+    extremeAt(values, period, beats).map((at, i) => (i < period - 1 ? null : (values[at] as number)))
+  return { high: pick(highs, above), low: pick(lows, below) }
 }
 
 const typical = (c: Candle) => (c.high + c.low + c.close) / 3
@@ -119,9 +148,11 @@ export function supertrend(candles: readonly Candle[], period: number, factor: n
 }
 
 /** The span lines run `shift` bars past the last candle, the lagging line stops short. */
-export function ichimoku(candles: readonly Candle[], conversion: number, base: number, span: number, shift: number) {
-  const middle = (period: number): Series =>
-    candles.map((_, i) => (i < period - 1 ? null : (highest(candles, i, period) + lowest(candles, i, period)) / 2))
+export function ichimoku(candles: readonly Candle[], conversion: number, base: number, span: number, shift: number): Cloud {
+  const middle = (period: number): Series => {
+    const { high, low } = channel(candles, period)
+    return combine(high, low, (h, l) => (h + l) / 2)
+  }
   const conversionLine = middle(conversion)
   const baseLine = middle(base)
   return {
@@ -141,7 +172,8 @@ export function psar(candles: readonly Candle[], step: number, max: number): Ser
   let rising = second.close >= first.close
   let stop = rising ? first.low : first.high
   let extreme = rising ? first.high : first.low
-  let factor = step
+  const start = Math.min(step, max)
+  let factor = start
   for (let i = 1; i < candles.length; i += 1) {
     const candle = candles[i] as Candle
     const before = candles[i - 1] as Candle
@@ -153,7 +185,7 @@ export function psar(candles: readonly Candle[], step: number, max: number): Ser
       rising = !rising
       stop = extreme
       extreme = rising ? candle.high : candle.low
-      factor = step
+      factor = start
     } else if (rising ? candle.high > extreme : candle.low < extreme) {
       extreme = rising ? candle.high : candle.low
       factor = Math.min(max, factor + step)
@@ -188,20 +220,15 @@ export function dmi(candles: readonly Candle[], period: number): { plus: Series;
 
 /** How recently the highest high and lowest low happened, 0..100. */
 export function aroon(candles: readonly Candle[], period: number): { up: Series; down: Series } {
-  const since = (index: number, better: (a: Candle, b: Candle) => boolean): number => {
-    let at = index
-    for (let i = index - 1; i >= index - period; i -= 1) {
-      if (better(candles[i] as Candle, candles[at] as Candle)) at = i
-    }
-    return (100 * (period - (index - at))) / period
-  }
+  const since = (values: number[], beats: (a: number, b: number) => boolean): Series =>
+    extremeAt(values, period + 1, beats).map((at, i) => (i < period ? null : (100 * (period - (i - at))) / period))
   return {
-    up: candles.map((_, i) => (i < period ? null : since(i, (a, b) => a.high > b.high))),
-    down: candles.map((_, i) => (i < period ? null : since(i, (a, b) => a.low < b.low))),
+    up: since(candles.map((c) => c.high), above),
+    down: since(candles.map((c) => c.low), below),
   }
 }
 
-export function stochRsi(values: readonly number[], rsiPeriod: number, period: number, kSmooth: number, dSmooth: number) {
+export function stochRsi(values: readonly number[], rsiPeriod: number, period: number, kSmooth: number, dSmooth: number): { k: Series; d: Series } {
   const strength = rsi(values, rsiPeriod)
   const raw = overDefined(strength, (defined) =>
     defined.map((value, i) => {
@@ -222,16 +249,18 @@ export function cci(candles: readonly Candle[], period: number): Series {
     if (mean === null) return null
     let deviation = 0
     for (let j = i - period + 1; j <= i; j += 1) deviation += Math.abs((prices[j] ?? 0) - mean) / period
-    return deviation === 0 ? 0 : ((prices[i] ?? 0) - mean) / (0.015 * deviation)
+    // A flat window leaves rounding residue rather than an exact zero.
+    return deviation <= Math.abs(mean) * 1e-10 ? 0 : ((prices[i] ?? 0) - mean) / (0.015 * deviation)
   })
 }
 
 export function williamsR(candles: readonly Candle[], period: number): Series {
+  const { high, low } = channel(candles, period)
   return candles.map((candle, i) => {
-    if (i < period - 1) return null
-    const high = highest(candles, i, period)
-    const low = lowest(candles, i, period)
-    return high === low ? -50 : (-100 * (high - candle.close)) / (high - low)
+    const top = high[i] ?? null
+    const bottom = low[i] ?? null
+    if (top === null || bottom === null) return null
+    return top === bottom ? -50 : (-100 * (top - candle.close)) / (top - bottom)
   })
 }
 
@@ -262,7 +291,7 @@ export function trix(values: readonly number[], period: number): Series {
   })
 }
 
-export function keltner(candles: readonly Candle[], period: number, factor: number) {
+export function keltner(candles: readonly Candle[], period: number, factor: number): Bands {
   const middle = ema(candles.map((c) => c.close), period)
   const range = atr(candles, 10)
   return {
@@ -272,9 +301,8 @@ export function keltner(candles: readonly Candle[], period: number, factor: numb
   }
 }
 
-export function donchian(candles: readonly Candle[], period: number) {
-  const upper: Series = candles.map((_, i) => (i < period - 1 ? null : highest(candles, i, period)))
-  const lower: Series = candles.map((_, i) => (i < period - 1 ? null : lowest(candles, i, period)))
+export function donchian(candles: readonly Candle[], period: number): Bands {
+  const { high: upper, low: lower } = channel(candles, period)
   return { upper, middle: combine(upper, lower, (u, l) => (u + l) / 2), lower }
 }
 
