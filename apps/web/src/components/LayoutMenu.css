@@ -79,18 +79,6 @@
   font-size: 12px;
 }
 
-.sync-row .is-planned {
-  color: var(--text-dim);
-}
-
-.sync-row small {
-  margin-left: 6px;
-  color: var(--text-dim);
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
 .toggle {
   position: relative;
   width: 30px;

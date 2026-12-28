@@ -20,12 +20,12 @@ interface LayoutMenuProps {
   onDeleteSaved: (id: string) => void
 }
 
-const SYNC_ITEMS: readonly { key: LayoutSyncKey; label: string; available: boolean }[] = [
-  { key: 'symbol', label: 'Symbol', available: true },
-  { key: 'interval', label: 'Interval', available: true },
-  { key: 'crosshair', label: 'Crosshair', available: false },
-  { key: 'time', label: 'Time', available: false },
-  { key: 'dateRange', label: 'Date range', available: false },
+const SYNC_ITEMS: readonly { key: LayoutSyncKey; label: string }[] = [
+  { key: 'symbol', label: 'Symbol' },
+  { key: 'interval', label: 'Interval' },
+  { key: 'crosshair', label: 'Crosshair' },
+  { key: 'time', label: 'Time' },
+  { key: 'dateRange', label: 'Date range' },
 ]
 
 function savedSummary(layout: SavedLayout): string {
@@ -93,17 +93,12 @@ export function LayoutMenu({
         <p className="menu-heading">Sync in layout</p>
         {SYNC_ITEMS.map((item) => (
           <div key={item.key} className="sync-row">
-            <span className={item.available ? '' : 'is-planned'}>
-              {item.label}
-              {!item.available && <small>soon</small>}
-            </span>
+            <span>{item.label}</span>
             <button
               type="button"
               role="switch"
               aria-checked={sync[item.key]}
               aria-label={`Sync ${item.label}`}
-              disabled={!item.available}
-              title={item.available ? undefined : `${item.label} sync is not built yet`}
               className="toggle"
               onClick={() => onSync(item.key)}
             />

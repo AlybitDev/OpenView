@@ -188,7 +188,7 @@ function describe(app: AgentApp): unknown {
       ...(i === app.active ? { active: true } : {}),
       ...(chart.replaying ? { replaying: true } : {}),
     })),
-    sync: { symbol: app.sync.symbol, interval: app.sync.interval },
+    sync: { ...app.sync },
     chartType: app.chartType,
     theme: themeStore.get(),
     indicators: app.indicators,
@@ -318,6 +318,9 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
       ...app.sync,
       symbol: linked('symbol', args.sync_symbol),
       interval: linked('interval', args.sync_interval),
+      crosshair: typeof args.sync_crosshair === 'boolean' ? args.sync_crosshair : app.sync.crosshair,
+      time: typeof args.sync_time === 'boolean' ? args.sync_time : app.sync.time,
+      dateRange: typeof args.sync_date_range === 'boolean' ? args.sync_date_range : app.sync.dateRange,
     }
     app.setCharts(next, Math.min(app.active, count - 1), sync)
     return { charts: next.map(market) }

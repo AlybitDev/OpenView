@@ -38,7 +38,7 @@ export function layoutForCount(count: LayoutCount): LayoutSpec {
   return { count, columns, rows }
 }
 
-/** Which settings are mirrored across panes. Crosshair/time links are not built yet. */
+/** Which settings are mirrored across panes. */
 export interface LayoutSync {
   symbol: boolean
   interval: boolean
