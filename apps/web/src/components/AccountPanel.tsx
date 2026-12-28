@@ -1,9 +1,10 @@
-import { useState, type FormEvent, type ReactElement } from 'react'
+import { useState, useSyncExternalStore, type KeyboardEvent, type ReactElement } from 'react'
 import { usePaperAccount, usePaperPrices } from '../hooks/usePaperTrading'
 import { formatAdaptive, formatPrice, formatSignedPrice } from '../lib/format'
-import { cancel, close, configure, reset, reverse } from '../trading/account'
+import { cancel, close, reverse } from '../trading/account'
 import { summarise, unrealized, type DoneOrder, type Order } from '../trading/engine'
 import { paperStore } from '../trading/store'
+import { AccountSettingsForm } from './AccountSettingsForm'
 import { Icon } from './Icon'
 import './AccountPanel.css'
 
@@ -35,7 +36,7 @@ export function AccountPanel({ onSelectSymbol }: { onSelectSymbol: (symbol: stri
   const account = usePaperAccount()
   const prices = usePaperPrices()
   const summary = summarise(account, prices)
-  const saved = paperStore.isSaved()
+  const saved = useSyncExternalStore(paperStore.subscribe, paperStore.isSaved)
   const [open, setOpen] = useState(savedOpen)
   const [tab, setTab] = useState<Tab>('positions')
   const [error, setError] = useState<string | null>(null)
@@ -47,6 +48,20 @@ export function AccountPanel({ onSelectSymbol }: { onSelectSymbol: (symbol: stri
     } catch {
       // Private mode: the panel starts closed next time.
     }
+  }
+
+  /** Arrow keys move between the tabs; only the chosen one is in the Tab order. */
+  function moveTab(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (step === 0) return
+    event.preventDefault()
+    // The chart reads the arrows as scrolling.
+    event.stopPropagation()
+    const ids: readonly Tab[] = ['positions', 'orders', 'history', 'settings']
+    const next = ids[(ids.indexOf(tab) + step + ids.length) % ids.length] as Tab
+    setTab(next)
+    setError(null)
+    document.getElementById(`account-tab-${next}`)?.focus()
   }
 
   const symbolCell = (symbol: string) => (
@@ -99,12 +114,15 @@ export function AccountPanel({ onSelectSymbol }: { onSelectSymbol: (symbol: stri
 
       {open && (
         <>
-          <div className="account-tabs" role="tablist" aria-label="Account views">
+          <div className="account-tabs" role="tablist" aria-label="Account views" onKeyDown={moveTab}>
             {tabs.map((entry) => (
               <button
                 key={entry.id}
                 type="button"
                 role="tab"
+                id={`account-tab-${entry.id}`}
+                aria-controls="account-tabpanel"
+                tabIndex={tab === entry.id ? 0 : -1}
                 aria-selected={tab === entry.id}
                 onClick={() => {
                   setTab(entry.id)
@@ -121,7 +139,7 @@ export function AccountPanel({ onSelectSymbol }: { onSelectSymbol: (symbol: stri
             )}
           </div>
 
-          <div className="account-body">
+          <div className="account-body" id="account-tabpanel" role="tabpanel" aria-labelledby={`account-tab-${tab}`}>
             {tab === 'positions' &&
               (account.positions.length === 0 ? (
                 <p className="account-empty">No open positions.</p>
@@ -256,55 +274,5 @@ export function AccountPanel({ onSelectSymbol }: { onSelectSymbol: (symbol: stri
         </>
       )}
     </section>
-  )
-}
-
-function AccountSettingsForm(props: {
-  balance: number
-  leverage: number
-  commission: number
-  onError: (error: string | null) => void
-}): ReactElement {
-  const [balance, setBalance] = useState(String(props.balance))
-  const [leverage, setLeverage] = useState(String(props.leverage))
-  const [commission, setCommission] = useState(String(props.commission))
-  const [confirming, setConfirming] = useState(false)
-  const values = () => ({ leverage: Number(leverage), commission: Number(commission) })
-
-  function save(event: FormEvent) {
-    event.preventDefault()
-    props.onError(configure(values()))
-  }
-
-  const field = (label: string, value: string, set: (next: string) => void) => (
-    <label>
-      <span>{label}</span>
-      <input type="number" step="any" min="0" value={value} onChange={(event) => set(event.target.value)} />
-    </label>
-  )
-
-  return (
-    <form className="account-settings" onSubmit={save} noValidate>
-      {field('Starting balance', balance, setBalance)}
-      {field('Leverage', leverage, setLeverage)}
-      {field('Commission %', commission, setCommission)}
-      <button type="submit">Save</button>
-      {/* A reset cannot be undone, so it takes a second press. */}
-      <button
-        type="button"
-        className={confirming ? 'is-danger' : ''}
-        onBlur={() => setConfirming(false)}
-        onClick={() => {
-          if (!confirming) {
-            setConfirming(true)
-            return
-          }
-          setConfirming(false)
-          props.onError(reset({ ...values(), startingBalance: Number(balance) }))
-        }}
-      >
-        {confirming ? 'Erase positions and history?' : 'Reset account'}
-      </button>
-    </form>
   )
 }

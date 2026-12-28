@@ -5,7 +5,7 @@ import { valueAt } from '../chart/indicators'
 import type { OverlaySeries } from '../chart/render'
 import { describeSymbol } from '../data/symbols'
 import type { StreamStatus } from '../hooks/useCandles'
-import { formatCompact, formatPercent, formatPrice, formatSignedPrice } from '../lib/format'
+import { formatAdaptive, formatCompact, formatPercent, formatPrice, formatSignedPrice } from '../lib/format'
 import { CoinLogo } from './CoinLogo'
 import './ChartLegend.css'
 
@@ -138,7 +138,7 @@ export function ChartLegend({
         <div className="quick-trade" role="group" aria-label="Paper trade">
           {(['sell', 'buy'] as const).map((side) => (
             <button key={side} type="button" className={`is-${side}`} onClick={() => onTrade(side)}>
-              <b>{price === undefined ? '—' : formatPrice(price)}</b>
+              <b>{price === undefined ? '—' : formatAdaptive(price)}</b>
               {side}
             </button>
           ))}

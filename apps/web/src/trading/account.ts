@@ -34,14 +34,33 @@ export const priceStore = {
   },
 }
 
+function publish(next: Prices): void {
+  prices = next
+  for (const listener of listeners) listener()
+}
+
+/** A price that is no longer live must not fill anything. */
+export function forgetPrice(symbol: string): void {
+  if (prices[symbol] === undefined) return
+  const { [symbol]: _stale, ...rest } = prices
+  publish(rest)
+}
+
+let followed: ReadonlySet<string> = new Set()
+
+export const isFollowed = (symbol: string): boolean => followed.has(symbol)
+
+/** The markets with a live feed; prices of the others would only go stale. */
+export function follow(symbols: readonly string[]): void {
+  followed = new Set(symbols)
+  for (const symbol of Object.keys(prices)) if (!followed.has(symbol)) forgetPrice(symbol)
+}
+
 const newId = () => `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
 /** A live trade price: fills whatever it reaches. */
 export function onPrice(symbol: string, price: number): void {
-  if (prices[symbol] !== price) {
-    prices = { ...prices, [symbol]: price }
-    for (const listener of listeners) listener()
-  }
+  if (prices[symbol] !== price) publish({ ...prices, [symbol]: price })
   paperStore.update((state) => tick(state, symbol, price, Date.now(), prices))
 }
 

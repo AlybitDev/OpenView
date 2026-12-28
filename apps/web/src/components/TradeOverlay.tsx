@@ -61,12 +61,12 @@ export function TradeOverlay({ symbol, controller }: { symbol: string; controlle
       const at = position[field]
       if (at === undefined) continue
       lines.push({
-        key: field,
+        key: `${field}-${position.openedAt}`,
         price: at,
         tone: kind,
         tag,
         qty: Math.abs(position.qty),
-        detail: formatSignedPrice(unrealized(position, drag?.key === field ? drag.price : at)),
+        detail: formatSignedPrice(unrealized(position, drag?.key === `${field}-${position.openedAt}` ? drag.price : at)),
         move: (next) => protect(symbol, { [field]: next }),
         remove: { label: `Remove ${tag}`, run: () => protect(symbol, { [field]: null }) },
       })

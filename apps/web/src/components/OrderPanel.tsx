@@ -4,6 +4,7 @@ import { usePaperAccount, usePaperPrices } from '../hooks/usePaperTrading'
 import { formatAdaptive, formatPrice } from '../lib/format'
 import { submitOrder } from '../trading/account'
 import { summarise, type OrderType, type Side } from '../trading/engine'
+import { paperStore } from '../trading/store'
 import { CoinLogo } from './CoinLogo'
 import { Icon } from './Icon'
 import './OrderPanel.css'
@@ -39,6 +40,15 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
   const [stopLoss, setStopLoss] = useState<string | null>(null)
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null)
 
+  // The chart's buttons change the side too; brackets for the other side are wrong.
+  const [shownSide, setShownSide] = useState(side)
+  if (shownSide !== side) {
+    setShownSide(side)
+    setMessage(null)
+    setTakeProfit(null)
+    setStopLoss(null)
+  }
+
   const way = side === 'buy' ? 1 : -1
   const entry = type === 'market' ? market : Number(price)
   const value = entry && Number(qty) > 0 ? entry * Number(qty) : 0
@@ -64,7 +74,8 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
       ...(takeProfit === null ? {} : { takeProfit: Number(takeProfit) }),
       ...(stopLoss === null ? {} : { stopLoss: Number(stopLoss) }),
     })
-    setMessage(error ? { text: error, failed: true } : { text: `${verb} order accepted`, failed: false })
+    const lost = paperStore.isSaved() ? '' : ', but this browser did not save it'
+    setMessage(error ? { text: error, failed: true } : { text: `${verb} order accepted${lost}`, failed: false })
   }
 
   function bracket(
@@ -127,12 +138,7 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
               type="button"
               className={`order-side is-${option}`}
               aria-pressed={side === option}
-              onClick={() => {
-                onSide(option)
-                setMessage(null)
-                setTakeProfit(null)
-                setStopLoss(null)
-              }}
+              onClick={() => onSide(option)}
             >
               <span>{option === 'buy' ? 'Buy' : 'Sell'}</span>
               <b>{market ? formatAdaptive(market) : '—'}</b>

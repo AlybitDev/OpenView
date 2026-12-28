@@ -108,6 +108,7 @@ export class ChartController {
   private reveals = new Map<string, { delay: number; start: number | null }>()
   private smoothCache: { source: readonly Candle[]; result: Candle[] } | null = null
   private frame = 0
+  private paintedExtent: PriceExtent | null = null
   private readonly painted = new Set<() => void>()
   private baseDirty = true
   private momentum = 0
@@ -320,7 +321,8 @@ export class ChartController {
   /** Height of a price on screen, or null when it is outside the price pane. */
   priceToPixel(price: number): number | null {
     if (this.data.candles.length === 0 || this.height < 2) return null
-    const y = this.env().y(price)
+    // The scale as last painted: fitting it again scans every visible value.
+    const y = this.env(this.paintedExtent ?? this.extent()).y(price)
     const { main } = this
     return y >= main.y && y <= main.y + main.height ? y : null
   }
@@ -853,6 +855,7 @@ export class ChartController {
   // ——— painting ———
 
   private invalidate(base = true): void {
+    if (base) this.paintedExtent = null
     this.baseDirty ||= base
     if (this.frame) return
     this.frame = requestAnimationFrame(() => {
@@ -864,6 +867,7 @@ export class ChartController {
   private paint(): void {
     if (this.width < 2 || this.height < 2) return
     const extent = this.extent()
+    this.paintedExtent = extent
     if (this.baseDirty) this.paintBase(extent)
     this.baseDirty = false
     this.paintTop(extent)

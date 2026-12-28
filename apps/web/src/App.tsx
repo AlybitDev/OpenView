@@ -14,7 +14,7 @@ import { AccountPanel } from './components/AccountPanel'
 import { AlertsPanel } from './components/AlertsPanel'
 import { OrderPanel } from './components/OrderPanel'
 import { usePaperAccount, usePaperFeed } from './hooks/usePaperTrading'
-import { formatAdaptive } from './lib/format'
+import { announceFills } from './trading/announce'
 import type { Side } from './trading/engine'
 import { ChartFooter } from './components/ChartFooter'
 import { ChartPane, type PaneSnapshot, type RangeCommand } from './components/ChartPane'
@@ -714,25 +714,27 @@ export default function App() {
     setAlerts((current) => current.filter((alert) => alert.id !== id))
   }
 
-  usePaperFeed(panes.map((pane) => pane.symbol))
+  // The active chart first; every pane keeps its own stream as well.
+  usePaperFeed(
+    [symbol, ...panes.map((pane) => pane.symbol)],
+    new Set(panes.map((pane) => `${pane.symbol}:${pane.interval}`)).size,
+  )
   const [orderSide, setOrderSide] = useState<Side>('buy')
   function openOrder(side: Side) {
     setOrderSide(side)
     setPanel('trade')
   }
 
-  // A fill can happen while nobody is looking at the account.
-  const lastFill = usePaperAccount().fills[0]
-  const announced = useRef(lastFill?.id)
+  // Fills can happen while nobody is looking at the account.
+  const fills = usePaperAccount().fills
+  const announced = useRef(fills[0]?.id)
   useEffect(() => {
-    if (!lastFill || lastFill.id === announced.current) return
-    announced.current = lastFill.id
-    const verb = lastFill.side === 'buy' ? 'Bought' : 'Sold'
-    const message = `${verb} ${lastFill.qty} ${lastFill.symbol} at ${formatAdaptive(lastFill.price)}`
-    // The fill is the external event driving this effect.
+    const message = announceFills(fills, announced.current)
+    announced.current = fills[0]?.id
+    // A fill is the external event driving this effect.
     // oxlint-disable-next-line react/set-state-in-effect
-    setAgentNotice((current) => ({ id: (current?.id ?? 0) + 1, message }))
-  }, [lastFill])
+    if (message) setAgentNotice((current) => ({ id: (current?.id ?? 0) + 1, message }))
+  }, [fills])
 
   const layout = layoutForCount(panes.length as LayoutCount)
 

@@ -80,7 +80,7 @@ Early. Live crypto data, drawing tools, indicators, layouts and the assistant wo
 
 ## Paper trading
 
-Trade with simulated money from the Buy and Sell buttons on the chart or the order panel: market, limit and stop orders, take profit and stop loss, leverage and commission. Positions and orders are lines on the chart that you can drag, and the panel below lists them with your balance and history. The account is stored in your browser. Orders fill from live prices only while OpenView is open, and nothing is ever sent to an exchange.
+Trade with simulated money from the Buy and Sell buttons on the chart or the order panel: market, limit and stop orders, take profit and stop loss, leverage and commission. Positions and orders are lines on the chart (working orders, take profit and stop loss can be dragged), and the panel below lists them with your balance and history. The account is stored in your browser. Orders fill from live prices only while OpenView is open, and nothing is ever sent to an exchange.
 
 ## Charts and indicators
 
