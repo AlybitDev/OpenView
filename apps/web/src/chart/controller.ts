@@ -128,6 +128,9 @@ export class ChartController {
   private readonly rangeListeners = new Set<(range: TimeRange) => void>()
   private sendingCrosshair = false
   private remote: Crosshair | null = null
+  private remoteFrom: object | null = null
+  /** Another chart's range that needs history this one has not loaded yet. */
+  private following: { range: TimeRange; keepZoom: boolean } | null = null
   private baseDirty = true
   private momentum = 0
   private readonly cleanup: (() => void)[] = []
@@ -195,7 +198,10 @@ export class ChartController {
       this.draft = null
       this.select(null)
     }
-    if (previous.candles[0]?.time !== data.candles[0]?.time) this.reportHover()
+    if (previous.symbol !== data.symbol || previous.candles[0]?.time !== data.candles[0]?.time) {
+      this.applyFollowing()
+      this.reportHover()
+    }
     this.host.style.cursor = data.tool === 'cursor' ? 'crosshair' : data.tool === 'eraser' ? 'cell' : 'crosshair'
     this.invalidate()
   }
@@ -215,6 +221,7 @@ export class ChartController {
    * is passed in because freshly loaded history may not have arrived here yet.
    */
   showFrom(from: number, total: number): void {
+    this.following = null
     const count = total - from
     this.manual = null
     this.view = clampView({ bars: count * 1.04, offset: count * 0.04 }, total)
@@ -227,6 +234,7 @@ export class ChartController {
   }
 
   restoreView(view: View): void {
+    this.following = null
     this.view = view
     this.manual = null
     this.modesChanged()
@@ -349,23 +357,42 @@ export class ChartController {
     return () => this.rangeListeners.delete(listener)
   }
 
-  showCrosshair(at: Crosshair | null): void {
+  /** `from` names the chart it belongs to, so only that one's leaving removes it. */
+  showCrosshair(at: Crosshair | null, from: object | null = null): void {
     if (at === null && this.remote === null) return
     this.remote = at
+    this.remoteFrom = from
     this.invalidate(false)
   }
 
+  dropCrosshair(from: object): void {
+    if (this.remoteFrom === from) this.showCrosshair(null)
+  }
+
+  stopFollowing(): void {
+    this.following = null
+  }
+
   /** Scrolls to another chart's range; `keepZoom` only lines up the right edge. */
-  followRange({ from, to }: TimeRange, keepZoom: boolean): void {
-    const { candles } = this.data
-    if (candles.length === 0) return
+  followRange(range: TimeRange, keepZoom: boolean): void {
     cancelAnimationFrame(this.momentum)
-    const right = timeToIndex(to, candles)
-    const bars = keepZoom ? this.view.bars : right - timeToIndex(from, candles)
-    this.view = clampView({ bars, offset: right - candles.length }, candles.length)
+    this.following = { range, keepZoom }
     this.events.onUserView()
-    if (viewWindow(this.view, candles.length).from < 30) this.events.onNeedHistory()
+    this.applyFollowing()
     this.invalidate()
+  }
+
+  /** Kept until the history it needs has arrived, so a clamped view is retried. */
+  private applyFollowing(): void {
+    const { candles } = this.data
+    if (!this.following || candles.length === 0) return
+    const { range, keepZoom } = this.following
+    const right = timeToIndex(range.to, candles)
+    const left = timeToIndex(range.from, candles)
+    const bars = keepZoom ? this.view.bars : right - left
+    this.view = clampView({ bars, offset: right - candles.length }, candles.length)
+    if ((keepZoom ? right - bars : left) >= 0) this.following = null
+    if (viewWindow(this.view, candles.length).from < 30) this.events.onNeedHistory()
   }
 
   /** Height of a price on screen, or null when it is outside the price pane. */
@@ -897,12 +924,15 @@ export class ChartController {
   }
 
   private setView(view: View): void {
+    this.following = null
     this.view = view
     this.events.onUserView()
     const { candles } = this.data
     const window = viewWindow(view, candles.length)
     if (window.from < 30) this.events.onNeedHistory()
     this.invalidate()
+    // The pointer now rests on another moment.
+    this.reportCrosshair()
     if (candles.length === 0) return
     const range = { from: indexToTime(window.from, candles), to: indexToTime(window.to, candles) }
     for (const listener of this.rangeListeners) listener(range)

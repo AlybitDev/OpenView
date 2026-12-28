@@ -272,3 +272,35 @@ describe('ChartController sync', () => {
     expect(ranges).toEqual([])
   })
 })
+
+describe('ChartController following', () => {
+  const rightEdge = (controller: ChartController) => controller.currentView.offset
+  const old = { from: 1_000_000 - 400 * 60_000, to: 1_000_000 - 300 * 60_000 }
+  const older: Candle[] = Array.from({ length: 1000 }, (_, i) => ({ ...(candles[0] as Candle), time: 1_000_000 + (i - 700) * 60_000 }))
+
+  it('applies a range again once the history for it has loaded', () => {
+    const { controller, input } = setup()
+    controller.followRange(old, false)
+    const clamped = rightEdge(controller)
+    controller.update({ ...input, candles: older })
+    expect(rightEdge(controller)).toBeLessThan(clamped)
+    expect(controller.currentView.bars).toBeCloseTo(100, 0)
+  })
+
+  it('forgets the range once the user moves the chart', () => {
+    const { controller, input } = setup()
+    controller.followRange(old, false)
+    controller.reset()
+    controller.update({ ...input, candles: older })
+    expect(rightEdge(controller)).toBe(10)
+  })
+
+  it('refreshes the shared crosshair when the view scrolls under a resting pointer', () => {
+    const { controller, fire } = setup()
+    const times: number[] = []
+    controller.onCrosshair((at) => at && times.push(at.time))
+    fire('pointermove', 200, 150)
+    controller.scrollBy(-20)
+    expect((times.at(-2) ?? 0) - (times.at(-1) ?? 0)).toBe(20 * 60_000)
+  })
+})

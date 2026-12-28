@@ -13,7 +13,7 @@ export function joinSync(
   const others = () => [...charts()].filter((other) => other !== controller)
   const stopCrosshair = controller.onCrosshair((at) => {
     const linked = settings().crosshair
-    for (const other of others()) other.showCrosshair(linked ? at : null)
+    for (const other of others()) other.showCrosshair(linked ? at : null, controller)
   })
   const stopRange = controller.onViewRange((range) => {
     const { time, dateRange } = settings()
@@ -24,6 +24,6 @@ export function joinSync(
   return () => {
     stopCrosshair()
     stopRange()
-    for (const other of others()) other.showCrosshair(null)
+    for (const other of others()) other.dropCrosshair(controller)
   }
 }

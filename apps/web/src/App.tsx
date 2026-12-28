@@ -158,6 +158,11 @@ export default function App() {
   const syncRef = useRef(layoutSync)
   useEffect(() => {
     syncRef.current = layoutSync
+    // Switching a link off takes effect now, not at the next pointer move.
+    for (const controller of controllers.current.values()) {
+      if (!layoutSync.crosshair) controller.showCrosshair(null)
+      if (!layoutSync.time && !layoutSync.dateRange) controller.stopFollowing()
+    }
   }, [layoutSync])
   const unlink = useRef(new Map<string, () => void>())
   const handleController = useCallback((paneId: string, controller: ChartController | null) => {
@@ -629,11 +634,18 @@ export default function App() {
       drawing: { hidden: drawingsHidden, locked, magnet, tool, keepDrawing },
       store: drawingStore,
       setCharts(charts, active, sync) {
-        setTool('cursor')
-        applyPanes(
-          withPaneIds(charts),
-          active,
-        )
+        // Changing only the links leaves the charts, and a drawing in progress, alone.
+        const same =
+          active === activeIndex &&
+          charts.length === panes.length &&
+          charts.every((chart, i) => chart.symbol === panes[i]?.symbol && chart.interval === panes[i]?.interval)
+        if (!same) {
+          setTool('cursor')
+          applyPanes(
+            withPaneIds(charts),
+            active,
+          )
+        }
         if (sync) setLayoutSync(sync)
       },
       setChartType: handleChartType,
