@@ -7,6 +7,7 @@ import {
   type LayoutSync,
   type LayoutSyncKey,
 } from './chart/layouts'
+import { joinSync } from './chart/sync'
 import { PRESET_INTERVAL, type RangePreset } from './chart/ranges'
 import { isChartType, type ChartType } from './chart/chartTypes'
 import type { ChartController, MagnetMode, Tool } from './chart/controller'
@@ -154,9 +155,23 @@ export default function App() {
     activeIdRef.current = activePane.id
   }, [activePane.id])
   const activeChart = () => controllers.current.get(activeIdRef.current)
+  const syncRef = useRef(layoutSync)
+  useEffect(() => {
+    syncRef.current = layoutSync
+  }, [layoutSync])
+  const unlink = useRef(new Map<string, () => void>())
   const handleController = useCallback((paneId: string, controller: ChartController | null) => {
-    if (controller) controllers.current.set(paneId, controller)
-    else controllers.current.delete(paneId)
+    unlink.current.get(paneId)?.()
+    unlink.current.delete(paneId)
+    if (!controller) {
+      controllers.current.delete(paneId)
+      return
+    }
+    controllers.current.set(paneId, controller)
+    unlink.current.set(
+      paneId,
+      joinSync(controller, () => controllers.current.values(), () => syncRef.current),
+    )
   }, [])
 
   const watchlistStore = useMemo(() => browserWatchlistStore(), [])

@@ -250,3 +250,25 @@ describe('ChartController measure', () => {
     }
   })
 })
+
+describe('ChartController sync', () => {
+  it('reports its pointer and range, and follows another without echoing', () => {
+    const { controller, fire } = setup()
+    const crosshairs: unknown[] = []
+    const ranges: { from: number; to: number }[] = []
+    controller.onCrosshair((at) => crosshairs.push(at))
+    controller.onViewRange((range) => ranges.push(range))
+    fire('pointermove', 200, 150)
+    expect(crosshairs.at(-1)).toMatchObject({ symbol: 'BTCUSDT' })
+    fire('pointerleave', 0, 0)
+    expect(crosshairs.at(-1)).toBeNull()
+    controller.zoomBy(0.5)
+    const [range] = ranges
+    expect(range).toBeDefined()
+    controller.reset()
+    ranges.length = 0
+    controller.followRange(range ?? { from: 0, to: 0 }, false)
+    expect(controller.currentView.bars).toBeCloseTo(70, 0)
+    expect(ranges).toEqual([])
+  })
+})

@@ -329,6 +329,9 @@ function workspaceTools(): Tool[] {
         charts: { type: 'array', items: market, description: 'Market and interval per chart, in order.' },
         sync_symbol: flag,
         sync_interval: flag,
+        sync_crosshair: flag,
+        sync_time: flag,
+        sync_date_range: flag,
       },
     ),
     tool('open_chart', 'Add one more chart to the grid and make it active.', {

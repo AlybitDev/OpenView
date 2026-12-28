@@ -41,6 +41,19 @@ export interface ChartEvents {
   onNeedHistory: () => void
 }
 
+/** Where another chart's pointer is; `price` is null outside its price pane. */
+export interface Crosshair {
+  symbol: string
+  time: number
+  price: number | null
+}
+
+/** The stretch of time a chart shows. */
+export interface TimeRange {
+  from: number
+  to: number
+}
+
 export interface ScaleModes {
   auto: boolean
   log: boolean
@@ -111,6 +124,10 @@ export class ChartController {
   private frame = 0
   private paintedExtent: PriceExtent | null = null
   private readonly painted = new Set<() => void>()
+  private readonly crosshairListeners = new Set<(at: Crosshair | null) => void>()
+  private readonly rangeListeners = new Set<(range: TimeRange) => void>()
+  private sendingCrosshair = false
+  private remote: Crosshair | null = null
   private baseDirty = true
   private momentum = 0
   private readonly cleanup: (() => void)[] = []
@@ -318,6 +335,37 @@ export class ChartController {
   onPaint(listener: () => void): () => void {
     this.painted.add(listener)
     return () => this.painted.delete(listener)
+  }
+
+  /** Called as the user's pointer moves over this chart, with null when it leaves. */
+  onCrosshair(listener: (at: Crosshair | null) => void): () => void {
+    this.crosshairListeners.add(listener)
+    return () => this.crosshairListeners.delete(listener)
+  }
+
+  /** Called when this chart is scrolled or zoomed, but not when it follows another. */
+  onViewRange(listener: (range: TimeRange) => void): () => void {
+    this.rangeListeners.add(listener)
+    return () => this.rangeListeners.delete(listener)
+  }
+
+  showCrosshair(at: Crosshair | null): void {
+    if (at === null && this.remote === null) return
+    this.remote = at
+    this.invalidate(false)
+  }
+
+  /** Scrolls to another chart's range; `keepZoom` only lines up the right edge. */
+  followRange({ from, to }: TimeRange, keepZoom: boolean): void {
+    const { candles } = this.data
+    if (candles.length === 0) return
+    cancelAnimationFrame(this.momentum)
+    const right = timeToIndex(to, candles)
+    const bars = keepZoom ? this.view.bars : right - timeToIndex(from, candles)
+    this.view = clampView({ bars, offset: right - candles.length }, candles.length)
+    this.events.onUserView()
+    if (viewWindow(this.view, candles.length).from < 30) this.events.onNeedHistory()
+    this.invalidate()
   }
 
   /** Height of a price on screen, or null when it is outside the price pane. */
@@ -851,11 +899,34 @@ export class ChartController {
   private setView(view: View): void {
     this.view = view
     this.events.onUserView()
-    if (viewWindow(view, this.data.candles.length).from < 30) this.events.onNeedHistory()
+    const { candles } = this.data
+    const window = viewWindow(view, candles.length)
+    if (window.from < 30) this.events.onNeedHistory()
     this.invalidate()
+    if (candles.length === 0) return
+    const range = { from: indexToTime(window.from, candles), to: indexToTime(window.to, candles) }
+    for (const listener of this.rangeListeners) listener(range)
+  }
+
+  private reportCrosshair(): void {
+    const { pointer } = this
+    let at: Crosshair | null = null
+    if (pointer && this.data.candles.length > 0 && this.region(pointer) === 'plot') {
+      const env = this.env()
+      const { main } = this
+      const inMain = pointer.y >= main.y && pointer.y <= main.y + main.height
+      const time = indexToTime(Math.round(env.index(pointer.x)), this.data.candles)
+      at = { symbol: this.data.symbol, time, price: inMain ? env.price(pointer.y) : null }
+      this.remote = null
+    }
+    // A chart without the pointer must not clear what another one is showing.
+    if (at === null && !this.sendingCrosshair) return
+    this.sendingCrosshair = at !== null
+    for (const listener of this.crosshairListeners) listener(at)
   }
 
   private reportHover(): void {
+    this.reportCrosshair()
     let index: number | null = null
     if (this.pointer && this.region(this.pointer) === 'plot') {
       const at = Math.round(this.env().index(this.pointer.x))
@@ -1018,24 +1089,66 @@ export class ChartController {
     }
 
     const pointer = this.pointer
+    if (!pointer) this.paintRemote(ctx, env)
     if (!pointer || this.region(pointer) !== 'plot' || tool === 'eraser') return
-    const plot = this.plot
     // The vertical line snaps to the bar; the horizontal one follows the pointer.
     const index = Math.round(env.index(pointer.x))
     const x = Math.round(env.x(index)) + 0.5
     const y = Math.round(pointer.y) + 0.5
     const inMain = pointer.y >= main.y && pointer.y <= main.y + main.height
+    this.paintCrosshair(ctx, x, inMain ? y : null, index, inMain ? formatPrice(yToPrice(y, extent, main)) : '')
+    if (!inMain) this.paintLevel(ctx, y)
+  }
+
+  private paintLevel(ctx: CanvasRenderingContext2D, y: number): void {
+    const plot = this.plot
+    ctx.strokeStyle = this.palette.crosshair
+    ctx.lineWidth = 1
+    ctx.setLineDash([4, 4])
+    ctx.beginPath()
+    ctx.moveTo(plot.x, y)
+    ctx.lineTo(plot.x + plot.width, y)
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+
+  /** Another chart's pointer: the same moment, and the same price on the same market. */
+  private paintRemote(ctx: CanvasRenderingContext2D, env: ToolEnv): void {
+    const { candles, symbol } = this.data
+    if (!this.remote || candles.length === 0) return
+    // The bar that contains the moment, whatever this chart's interval.
+    const index = Math.floor(timeToIndex(this.remote.time, candles) + 1e-6)
+    const x = Math.round(env.x(index)) + 0.5
+    const { plot, main } = this
+    if (x < plot.x || x > plot.x + plot.width) return
+    const price = this.remote.symbol === symbol ? this.remote.price : null
+    const at = price === null ? null : Math.round(env.y(price)) + 0.5
+    const y = at !== null && at >= main.y && at <= main.y + main.height ? at : null
+    this.paintCrosshair(ctx, x, y, index, y === null || price === null ? '' : formatPrice(price))
+  }
+
+  /** The dashed lines with their time and price tags. */
+  private paintCrosshair(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number | null,
+    index: number,
+    price: string,
+  ): void {
+    const { candles } = this.data
+    const { plot, main } = this
     ctx.strokeStyle = this.palette.crosshair
     ctx.lineWidth = 1
     ctx.setLineDash([4, 4])
     ctx.beginPath()
     ctx.moveTo(x, plot.y)
     ctx.lineTo(x, plot.y + plot.height)
-    ctx.moveTo(plot.x, y)
-    ctx.lineTo(plot.x + plot.width, y)
     ctx.stroke()
     ctx.setLineDash([])
-    if (inMain) this.priceTag(ctx, main, y, formatPrice(yToPrice(y, extent, main)), this.palette.labelBackground)
+    if (y !== null) {
+      this.paintLevel(ctx, y)
+      this.priceTag(ctx, main, y, price, this.palette.labelBackground)
+    }
 
     const label = formatCrosshairTime(indexToTime(index, candles), barInterval(candles))
     ctx.font = FONT
