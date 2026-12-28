@@ -148,21 +148,30 @@ export function bracketError(side: Side, price: number, { takeProfit, stopLoss }
   return null
 }
 
-const marginError = (state: PaperState, order: OrderRequest, price: number, prices: Prices): string | null => {
+/** What the account would hold after an order, signed. */
+const resultingQty = (state: PaperState, symbol: string, side: Side, qty: number): number =>
+  tidy((state.positions.find((p) => p.symbol === symbol)?.qty ?? 0) + qty * direction(side))
+
+/** Brackets belong to the position left afterwards, which may be on the other side. */
+function orderBracketError(state: PaperState, order: OrderRequest, price: number): string | null {
+  if (order.takeProfit === undefined && order.stopLoss === undefined) return null
+  const after = resultingQty(state, order.symbol, order.side, order.qty)
+  if (after === 0) return 'That order closes the position, leaving nothing to protect'
+  return bracketError(after > 0 ? 'buy' : 'sell', price, order)
+}
+
+/** Whether equity still covers every margin once the order has filled. */
+function marginError(state: PaperState, order: OrderRequest, price: number, prices: Prices): string | null {
   const opening = openingQty(state, order.symbol, order.side, order.qty)
   if (opening === 0) return null
   const fee = (order.qty * price * state.commission) / 100
-  const needed = (opening * price) / state.leverage + fee
-  // Closing the old position first frees its margin for a reversal.
-  const rest = { ...state, positions: state.positions.filter((p) => p.symbol !== order.symbol) }
+  const after = resultingQty(state, order.symbol, order.side, order.qty)
+  const { equity, usedMargin, orderMargin } = summarise(state, { ...prices, [order.symbol]: price })
   const held = state.positions.find((p) => p.symbol === order.symbol)
-  const freed = held && held.qty * direction(order.side) < 0 ? unrealized(held, price) : 0
-  const own = held && held.qty * direction(order.side) > 0 ? held : undefined
-  const available =
-    summarise(rest, prices).available +
-    freed -
-    (own ? (Math.abs(own.qty) * price) / state.leverage - unrealized(own, price) : 0)
-  return needed > available + 1e-6 ? `Not enough funds: ${needed.toFixed(2)} needed` : null
+  const others = usedMargin - (held ? (Math.abs(held.qty) * price) / state.leverage : 0)
+  const required = others + orderMargin + (Math.abs(after) * price) / state.leverage + fee
+  const needed = (opening * price) / state.leverage + fee
+  return required > equity + 1e-6 ? `Not enough funds: ${needed.toFixed(2)} needed` : null
 }
 
 function record(state: PaperState, order: Order, status: DoneOrder['status'], time: number, fillPrice?: number): PaperState {
@@ -173,7 +182,17 @@ function record(state: PaperState, order: Order, status: DoneOrder['status'], ti
 /** Moves the position and the cash. The caller has checked the margin. */
 function fill(
   state: PaperState,
-  trade: { id: string; symbol: string; side: Side; qty: number; price: number; time: number; reason: FillReason } & Brackets,
+  trade: {
+    id: string
+    symbol: string
+    side: Side
+    qty: number
+    price: number
+    time: number
+    reason: FillReason
+    /** The price the order's brackets were set against, if not the fill price. */
+    reference?: number
+  } & Brackets,
 ): PaperState {
   const { symbol, side, qty, price, time } = trade
   const held = state.positions.find((position) => position.symbol === symbol)
@@ -197,8 +216,15 @@ function fill(
     // A new or reversed position takes the order's brackets; otherwise an
     // order may only replace the ones it names.
     const kept = held && !flipped ? held : undefined
-    const takeProfit = trade.takeProfit ?? kept?.takeProfit
-    const stopLoss = trade.stopLoss ?? kept?.stopLoss
+    // Trades since the order was placed may have left the other side open, so
+    // a bracket that no longer fits is not installed.
+    const way: Side = after > 0 ? 'buy' : 'sell'
+    const at = trade.reference ?? price
+    const fits = (brackets: Brackets) => bracketError(way, at, brackets) === null
+    const takeProfit =
+      trade.takeProfit !== undefined && fits({ takeProfit: trade.takeProfit }) ? trade.takeProfit : kept?.takeProfit
+    const stopLoss =
+      trade.stopLoss !== undefined && fits({ stopLoss: trade.stopLoss }) ? trade.stopLoss : kept?.stopLoss
     position = {
       symbol,
       qty: after,
@@ -245,7 +271,6 @@ export function placeOrder(
   if (!positive(market)) return fail(`No price for ${request.symbol} yet`)
   if (!positive(request.qty) || tidy(request.qty) <= 0) return fail('Quantity must be above zero')
   if (request.type !== 'market' && !positive(request.price)) return fail('Price must be above zero')
-  if (state.orders.length >= MAX_ORDERS) return fail(`At most ${MAX_ORDERS} working orders`)
 
   const way = direction(request.side)
   const price = request.price ?? market
@@ -254,7 +279,7 @@ export function placeOrder(
   }
   const marketable = request.type === 'market' || (request.type === 'limit' && (price - market) * way >= 0)
   const entry = marketable ? market : price
-  const invalid = bracketError(request.side, entry, request) ?? marginError(state, request, entry, prices)
+  const invalid = orderBracketError(state, request, entry) ?? marginError(state, request, entry, prices)
   if (invalid) return fail(invalid)
 
   const { price: _asked, ...rest } = request
@@ -265,7 +290,10 @@ export function placeOrder(
     id,
     createdAt: now,
   }
-  if (!marketable) return { state: { ...state, orders: [...state.orders, order] } }
+  if (!marketable) {
+    if (state.orders.length >= MAX_ORDERS) return fail(`At most ${MAX_ORDERS} working orders`)
+    return { state: { ...state, orders: [...state.orders, order] } }
+  }
   const filled = fill(state, { ...order, price: market, time: now, reason: order.type })
   return { state: record(filled, order, 'filled', now, market) }
 }
@@ -304,9 +332,12 @@ export function modifyOrder(
   // A limit moved through the market fills now, at the market.
   const marketable = next.type === 'limit' && positive(market) && (next.price - market) * way >= 0
   const entry = marketable ? (market as number) : next.price
-  const invalid = bracketError(next.side, entry, next) ?? marginError(without, next, entry, prices)
+  const invalid = orderBracketError(without, next, entry) ?? marginError(without, next, entry, prices)
   if (invalid) return { state, error: invalid }
-  if (!marketable) return { state: { ...state, orders: state.orders.map((o) => (o === order ? next : o)) } }
+  if (!marketable) {
+    const same = (['price', 'qty', 'takeProfit', 'stopLoss'] as const).every((key) => next[key] === order[key])
+    return { state: same ? state : { ...state, orders: state.orders.map((o) => (o === order ? next : o)) } }
+  }
   const filled = fill(without, { ...next, price: entry, time: now, reason: next.type })
   return { state: record(filled, next, 'filled', now, entry) }
 }
@@ -331,6 +362,7 @@ export function setBrackets(
   }
   const invalid = bracketError(position.qty > 0 ? 'buy' : 'sell', price, asked)
   if (invalid) return { state, error: invalid }
+  if (next.takeProfit === position.takeProfit && next.stopLoss === position.stopLoss) return { state }
   return { state: { ...state, positions: state.positions.map((p) => (p === position ? next : p)) } }
 }
 
@@ -357,27 +389,34 @@ export function reversePosition(state: PaperState, symbol: string, prices: Price
 }
 
 /**
+ * Closes a position whose stop or target the price has reached. A stop fills at
+ * the traded price, which may have gapped past it; a target fills at its level,
+ * or at the market for a position opened beyond it just now.
+ */
+function exit(state: PaperState, symbol: string, price: number, now: number, fresh: boolean): PaperState {
+  const position = state.positions.find((candidate) => candidate.symbol === symbol)
+  if (!position) return state
+  const way = Math.sign(position.qty)
+  const { stopLoss, takeProfit } = position
+  const id = `${symbol}-${now}-exit`
+  if (stopLoss !== undefined && (price - stopLoss) * way <= 0) {
+    return closePosition(state, symbol, price, now, id, 'stop-loss')
+  }
+  if (takeProfit !== undefined && (price - takeProfit) * way >= 0) {
+    return closePosition(state, symbol, fresh ? price : takeProfit, now, id, 'take-profit')
+  }
+  return state
+}
+
+/**
  * Applies a traded price: stops and targets first, then working orders, oldest
  * first, then a margin call if the account can no longer carry its positions.
  * Returns the same object when nothing happened.
  */
 export function tick(state: PaperState, symbol: string, price: number, now: number, prices: Prices = {}): PaperState {
   if (!positive(price)) return state
-  let next = state
   const known = { ...prices, [symbol]: price }
-
-  const position = next.positions.find((candidate) => candidate.symbol === symbol)
-  if (position) {
-    const way = Math.sign(position.qty)
-    const { stopLoss, takeProfit } = position
-    const id = `${symbol}-${now}-exit`
-    // A stop fills at the traded price, which may have gapped past it.
-    if (stopLoss !== undefined && (price - stopLoss) * way <= 0) {
-      next = closePosition(next, symbol, price, now, id, 'stop-loss')
-    } else if (takeProfit !== undefined && (price - takeProfit) * way >= 0) {
-      next = closePosition(next, symbol, takeProfit, now, id, 'take-profit')
-    }
-  }
+  let next = exit(state, symbol, price, now, false)
 
   for (const order of next.orders) {
     if (order.symbol !== symbol || order.price === undefined) continue
@@ -385,19 +424,22 @@ export function tick(state: PaperState, symbol: string, price: number, now: numb
     const reached = order.type === 'limit' ? (order.price - price) * way >= 0 : (price - order.price) * way >= 0
     if (!reached) continue
     const at = order.type === 'limit' ? order.price : price
-    next = { ...next, orders: next.orders.filter((o) => o.id !== order.id) }
+    next = { ...next, orders: next.orders.filter((o) => o !== order) }
     if (marginError(next, order, at, { ...known, [symbol]: at })) {
       next = record(next, order, 'rejected', now)
       continue
     }
-    next = record(fill(next, { ...order, price: at, time: now, reason: order.type }), order, 'filled', now, at)
+    const filled = fill(next, { ...order, price: at, reference: order.price, time: now, reason: order.type })
+    // The market may already be past the new position's stop or target.
+    next = exit(record(filled, order, 'filled', now, at), symbol, price, now, true)
   }
 
-  if (next.positions.length > 0) {
+  // Without a price for every market held, losses cannot be judged.
+  if (next.positions.length > 0 && next.positions.every((p) => known[p.symbol] !== undefined)) {
     const { equity, usedMargin } = summarise(next, known)
     if (equity < usedMargin * MARGIN_CALL) {
       for (const open of next.positions) {
-        const at = known[open.symbol] ?? open.avgPrice
+        const at = known[open.symbol] as number
         next = closePosition(next, open.symbol, at, now, `${open.symbol}-${now}-call`, 'margin-call')
       }
       for (const order of next.orders) next = cancelOrder(next, order.id, now)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   cancelOrder,
   closePosition,
+  MAX_ORDERS,
   modifyOrder,
   newAccount,
   placeOrder,
@@ -15,7 +16,7 @@ import {
 
 const prices = { BTCUSDT: 100 }
 let count = 0
-const place = (state: PaperState, order: Partial<OrderRequest>, at = prices) =>
+const place = (state: PaperState, order: Partial<OrderRequest>, at: Record<string, number> = prices) =>
   placeOrder(state, { symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 10, ...order }, at, 1, `o${++count}`)
 
 describe('market orders and the net position', () => {
@@ -109,7 +110,10 @@ describe('exits', () => {
     expect(place(newAccount(), { takeProfit: 90 }).error).toMatch('above')
     expect(place(newAccount(), { side: 'sell', stopLoss: 90 }).error).toMatch('above')
     expect(setBrackets(state, 'BTCUSDT', { stopLoss: 95 }, prices).error).toBeDefined()
-    expect(setBrackets(state, 'BTCUSDT', { stopLoss: null }, prices).state.positions[0]?.stopLoss).toBeUndefined()
+    const removed = setBrackets(state, 'BTCUSDT', { stopLoss: null }, prices).state
+    expect(removed.positions).toEqual([expect.objectContaining({ takeProfit: 80 })])
+    expect(removed.positions[0]?.stopLoss).toBeUndefined()
+    expect(setBrackets(state, 'BTCUSDT', { stopLoss: 110 }, prices).state).toBe(state)
   })
 
   it('closes and reverses on request', () => {
@@ -124,5 +128,48 @@ describe('exits', () => {
     expect([called.positions.length, called.fills[0]?.reason]).toEqual([0, 'margin-call'])
     const spot = place(newAccount(1000), {}).state
     expect(tick(spot, 'BTCUSDT', 1, 2)).toBe(spot)
+  })
+})
+
+describe('review regressions', () => {
+  it('counts an existing position once when reserving margin', () => {
+    let { state } = place(newAccount(1100), {})
+    state = place(state, { side: 'sell', type: 'limit', price: 110 }).state
+    expect(place(state, { qty: 1 }).error).toBeUndefined()
+    expect(place(state, { qty: 2 }).error).toMatch('Not enough funds')
+  })
+
+  it('checks brackets against the side the position is left on', () => {
+    const { state } = place(newAccount(), {})
+    expect(place(state, { side: 'sell', qty: 5, takeProfit: 90 }).error).toMatch('above')
+    expect(place(state, { side: 'sell', qty: 5, takeProfit: 110 }).state.positions[0]?.takeProfit).toBe(110)
+    expect(place(state, { side: 'sell', takeProfit: 90 }).error).toMatch('nothing to protect')
+    // A resting order whose brackets stop fitting does not install them.
+    let resting = place(newAccount(), { side: 'sell', type: 'limit', price: 110, takeProfit: 90 }).state
+    resting = place(resting, { qty: 20 }).state
+    expect(tick(resting, 'BTCUSDT', 110, 2).positions[0]).toMatchObject({ qty: 10 })
+    expect(tick(resting, 'BTCUSDT', 110, 2).positions[0]?.takeProfit).toBeUndefined()
+  })
+
+  it('stops out a position opened past its stop by a gap', () => {
+    const { state } = place(newAccount(), { type: 'limit', price: 90, stopLoss: 85 })
+    const gapped = tick(state, 'BTCUSDT', 80, 2)
+    expect(gapped.positions).toEqual([])
+    expect(gapped.fills[0]).toMatchObject({ reason: 'stop-loss', price: 80 })
+  })
+
+  it('applies the order limit only to orders that wait', () => {
+    let state = newAccount(1e9)
+    for (let i = 0; i < MAX_ORDERS; i += 1) state = place(state, { type: 'limit', price: 50 }).state
+    expect(place(state, { type: 'limit', price: 50 }).error).toMatch('At most')
+    expect(place(state, {}).error).toBeUndefined()
+  })
+
+  it('waits for every price before calling margin', () => {
+    let state = newAccount(200, 10)
+    const both = { A: 100, B: 100 }
+    for (const symbol of ['A', 'B']) state = place(state, { symbol }, both).state
+    expect(tick(state, 'A', 1, 2)).toBe(state)
+    expect(tick(state, 'A', 91, 2, { B: 91 }).positions).toEqual([])
   })
 })

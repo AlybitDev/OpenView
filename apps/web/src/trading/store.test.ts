@@ -34,6 +34,42 @@ describe('paper account storage', () => {
     }))
     store.update((state) => ({ ...state, balance: 1 }))
     expect(store.get().balance).toBe(1)
+    expect(store.isSaved()).toBe(false)
+  })
+
+  it('saves what it could not before, at the next change', () => {
+    const storage = memory()
+    let broken = true
+    const store = createPaperStore(() => ({
+      getItem: storage.getItem,
+      setItem: (k: string, v: string) => {
+        if (broken) throw new Error('full')
+        storage.setItem(k, v)
+      },
+    }))
+    store.update((state) => ({ ...state, balance: 1 }))
+    broken = false
+    store.update((state) => state)
+    expect(store.isSaved()).toBe(true)
+    expect(createPaperStore(() => storage).get().balance).toBe(1)
+  })
+
+  it('starts over when the saved account is removed', () => {
+    const data = new Map<string, string>()
+    const store = createPaperStore(() => ({
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => void data.set(k, v),
+    }))
+    store.update((state) => ({ ...state, balance: 5 }))
+    data.clear()
+    expect(store.get()).toEqual(newAccount())
+  })
+
+  it('refuses impossible rows and a second position in one market', () => {
+    const order = { id: 'o', symbol: 'A', side: 'buy', type: 'limit', qty: -1, price: 90, createdAt: 1 }
+    const position = { symbol: 'A', qty: 1, avgPrice: 100, openedAt: 1 }
+    const saved = { ...newAccount(), orders: [order], positions: [position, { ...position, qty: 2 }] }
+    expect(parseAccount(JSON.stringify(saved))).toMatchObject({ orders: [], positions: [position] })
   })
 
   it('drops bad rows and starts over from unreadable data', () => {
