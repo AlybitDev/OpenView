@@ -6,7 +6,8 @@ import { isDrawingKind, newDrawing, TOOLS } from './drawing/registry'
 import { handlesFor, hitShapes, paintShapes, shapesFor, toolEnv, xSpan } from './drawing/render'
 import type { Anchor, Drawing, DrawingKind, Point, ToolEnv } from './drawing/types'
 import { plotRect, studyLayout } from './layout'
-import { darkTheme, renderChart, type OverlaySeries } from './render'
+import { themeStore } from '../data/theme'
+import { darkTheme, lightTheme, renderChart, type ChartTheme, type OverlaySeries } from './render'
 import { clamp, niceTicks, priceExtent, yToPrice, type PlotRect, type PriceExtent } from './scales'
 import { paneStudies, type StudyPane } from './studies'
 import { formatCrosshairTime, timeTicks } from './timeAxis'
@@ -133,6 +134,7 @@ export class ChartController {
     this.listen(host, 'contextmenu', this.onContextMenu)
     this.listen(host, 'wheel', this.onWheel)
     this.cleanup.push(store.subscribe(() => this.onStore()))
+    this.cleanup.push(themeStore.subscribe(() => this.invalidate()))
 
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return
@@ -310,13 +312,19 @@ export class ChartController {
 
   /** The chart as currently shown, for a screenshot. */
   snapshot(): HTMLCanvasElement {
+    // A change may still be waiting for its frame (a theme switch, say).
+    if (this.frame) {
+      cancelAnimationFrame(this.frame)
+      this.frame = 0
+      this.paint()
+    }
     const canvas = document.createElement('canvas')
     canvas.width = this.base.width
     canvas.height = this.base.height
     const ctx = canvas.getContext('2d')
     if (ctx) {
       // A saved picture needs the backdrop the screen gets from the page.
-      ctx.fillStyle = darkTheme.background
+      ctx.fillStyle = this.palette.background
       ctx.fillRect(0, 0, canvas.width, canvas.height)
     }
     ctx?.drawImage(this.base, 0, 0)
@@ -325,6 +333,10 @@ export class ChartController {
   }
 
   // ——— geometry ———
+
+  private get palette(): ChartTheme {
+    return themeStore.get() === 'light' ? lightTheme : darkTheme
+  }
 
   private get plot(): PlotRect {
     return plotRect(this.width, this.height)
@@ -879,7 +891,7 @@ export class ChartController {
       countdown,
       chartType,
       lastBar: candles.at(-1),
-      theme: darkTheme,
+      theme: this.palette,
     })
   }
 
@@ -946,7 +958,7 @@ export class ChartController {
       const rising = this.measure.end.price >= this.measure.start.price
       const ruler = {
         ...newDrawing('date-price-range', [this.measure.start, this.measure.end], 'measure'),
-        color: rising ? darkTheme.up : darkTheme.down,
+        color: rising ? this.palette.up : this.palette.down,
       }
       paintShapes(ctx, shapesFor(ruler, env), ruler, main, 0)
     }
@@ -968,7 +980,7 @@ export class ChartController {
     const x = Math.round(env.x(index)) + 0.5
     const y = Math.round(pointer.y) + 0.5
     const inMain = pointer.y >= main.y && pointer.y <= main.y + main.height
-    ctx.strokeStyle = darkTheme.crosshair
+    ctx.strokeStyle = this.palette.crosshair
     ctx.lineWidth = 1
     ctx.setLineDash([4, 4])
     ctx.beginPath()
@@ -978,15 +990,15 @@ export class ChartController {
     ctx.lineTo(plot.x + plot.width, y)
     ctx.stroke()
     ctx.setLineDash([])
-    if (inMain) this.priceTag(ctx, main, y, formatPrice(yToPrice(y, extent, main)), darkTheme.labelBackground)
+    if (inMain) this.priceTag(ctx, main, y, formatPrice(yToPrice(y, extent, main)), this.palette.labelBackground)
 
     const label = formatCrosshairTime(indexToTime(index, candles), barInterval(candles))
     ctx.font = FONT
     const width = ctx.measureText(label).width + 16
     const left = clamp(x - width / 2, plot.x, plot.x + plot.width - width)
-    ctx.fillStyle = darkTheme.labelBackground
+    ctx.fillStyle = this.palette.labelBackground
     ctx.fillRect(left, plot.y + plot.height + 1, width, 20)
-    ctx.fillStyle = darkTheme.label
+    ctx.fillStyle = '#ffffff'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(label, left + width / 2, plot.y + plot.height + 11.5)
@@ -1009,8 +1021,8 @@ export class ChartController {
     const radius = this.pointer?.touch ? 8 : 4.5
     ctx.setLineDash([])
     ctx.lineWidth = 1.5
-    ctx.strokeStyle = drawing.locked ? darkTheme.text : SELECTION
-    ctx.fillStyle = darkTheme.background
+    ctx.strokeStyle = drawing.locked ? this.palette.text : SELECTION
+    ctx.fillStyle = this.palette.background
     for (const handle of handlesFor(drawing, env)) {
       ctx.beginPath()
       ctx.arc(handle.x, handle.y, active ? radius : radius - 1, 0, Math.PI * 2)

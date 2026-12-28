@@ -25,6 +25,7 @@ import {
   updateIndicator,
   type IndicatorSettings,
 } from './indicatorSettings'
+import { THEMES, themeStore } from './theme'
 import { normaliseLayoutName, removeSavedLayout, saveNamedLayout, type SavedLayout } from './savedLayouts'
 import { normaliseSymbol } from './watchlistStore'
 
@@ -188,6 +189,7 @@ function describe(app: AgentApp): unknown {
     })),
     sync: { symbol: app.sync.symbol, interval: app.sync.interval },
     chartType: app.chartType,
+    theme: themeStore.get(),
     indicators: app.indicators,
     watchlist: app.watchlist,
     alerts: app.alerts.map(({ id, symbol, condition, price, status }) => ({ id, symbol, condition, price, status })),
@@ -357,6 +359,11 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
   },
 
   set_indicators: setIndicators,
+
+  set_theme(args) {
+    const remembered = themeStore.set(oneOf(args.theme, THEMES, 'theme'))
+    return { ...ok, remembered }
+  },
 
   list_indicators(args) {
     const query = typeof args.query === 'string' ? args.query : ''

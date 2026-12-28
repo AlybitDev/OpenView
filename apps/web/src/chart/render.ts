@@ -31,6 +31,19 @@ export const darkTheme: ChartTheme = {
   text: '#787b86',
 }
 
+/** The same trading colours on white glass. */
+export const lightTheme: ChartTheme = {
+  background: '#f8f9fd',
+  grid: 'rgba(19, 23, 34, 0.07)',
+  border: 'rgba(19, 23, 34, 0.12)',
+  label: '#131722',
+  labelBackground: '#363a45',
+  up: '#26a69a',
+  down: '#ef5350',
+  crosshair: '#6a6d78',
+  text: '#5d606b',
+}
+
 export interface OverlaySeries {
   id: string
   label: string

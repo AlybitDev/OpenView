@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { themeStore } from '../data/theme'
+import { useTheme } from '../hooks/useTheme'
 import { Icon, type IconName } from './Icon'
 import { Popover } from './Popover'
 import './MobileMenu.css'
@@ -39,6 +41,7 @@ export function MobileMenu({
   onFullscreen,
 }: MobileMenuProps) {
   const listRef = useRef<HTMLDivElement>(null)
+  const theme = useTheme()
 
   useEffect(() => {
     if (!open) return
@@ -68,6 +71,12 @@ export function MobileMenu({
   const chart: MenuRow[] = [
     { label: 'Indicators', icon: 'indicator', onSelect: onIndicators, focus: 'none' },
     { label: 'Drawing tools', icon: 'trendline', onSelect: onDrawings, focus: 'none' },
+    {
+      label: theme === 'light' ? 'Dark theme' : 'White theme',
+      icon: theme === 'light' ? 'moon' : 'sun',
+      onSelect: () => themeStore.set(theme === 'light' ? 'dark' : 'light'),
+      focus: 'menu',
+    },
     { label: 'Fullscreen', icon: 'fullscreen', onSelect: onFullscreen, focus: 'menu' },
   ]
 

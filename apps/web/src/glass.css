@@ -160,3 +160,99 @@ option {
     background: #171b26;
   }
 }
+
+/* White glass: the same layout, frosted over soft colour. */
+:root[data-theme='light'] {
+  --bg: #eef1f8;
+  --bg-bar: #eef1f8;
+  --glass: rgb(255 255 255 / 58%);
+  --glass-float: rgb(255 255 255 / 72%);
+  --glass-edge: rgb(255 255 255 / 90%);
+  --glass-shine: inset 0 1px 0 #fff, 0 6px 24px rgb(48 63 110 / 9%);
+
+  --bg-panel: rgb(255 255 255 / 62%);
+  --bg-elevated: rgb(19 23 34 / 5%);
+  --bg-active: rgb(41 98 255 / 12%);
+  --border: rgb(19 23 34 / 10%);
+  --border-strong: rgb(19 23 34 / 18%);
+
+  --text: #131722;
+  --text-muted: #5d606b;
+  --text-dim: #787b86;
+
+  color-scheme: light;
+}
+
+:root[data-theme='light'] body {
+  background:
+    radial-gradient(60% 55% at 8% 0%, rgb(41 98 255 / 24%), transparent 70%),
+    radial-gradient(50% 60% at 100% 100%, rgb(38 166 154 / 24%), transparent 70%),
+    radial-gradient(45% 45% at 72% 8%, rgb(171 110 255 / 22%), transparent 70%),
+    radial-gradient(40% 45% at 12% 100%, rgb(255 138 101 / 18%), transparent 70%),
+    var(--bg);
+}
+
+:root[data-theme='light'] :is(.popover, .tool-menu, .drawing-toolbar, .replay-bar, .chart-history, .agent-toast, .indicator-dialog, .mobile-sheet) {
+  border-color: var(--glass-edge);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px var(--border),
+    0 16px 48px rgb(48 63 110 / 22%);
+}
+
+:root[data-theme='light'] .chart-message {
+  background: rgb(248 249 253 / 75%);
+}
+
+:root[data-theme='light'] .chart-watermark {
+  color: rgb(19 23 34 / 28%);
+}
+
+:root[data-theme='light'] .tool-row.is-current {
+  background: #1e222d;
+  color: #fff;
+}
+
+:root[data-theme='light'] .tool-row.is-current kbd {
+  color: #b2b5be;
+}
+
+:root[data-theme='light'] .symbol-button:hover {
+  background: var(--bg-active);
+}
+
+:root[data-theme='light'] .status-badge.is-connecting {
+  color: #8a6a00;
+}
+
+:root[data-theme='light'] :is(select, option) {
+  background-color: #fff;
+}
+
+@media (max-width: 760px) {
+  :root[data-theme='light'] .side-panel {
+    background: rgb(248 249 253 / 88%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme='light'] {
+    --glass: #fff;
+    --glass-float: #fff;
+  }
+
+  :root[data-theme='light'] :is(.side-panel, .chart-message) {
+    background: #fff;
+  }
+}
+
+/* The cross-fade between the two. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 420ms;
+}
+
+/* A light dim: the dark one turns white glass grey. */
+:root[data-theme='light'] :is(.indicator-dialog-backdrop, .popover-backdrop, .mobile-sheet-backdrop) {
+  background: rgb(48 63 110 / 18%);
+}

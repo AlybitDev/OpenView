@@ -48,6 +48,7 @@ const STEP_LABELS: Record<string, string> = {
   save_screenshot: 'Saved a screenshot',
   search_symbols: 'Searched markets',
   list_indicators: 'Checked indicators',
+  set_theme: 'Changed the theme',
 }
 
 /** Chat with the assistant that works on the charts beside it. */
