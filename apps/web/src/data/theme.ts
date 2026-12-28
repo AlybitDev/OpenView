@@ -7,7 +7,8 @@ const STORAGE_KEY = 'openview:theme'
 
 export interface ThemeStore {
   get(): ThemeName
-  set(theme: ThemeName): void
+  /** False when the choice could not be saved and lasts for this tab only. */
+  set(theme: ThemeName): boolean
   subscribe(listener: () => void): () => void
 }
 
@@ -53,17 +54,22 @@ export function createThemeStore(): ThemeStore {
   return {
     get,
     set(theme) {
-      if (theme === get()) return
+      const changed = theme !== get()
       current = theme
+      // Written even when unchanged: another tab may have saved the other one.
+      let saved = true
       try {
         localStorage.setItem(STORAGE_KEY, theme)
       } catch {
-        // Private mode: the choice lasts for this session.
+        saved = false
       }
-      transition(() => {
-        paintPage(theme)
-        for (const listener of listeners) listener()
-      })
+      if (changed) {
+        transition(() => {
+          paintPage(theme)
+          for (const listener of listeners) listener()
+        })
+      }
+      return saved
     },
     subscribe(listener) {
       listeners.add(listener)

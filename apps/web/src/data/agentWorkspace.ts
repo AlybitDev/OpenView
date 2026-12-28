@@ -361,8 +361,8 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
   set_indicators: setIndicators,
 
   set_theme(args) {
-    themeStore.set(oneOf(args.theme, THEMES, 'theme'))
-    return ok
+    const remembered = themeStore.set(oneOf(args.theme, THEMES, 'theme'))
+    return { ...ok, remembered }
   },
 
   list_indicators(args) {

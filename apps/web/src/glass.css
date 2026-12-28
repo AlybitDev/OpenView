@@ -221,7 +221,7 @@ option {
   background: var(--bg-active);
 }
 
-:root[data-theme='light'] .legend-status.is-delayed {
+:root[data-theme='light'] .status-badge.is-connecting {
   color: #8a6a00;
 }
 

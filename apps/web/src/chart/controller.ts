@@ -312,6 +312,12 @@ export class ChartController {
 
   /** The chart as currently shown, for a screenshot. */
   snapshot(): HTMLCanvasElement {
+    // A change may still be waiting for its frame (a theme switch, say).
+    if (this.frame) {
+      cancelAnimationFrame(this.frame)
+      this.frame = 0
+      this.paint()
+    }
     const canvas = document.createElement('canvas')
     canvas.width = this.base.width
     canvas.height = this.base.height
