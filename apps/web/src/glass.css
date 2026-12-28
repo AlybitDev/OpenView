@@ -20,11 +20,7 @@
 }
 
 body {
-  background:
-    radial-gradient(60% 55% at 8% 0%, rgb(41 98 255 / 30%), transparent 70%),
-    radial-gradient(50% 60% at 100% 100%, rgb(38 166 154 / 22%), transparent 70%),
-    radial-gradient(45% 45% at 72% 12%, rgb(126 87 194 / 20%), transparent 70%),
-    var(--bg);
+  background: var(--bg);
 }
 
 .app {
@@ -183,15 +179,6 @@ option {
   color-scheme: light;
 }
 
-:root[data-theme='light'] body {
-  background:
-    radial-gradient(60% 55% at 8% 0%, rgb(41 98 255 / 24%), transparent 70%),
-    radial-gradient(50% 60% at 100% 100%, rgb(38 166 154 / 24%), transparent 70%),
-    radial-gradient(45% 45% at 72% 8%, rgb(171 110 255 / 22%), transparent 70%),
-    radial-gradient(40% 45% at 12% 100%, rgb(255 138 101 / 18%), transparent 70%),
-    var(--bg);
-}
-
 :root[data-theme='light'] :is(.popover, .tool-menu, .drawing-toolbar, .replay-bar, .chart-history, .agent-toast, .indicator-dialog, .mobile-sheet) {
   border-color: var(--glass-edge);
   box-shadow:
@@ -255,4 +242,9 @@ option {
 /* A light dim: the dark one turns white glass grey. */
 :root[data-theme='light'] :is(.indicator-dialog-backdrop, .popover-backdrop, .mobile-sheet-backdrop) {
   background: rgb(48 63 110 / 18%);
+}
+
+/* Some logos are mostly white and would melt into a white panel. */
+img:is(.legend-coin, .coin-dot, .symbol-logo) {
+  box-shadow: 0 0 0 1px var(--border);
 }

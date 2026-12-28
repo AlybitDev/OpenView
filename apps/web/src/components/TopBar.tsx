@@ -19,6 +19,7 @@ import { intervalName } from '../lib/format'
 import type { SidePanelId } from '../sidePanels'
 import { themeStore } from '../data/theme'
 import { useTheme } from '../hooks/useTheme'
+import { CoinLogo } from './CoinLogo'
 import { Icon } from './Icon'
 import { LayoutMenu } from './LayoutMenu'
 import { Popover } from './Popover'
@@ -184,7 +185,7 @@ export function TopBar({
             aria-label={`Symbol ${symbol}`}
             onClick={() => toggle('symbol')}
           >
-            <span className="symbol-dot" style={{ background: 'var(--up)' }} aria-hidden="true" />
+            <CoinLogo symbol={symbol} className="symbol-logo" />
             <span className="symbol-code">{info.base || symbol}</span>
             <span className="symbol-quote">{info.quote}</span>
             <Icon name="chevronDown" size={14} />
