@@ -22,7 +22,7 @@
     scale 320ms var(--spring);
 }
 
-:root button:not(:disabled, [aria-disabled='true']):active {
+:root button:not(:disabled, [aria-disabled='true'], [class*='backdrop']):active {
   scale: 0.92;
   transition-duration: 60ms;
   transition-timing-function: var(--ease-out);
@@ -78,9 +78,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Important, to outrank the pressed states above. */
   :root button,
   :root a.rail-button {
-    transition-duration: 0s;
+    transition: none !important;
   }
 
   :root button:active {

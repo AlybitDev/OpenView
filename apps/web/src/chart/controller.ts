@@ -100,7 +100,7 @@ export class ChartController {
   private pointers = new Map<number, Point>()
   private gesture: Gesture | null = null
   private draft: Draft | null = null
-  private measure: { start: Anchor; end: Anchor; done: boolean } | null = null
+  private measure: { start: Anchor; end: Anchor; done: boolean; pressed: Point } | null = null
   private selected: string | null = null
   private hovered: string | null = null
   private hoverIndex: number | null = null
@@ -532,6 +532,10 @@ export class ChartController {
       return
     }
 
+    if (this.measure?.done) {
+      this.measure = null
+      this.invalidate(false)
+    }
     const region = this.region(point)
     if (region === 'price-axis') {
       this.gesture = { type: 'price-axis', startY: point.y, extent: this.extent() }
@@ -553,7 +557,7 @@ export class ChartController {
       this.measure =
         this.measure && !this.measure.done
           ? { ...this.measure, end: anchor, done: true }
-          : { start: anchor, end: anchor, done: false }
+          : { start: anchor, end: anchor, done: false, pressed: point }
       this.finishMeasure()
       this.invalidate(false)
       return
@@ -724,9 +728,8 @@ export class ChartController {
         this.place(this.draft, [...this.draft.anchors, this.anchorAt(this.constrain(point, this.draft.anchors[0], event.shiftKey), event)])
       }
     } else if (this.measure && !this.measure.done) {
-      const env = this.env()
-      const start = { x: env.x(timeToIndex(this.measure.start.time, this.data.candles)), y: env.y(this.measure.start.price) }
-      if (distance(point, start) > CLICK_SLOP) {
+      // From where the pointer went down: the magnet may have moved the anchor away from it.
+      if (distance(point, this.measure.pressed) > CLICK_SLOP) {
         this.measure = { ...this.measure, end: this.anchorAt(point, event), done: true }
         this.finishMeasure()
       }
