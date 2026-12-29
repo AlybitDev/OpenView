@@ -101,6 +101,7 @@ interface ChartPaneProps {
   onToolDone: () => void
   /** Set while the user is showing the assistant what they mean. */
   onPick?: (pointed: Pointed) => void
+  onPickCancel: () => void
   onTrade: (side: 'buy' | 'sell') => void
 }
 
@@ -132,6 +133,7 @@ export function ChartPane({
   onController,
   onToolDone,
   onPick,
+  onPickCancel,
   onTrade,
 }: ChartPaneProps) {
   const { candles, loading, loadingHistory, error, stream, loadOlderUntil, cancelHistory, reload } =
@@ -381,11 +383,16 @@ export function ChartPane({
         <TradeOverlay symbol={symbol} controller={controller} />
       )}
 
-      {onPick && controller && shown.length > 0 && (
+      {onPick && controller && (
         <PickOverlay
           controller={controller}
+          focus={active}
+          onCancel={onPickCancel}
           onRange={(from, to) => {
-            const pointed = pointedRange(symbol, interval, shown, from, to)
+            // By time: older history may have arrived during the drag.
+            const at = (time: number) => shown.findIndex((bar) => bar.time === time)
+            if (at(from) < 0 || at(to) < 0) return
+            const pointed = pointedRange(symbol, interval, shown, at(from), at(to))
             if (pointed) onPick(pointed)
           }}
           onDrawing={(drawing) => onPick(pointedDrawing(symbol, interval, drawing))}

@@ -13,6 +13,11 @@ describe('pointing at the chart', () => {
     expect(pointed?.context).toContain('end_time 7200000')
   })
 
+  it('copes with more bars than a call takes arguments', () => {
+    const many = Array.from({ length: 200_000 }, (_, i) => bar(i, 100, 101))
+    expect(pointedRange('BTCUSDT', '1m', many, 0, many.length - 1)?.context).toContain('200000 bars')
+  })
+
   it('has nothing to say about an empty chart', () => {
     expect(pointedRange('BTCUSDT', '1h', [], 0, 0)).toBeNull()
   })

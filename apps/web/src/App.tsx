@@ -354,6 +354,8 @@ export default function App() {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      // Also from the chat box, where the hint to press Escape is read.
+      if (event.key === 'Escape') setPicking(false)
       if (event.defaultPrevented || isEditableTarget(event.target)) return
       // Menus, dialogs and the panel resizer own their keys.
       const owned = '[role="dialog"], [role="menu"], [role="separator"]'
@@ -376,10 +378,7 @@ export default function App() {
         return
       }
 
-      if (event.key === 'Escape') {
-        setTool('cursor')
-        setPicking(false)
-      }
+      if (event.key === 'Escape') setTool('cursor')
       // Exactly one chart, the active one, acts on a key.
       if (activeChart()?.handleKey(event)) event.preventDefault()
     }
@@ -872,6 +871,7 @@ export default function App() {
                 onReplayChange={handleReplayChange}
                 onController={handleController}
                 onTrade={openOrder}
+                onPickCancel={() => setPicking(false)}
                 onPick={
                   picking && panel === 'agent'
                     ? (next) => {

@@ -26,8 +26,12 @@ export function pointedRange(
   const first = bars[0]
   const last = bars.at(-1)
   if (!first || !last) return null
-  const high = Math.max(...bars.map((bar) => bar.high))
-  const low = Math.min(...bars.map((bar) => bar.low))
+  // A loop: a spread of every bar can exceed the engine's argument limit.
+  let { high, low } = first
+  for (const bar of bars) {
+    high = Math.max(high, bar.high)
+    low = Math.min(low, bar.low)
+  }
   const change = ((last.close - first.open) / first.open) * 100
   const volume = bars.reduce((total, bar) => total + bar.volume, 0)
   const count = bars.length === 1 ? '1 bar' : `${bars.length} bars`
