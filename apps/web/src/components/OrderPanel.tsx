@@ -4,6 +4,7 @@ import { usePaperAccount, usePaperPrices } from '../hooks/usePaperTrading'
 import { formatAdaptive, formatPrice } from '../lib/format'
 import { submitOrder } from '../trading/account'
 import { summarise, type OrderType, type Side } from '../trading/engine'
+import { noteReason, takeReason } from '../trading/journalStore'
 import { paperStore } from '../trading/store'
 import { CoinLogo } from './CoinLogo'
 import { Icon } from './Icon'
@@ -38,6 +39,7 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
   const [qty, setQty] = useState('1')
   const [takeProfit, setTakeProfit] = useState<string | null>(null)
   const [stopLoss, setStopLoss] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null)
 
   // The chart's buttons change the side too; brackets for the other side are wrong.
@@ -65,6 +67,9 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
 
   function submit(event: FormEvent) {
     event.preventDefault()
+    // Noted first: the journal reads it the moment the order fills.
+    const fresh = !account.positions.some((position) => position.symbol === symbol)
+    if (fresh) noteReason(`live:${symbol}`, reason)
     const error = submitOrder({
       symbol,
       side,
@@ -74,6 +79,8 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
       ...(takeProfit === null ? {} : { takeProfit: Number(takeProfit) }),
       ...(stopLoss === null ? {} : { stopLoss: Number(stopLoss) }),
     })
+    if (error) takeReason(`live:${symbol}`)
+    else setReason('')
     const lost = paperStore.isSaved() ? '' : ', but this browser did not save it'
     setMessage(error ? { text: error, failed: true } : { text: `${verb} order accepted${lost}`, failed: false })
   }
@@ -190,6 +197,18 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
 
         {bracket('Take profit', takeProfit, setTakeProfit, 1)}
         {bracket('Stop loss', stopLoss, setStopLoss, -1)}
+
+        <label className="order-field">
+          <span>Why this trade? (journal)</span>
+          <input
+            className="order-input"
+            type="text"
+            maxLength={500}
+            placeholder="Optional"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </label>
 
         <dl className="order-info">
           <dt>Trade value</dt>

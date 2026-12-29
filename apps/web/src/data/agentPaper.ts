@@ -15,6 +15,8 @@ import {
   submitOrder,
 } from '../trading/account'
 import { summarise } from '../trading/engine'
+import { journalStats, widenedStops } from '../trading/journal'
+import { journalStore, noteReason, takeReason } from '../trading/journalStore'
 import { paperStore } from '../trading/store'
 import { subscribeLive } from './liveStream'
 import { normaliseSymbol } from './watchlistStore'
@@ -138,18 +140,22 @@ export function paperOrder(args: Args): unknown {
   const type = oneOf(args.type ?? 'market', ['market', 'limit', 'stop'], 'type')
   if (qty === undefined) throw new Error('qty is required')
   const { takeProfit, stopLoss } = levels(args)
-  const place = () =>
-    done(
-      submitOrder({
-        symbol,
-        side,
-        type,
-        qty,
-        ...(type === 'market' || price === undefined ? {} : { price }),
-        ...(typeof takeProfit === 'number' ? { takeProfit } : {}),
-        ...(typeof stopLoss === 'number' ? { stopLoss } : {}),
-      }),
-    )
+  const reason = typeof args.reason === 'string' ? args.reason : ''
+  const place = () => {
+    const fresh = !paperStore.get().positions.some((position) => position.symbol === symbol)
+    if (fresh) noteReason(`live:${symbol}`, reason)
+    const error = submitOrder({
+      symbol,
+      side,
+      type,
+      qty,
+      ...(type === 'market' || price === undefined ? {} : { price }),
+      ...(typeof takeProfit === 'number' ? { takeProfit } : {}),
+      ...(typeof stopLoss === 'number' ? { stopLoss } : {}),
+    })
+    if (error) takeReason(`live:${symbol}`)
+    return done(error)
+  }
   return priced(symbol, place)
 }
 
@@ -179,4 +185,21 @@ export function paperAccount(args: Args): unknown {
   }
   if (action === 'settings' && startingBalance !== undefined) throw new Error('A new starting_balance needs a reset')
   return done(action === 'reset' ? reset(settings) : configure(settings))
+}
+
+/** The journal as the assistant reads it: everything but the pictures. */
+export function describeJournal(): unknown {
+  const trades = journalStore.get()
+  return {
+    summary: journalStats(trades),
+    trades: trades.slice(0, RECENT).map(({ image: _image, ...trade }) => ({ ...trade, stopWidened: widenedStops(trade) })),
+  }
+}
+
+export function journalNote(args: Args): unknown {
+  const id = String(args.id)
+  if (!journalStore.get().some((trade) => trade.id === id)) throw new Error('No journal entry has that id')
+  if (typeof args.reason !== 'string') throw new Error('reason must be text')
+  journalStore.note(id, args.reason)
+  return { ok: true }
 }

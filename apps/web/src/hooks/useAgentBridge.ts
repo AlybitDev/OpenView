@@ -16,7 +16,7 @@ const post = (path: string, body: unknown) =>
 /** Names this tab, so a chat's actions land on the screen it was typed in. */
 export const AGENT_CLIENT_ID = Math.random().toString(36).slice(2)
 
-const READS = new Set(['get_chart', 'list_tools', 'list_drawings', 'get_workspace', 'search_symbols', 'list_indicators', 'get_paper'])
+const READS = new Set(['get_chart', 'list_tools', 'list_drawings', 'get_workspace', 'search_symbols', 'list_indicators', 'get_paper', 'get_journal'])
 /**
  * Keeps this tab connected to the assistant and runs what it asks for. Returns
  * the way to take back what a reply changed.
@@ -29,7 +29,7 @@ export function useAgentBridge(chart: AgentChart, app: AgentApp): (changes: read
 
   useEffect(() => {
     const client = AGENT_CLIENT_ID
-    const source = new EventSource(`/api/agent/stream?client=${client}&v=8`)
+    const source = new EventSource(`/api/agent/stream?client=${client}&v=9`)
     // With several tabs, commands go to the one the user touched last.
     const focus = () => post('/api/agent/focus', { client })
     source.onopen = () => {

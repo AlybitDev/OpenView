@@ -45,6 +45,9 @@ import { AgentPanel } from './components/AgentPanel'
 import { useAgentChat } from './hooks/useAgentChat'
 import { initialPanel, savePanel } from './data/panelChoice'
 import type { Pointed } from './data/pointing'
+import type { Trade } from './trading/journal'
+import { keepJournal } from './trading/journalKeeper'
+import { paperStore } from './trading/store'
 import { createRangeWaiter } from './data/rangeWaiter'
 import { useAgentBridge } from './hooks/useAgentBridge'
 import { fetchExchange, UNKNOWN_EXCHANGE } from './data/exchange'
@@ -747,6 +750,36 @@ export default function App() {
     setAlerts((current) => current.filter((alert) => alert.id !== id))
   }
 
+  const panesRef = useRef(panes)
+  useEffect(() => {
+    panesRef.current = panes
+  }, [panes])
+  useEffect(
+    () =>
+      keepJournal(paperStore, {
+        mode: 'live',
+        // Only a chart of that market makes a picture of the trade.
+        chartFor: (market) => {
+          const pane = panesRef.current.find((candidate) => candidate.symbol === market)
+          return pane && controllers.current.get(pane.id)
+        },
+      }),
+    [],
+  )
+
+  function reviewTrades(trade: Trade | null) {
+    setPanel('agent')
+    if (!trade) {
+      chat.send('Review my trading from the journal. What habits do you see, and what should I change?')
+      return
+    }
+    const { image: _image, ...facts } = trade
+    chat.send('Review this trade: the entry, the exit and where I put the stop.', {
+      label: `${trade.symbol} ${trade.side} trade`,
+      context: `this trade from their journal: ${JSON.stringify(facts)}. Read candles around it (get_candles) before judging`,
+    })
+  }
+
   // The active chart first; every pane keeps its own stream as well.
   usePaperFeed(
     [symbol, ...panes.map((pane) => pane.symbol)],
@@ -897,7 +930,10 @@ export default function App() {
             />
           )}
 
-          <AccountPanel onSelectSymbol={handleSymbol} />
+          <AccountPanel
+            onSelectSymbol={handleSymbol}
+            {...(chat.status?.enabled && !chat.busy ? { onReview: reviewTrades } : {})}
+          />
         </div>
 
         {panel !== null && (

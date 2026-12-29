@@ -29,7 +29,7 @@ import { isLevels, MAX_LEVELS } from './levels'
 import { isPicture, MAX_TABLE_TEXT } from './picture'
 import { isDrawingKind, TOOLS } from '../chart/drawing/registry'
 import { lookOf, templateStore } from './templateStore'
-import { describePaper, paperAccount, paperOrder, paperPosition } from './agentPaper'
+import { describeJournal, describePaper, journalNote, paperAccount, paperOrder, paperPosition } from './agentPaper'
 import { THEMES, themeStore } from './theme'
 import { normaliseLayoutName, removeSavedLayout, saveNamedLayout, type SavedLayout } from './savedLayouts'
 import { normaliseSymbol } from './watchlistStore'
@@ -408,6 +408,8 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
   set_indicators: setIndicators,
 
   get_paper: () => describePaper(),
+  get_journal: () => describeJournal(),
+  journal_note: journalNote,
   paper_order: paperOrder,
   paper_position: paperPosition,
   paper_account: paperAccount,

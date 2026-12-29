@@ -383,6 +383,15 @@ function workspaceTools(): Tool[] {
     ),
     tool('get_paper', 'The paper (simulated) trading account: funds, positions, working orders and recent trades.', {}),
     tool(
+      'get_journal',
+      'The paper trade journal: each trade with its reason, exit and how the stop moved, plus win rate and habits. Use it to review the user’s trading.',
+      {},
+    ),
+    tool('journal_note', 'Write the reason on a journal entry, when the user tells you why they traded.', { id: text, reason: text }, [
+      'id',
+      'reason',
+    ]),
+    tool(
       'paper_order',
       'Place, change or cancel a simulated order; no real money or exchange is involved. Only trade when asked to. Placing needs symbol, side and qty (in base units); limit and stop orders need price.',
       {
@@ -395,6 +404,7 @@ function workspaceTools(): Tool[] {
         price: number,
         take_profit: numberOrNull,
         stop_loss: numberOrNull,
+        reason: { type: 'string', description: 'Why the trade is taken, for the journal.' },
       },
       ['action'],
     ),
