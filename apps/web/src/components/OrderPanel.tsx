@@ -38,6 +38,7 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
   const [qty, setQty] = useState('1')
   const [takeProfit, setTakeProfit] = useState<string | null>(null)
   const [stopLoss, setStopLoss] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null)
 
   // The chart's buttons change the side too; brackets for the other side are wrong.
@@ -73,7 +74,9 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
       ...(type === 'market' ? {} : { price: Number(price) }),
       ...(takeProfit === null ? {} : { takeProfit: Number(takeProfit) }),
       ...(stopLoss === null ? {} : { stopLoss: Number(stopLoss) }),
+      ...(reason.trim() ? { note: reason.trim() } : {}),
     })
+    if (!error) setReason('')
     const lost = paperStore.isSaved() ? '' : ', but this browser did not save it'
     setMessage(error ? { text: error, failed: true } : { text: `${verb} order accepted${lost}`, failed: false })
   }
@@ -190,6 +193,18 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
 
         {bracket('Take profit', takeProfit, setTakeProfit, 1)}
         {bracket('Stop loss', stopLoss, setStopLoss, -1)}
+
+        <label className="order-field">
+          <span>Why this trade? (journal)</span>
+          <input
+            className="order-input"
+            type="text"
+            maxLength={500}
+            placeholder="Optional"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </label>
 
         <dl className="order-info">
           <dt>Trade value</dt>

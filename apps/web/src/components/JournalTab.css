@@ -1,0 +1,135 @@
+.journal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.journal p {
+  margin: 0;
+}
+
+.journal-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.journal-habit {
+  padding: 3px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--text-muted);
+}
+
+.journal ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journal-trade {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  animation: journal-in 220ms ease;
+}
+
+.journal-image {
+  flex: 0 0 150px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.journal-image img {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+}
+
+.journal-trade.is-enlarged .journal-image {
+  flex-basis: 100%;
+  max-width: 480px;
+  cursor: zoom-out;
+}
+
+.journal-facts {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.journal-facts > p:first-child {
+  display: flex;
+  gap: 10px;
+}
+
+.journal-dim {
+  color: var(--text-dim);
+}
+
+.journal-tag {
+  color: var(--focus);
+}
+
+.journal textarea {
+  max-width: 520px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.journal-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.journal-actions button,
+.journal-summary button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    transform 120ms ease;
+}
+
+.journal-actions button:hover,
+.journal-summary button:hover {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.journal-actions button:active,
+.journal-summary button:active {
+  transform: scale(0.96);
+}
+
+@keyframes journal-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

@@ -34,6 +34,8 @@ const STEP_LABELS: Record<string, string> = {
   list_indicators: 'Checked indicators',
   set_theme: 'Changed the theme',
   get_paper: 'Checked the paper account',
+  get_journal: 'Read the trade journal',
+  journal_note: 'Wrote in the journal',
   paper_order: 'Updated paper orders',
   paper_position: 'Updated a paper position',
   paper_account: 'Changed the paper account',

@@ -15,6 +15,8 @@ import {
   submitOrder,
 } from '../trading/account'
 import { summarise } from '../trading/engine'
+import { journalStats, widenedStops, MAX_REASON } from '../trading/journal'
+import { journalStore } from '../trading/journalStore'
 import { paperStore } from '../trading/store'
 import { subscribeLive } from './liveStream'
 import { normaliseSymbol } from './watchlistStore'
@@ -138,6 +140,7 @@ export function paperOrder(args: Args): unknown {
   const type = oneOf(args.type ?? 'market', ['market', 'limit', 'stop'], 'type')
   if (qty === undefined) throw new Error('qty is required')
   const { takeProfit, stopLoss } = levels(args)
+  const reason = typeof args.reason === 'string' ? args.reason.trim().slice(0, MAX_REASON) : ''
   const place = () =>
     done(
       submitOrder({
@@ -148,6 +151,7 @@ export function paperOrder(args: Args): unknown {
         ...(type === 'market' || price === undefined ? {} : { price }),
         ...(typeof takeProfit === 'number' ? { takeProfit } : {}),
         ...(typeof stopLoss === 'number' ? { stopLoss } : {}),
+        ...(reason ? { note: reason } : {}),
       }),
     )
   return priced(symbol, place)
@@ -179,4 +183,24 @@ export function paperAccount(args: Args): unknown {
   }
   if (action === 'settings' && startingBalance !== undefined) throw new Error('A new starting_balance needs a reset')
   return done(action === 'reset' ? reset(settings) : configure(settings))
+}
+
+/** The journal as the assistant reads it: everything but the pictures. */
+export function describeJournal(args: Args = {}): unknown {
+  const trades = journalStore.get()
+  const offset = Math.max(0, Math.floor(number(args.offset, 'offset') ?? 0))
+  return {
+    summary: journalStats(trades),
+    total: trades.length,
+    offset,
+    trades: trades.slice(offset, offset + RECENT).map(({ image: _image, ...trade }) => ({ ...trade, stopWidened: widenedStops(trade) })),
+  }
+}
+
+export function journalNote(args: Args): unknown {
+  const id = String(args.id)
+  if (!journalStore.get().some((trade) => trade.id === id)) throw new Error('No journal entry has that id')
+  if (typeof args.reason !== 'string') throw new Error('reason must be text')
+  journalStore.note(id, args.reason)
+  return { ok: true }
 }

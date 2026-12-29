@@ -6,10 +6,11 @@ import { summarise, unrealized, type DoneOrder, type Order } from '../trading/en
 import { paperStore } from '../trading/store'
 import { AccountSettingsForm } from './AccountSettingsForm'
 import { Icon } from './Icon'
+import { JournalTab, type ReviewRequest } from './JournalTab'
 import './AccountPanel.css'
 
 const OPEN_KEY = 'openview:paper-panel'
-type Tab = 'positions' | 'orders' | 'history' | 'settings'
+type Tab = 'positions' | 'orders' | 'history' | 'journal' | 'settings'
 
 const savedOpen = () => {
   try {
@@ -32,7 +33,14 @@ const kind = (order: Pick<Order, 'type'>) => order.type[0]?.toUpperCase() + orde
 const level = (value: number | undefined) => (value === undefined ? '—' : formatAdaptive(value))
 
 /** The paper account under the chart: its figures, positions, orders and history. */
-export function AccountPanel({ onSelectSymbol }: { onSelectSymbol: (symbol: string) => void }): ReactElement {
+export function AccountPanel({
+  onSelectSymbol,
+  onReview,
+}: {
+  onSelectSymbol: (symbol: string) => void
+  /** Absent while no model can answer. */
+  onReview?: ReviewRequest
+}): ReactElement {
   const account = usePaperAccount()
   const prices = usePaperPrices()
   const summary = summarise(account, prices)
@@ -57,7 +65,7 @@ export function AccountPanel({ onSelectSymbol }: { onSelectSymbol: (symbol: stri
     event.preventDefault()
     // The chart reads the arrows as scrolling.
     event.stopPropagation()
-    const ids: readonly Tab[] = ['positions', 'orders', 'history', 'settings']
+    const ids: readonly Tab[] = ['positions', 'orders', 'history', 'journal', 'settings']
     const next = ids[(ids.indexOf(tab) + step + ids.length) % ids.length] as Tab
     setTab(next)
     setError(null)
@@ -76,6 +84,7 @@ export function AccountPanel({ onSelectSymbol }: { onSelectSymbol: (symbol: stri
     { id: 'positions', label: `Positions ${account.positions.length || ''}` },
     { id: 'orders', label: `Orders ${account.orders.length || ''}` },
     { id: 'history', label: 'History' },
+    { id: 'journal', label: 'Journal' },
     { id: 'settings', label: 'Settings' },
   ]
 
@@ -261,6 +270,8 @@ export function AccountPanel({ onSelectSymbol }: { onSelectSymbol: (symbol: stri
                   </tbody>
                 </table>
               ))}
+
+            {tab === 'journal' && <JournalTab {...(onReview ? { onReview } : {})} />}
 
             {tab === 'settings' && (
               <AccountSettingsForm
