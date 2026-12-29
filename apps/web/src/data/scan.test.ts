@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createDrawingStore } from './drawingStore'
 import { recordingStore, type Change } from './agentUndo'
 import { drawScan, runScan, scanMarket } from './scan'
-import { dayOf, scanDue } from './scanStore'
+import { createScanStore, dayOf, scanDue, scheduleDaily } from './scanStore'
 
 const bars = (closes: number[], volume = (_i: number) => 10) =>
   closes.map((close, i) => ({ time: i * 3_600_000, open: close, high: close + 1, low: close - 1, close, volume: volume(i) }))
@@ -42,6 +42,8 @@ describe('scanning a market', () => {
     drawScan(store, scan)
     drawScan(store, { ...scan, results: [{ ...result, support: 95 }] })
     expect(store.get('BTCUSDT').map((drawing) => drawing.points[0]?.price)).toEqual([95, 110])
+    drawScan(store, { ...scan, results: [], failed: ['BTCUSDT'] })
+    expect(store.get('BTCUSDT')).toHaveLength(2)
     drawScan(store, { ...scan, results: [] })
     expect(store.get('BTCUSDT')).toEqual([])
   })
@@ -65,5 +67,27 @@ describe('the daily schedule', () => {
     expect(scanDue({ daily: '09:00', ranOn: null }, at(15))).toBe(true)
     expect(scanDue({ daily: '09:00', ranOn: dayOf(at(9)) }, at(15))).toBe(false)
     expect(scanDue({ daily: null, ranOn: null }, at(15))).toBe(false)
+  })
+
+  it('catches up on a day that was missed, before today’s time', () => {
+    const missed = dayOf(new Date(2026, 11, 27))
+    expect(scanDue({ daily: '09:00', ranOn: missed }, at(8))).toBe(true)
+    expect(scanDue({ daily: '09:00', ranOn: dayOf(new Date(2026, 11, 28)) }, at(8))).toBe(false)
+    expect(scanDue(scheduleDaily('09:00', at(8)), at(8))).toBe(false)
+    expect(scanDue(scheduleDaily('09:00', at(10)), at(10))).toBe(false)
+  })
+
+  it('does not write over what another tab saved', () => {
+    const saved = new Map<string, string>()
+    const storage = () => ({
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    })
+    const [one, two] = [createScanStore(storage), createScanStore(storage)]
+    one.update({ daily: '09:00' })
+    expect(two.get().daily).toBe('09:00')
+    one.update({ daily: null })
+    two.update({ interval: '4h' })
+    expect(one.get()).toMatchObject({ daily: null, interval: '4h' })
   })
 })

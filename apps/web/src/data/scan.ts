@@ -109,6 +109,8 @@ const PREFIX = 'scan-'
 export function drawScan(store: Pick<DrawingStore, 'get' | 'commit' | 'symbols'>, scan: Scan): void {
   const listed = new Map(scan.results.map((result) => [result.symbol, result]))
   for (const symbol of new Set([...store.symbols(), ...listed.keys()])) {
+    // A market that could not be read, as when offline, keeps its lines.
+    if (scan.failed.includes(symbol)) continue
     const current = store.get(symbol)
     // Locked lines are the user's to keep.
     const kept = current.filter((drawing) => !drawing.id.startsWith(PREFIX) || drawing.locked)

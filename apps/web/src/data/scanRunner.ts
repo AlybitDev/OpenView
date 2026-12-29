@@ -15,6 +15,7 @@ export async function scanWatchlist(
     return response.candles
   })
   drawScan(store, scan)
-  scanStore.update({ interval, last: scan })
+  // The chosen interval may have changed meanwhile; leave it.
+  scanStore.update({ last: scan })
   return scan
 }

@@ -48,6 +48,7 @@ import type { Pointed } from './data/pointing'
 import type { Trade } from './trading/journal'
 import { keepJournal } from './trading/journalKeeper'
 import { journalStore } from './trading/journalStore'
+import { patchPanes } from './data/agentCommands'
 import type { Scan } from './data/scan'
 import { scanWatchlist } from './data/scanRunner'
 import { dayOf, scanDue, scanStore } from './data/scanStore'
@@ -820,18 +821,25 @@ export default function App() {
     watchlistRef.current = watchlist
   }, [watchlist])
   useEffect(() => {
+    let running = false
     function runDue() {
       const state = scanStore.get()
       const now = new Date()
-      if (!scanDue(state, now) || watchlistRef.current.length === 0) return
-      // Marked first, so a slow scan is not started twice.
-      scanStore.update({ ranOn: dayOf(now) })
-      void scanWatchlist(watchlistRef.current, state.interval).then((scan) =>
-        setAgentNotice((current) => ({
-          id: (current?.id ?? 0) + 1,
-          message: `Daily scan: ${scan.results.length} of ${scan.scanned} markets worth a look`,
-        })),
-      )
+      if (running || !scanDue(state, now) || watchlistRef.current.length === 0) return
+      running = true
+      void scanWatchlist(watchlistRef.current, state.interval)
+        .then((scan) => {
+          // Nothing could be read, as when offline: try again shortly.
+          if (scan.scanned === 0) return
+          if (scanStore.get().daily === state.daily) scanStore.update({ ranOn: dayOf(now) })
+          setAgentNotice((current) => ({
+            id: (current?.id ?? 0) + 1,
+            message: `Daily scan: ${scan.results.length} of ${scan.scanned} markets worth a look`,
+          }))
+        })
+        .finally(() => {
+          running = false
+        })
     }
     runDue()
     const timer = window.setInterval(runDue, 30_000)
@@ -1049,9 +1057,7 @@ export default function App() {
             onRemove={removeFromWatchlist}
             onClose={() => setPanel(null)}
             onOpenScan={(market, interval) =>
-              replacePanes(
-                panes.map((pane, index) => (index === activeIndex ? { ...pane, symbol: market, interval } : pane)),
-              )
+              replacePanes(patchPanes(panes, activeIndex, { symbol: market, interval }, layoutSync))
             }
             {...(chat.status?.enabled && !chat.busy ? { onAskScan: askAboutScan } : {})}
           />

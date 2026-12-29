@@ -1,7 +1,7 @@
 import { INTERVALS, isInterval } from '@openview/shared'
 import { useState, useSyncExternalStore, type ReactElement } from 'react'
 import { scanWatchlist } from '../data/scanRunner'
-import { dayOf, scanDue, scanStore } from '../data/scanStore'
+import { scanStore, scheduleDaily } from '../data/scanStore'
 import type { Scan } from '../data/scan'
 import { formatPercent } from '../lib/format'
 import { CoinLogo } from './CoinLogo'
@@ -34,9 +34,7 @@ export function ScanPanel({ symbols, onOpen, onAsk }: ScanPanelProps): ReactElem
   }
 
   function schedule(time: string | null) {
-    const now = new Date()
-    // A time already past today starts tomorrow, not this instant.
-    scanStore.update({ daily: time, ranOn: scanDue({ daily: time, ranOn: null }, now) ? dayOf(now) : null })
+    scanStore.update(scheduleDaily(time, new Date()))
   }
 
   return (

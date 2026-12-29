@@ -24,12 +24,29 @@ export const isTimeOfDay = (value: unknown): value is string =>
 
 export const dayOf = (date: Date): string => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
 
-/** Due from the set time on, once a day; a tab opened later that day catches up. */
-export function scanDue(state: Pick<ScanState, 'daily' | 'ranOn'>, now: Date): boolean {
-  if (!state.daily || state.ranOn === dayOf(now)) return false
-  const [hours = 0, minutes = 0] = state.daily.split(':').map(Number)
+const reached = (daily: string, now: Date) => {
+  const [hours = 0, minutes = 0] = daily.split(':').map(Number)
   return now.getHours() * 60 + now.getMinutes() >= hours * 60 + minutes
 }
+
+/** The day of the newest time the schedule has passed. */
+const latestDay = (daily: string, now: Date) =>
+  reached(daily, now)
+    ? dayOf(now)
+    : dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+
+/** Due from the set time on, once a day; a tab opened later catches up on a missed one. */
+export function scanDue(state: Pick<ScanState, 'daily' | 'ranOn'>, now: Date): boolean {
+  if (!state.daily || state.ranOn === dayOf(now)) return false
+  // A schedule that has not been marked has nothing earlier to catch up on.
+  return state.ranOn === null ? reached(state.daily, now) : state.ranOn !== latestDay(state.daily, now)
+}
+
+/** A new or changed schedule starts at its next time, not this instant. */
+export const scheduleDaily = (daily: string | null, now: Date): Pick<ScanState, 'daily' | 'ranOn'> => ({
+  daily,
+  ranOn: daily === null ? null : latestDay(daily, now),
+})
 
 function parse(raw: string | null): ScanState {
   try {
@@ -48,15 +65,21 @@ function parse(raw: string | null): ScanState {
 }
 
 export function createScanStore(storage: () => StorageLike | null) {
+  let raw: string | null = null
   let state: ScanState | null = null
   const listeners = new Set<() => void>()
+  // Read each time, so another tab's changes are never written over.
   const get = (): ScanState => {
-    if (state === null) {
-      try {
-        state = parse(storage()?.getItem(KEY) ?? null)
-      } catch {
-        state = EMPTY
-      }
+    let saved = raw
+    try {
+      const available = storage()
+      if (available) saved = available.getItem(KEY)
+    } catch {
+      // Blocked storage: it lasts for this session.
+    }
+    if (state === null || saved !== raw) {
+      raw = saved
+      state = parse(saved)
     }
     return state
   }
@@ -65,7 +88,9 @@ export function createScanStore(storage: () => StorageLike | null) {
     update(patch: Partial<ScanState>): void {
       state = { ...get(), ...patch }
       try {
-        storage()?.setItem(KEY, JSON.stringify(state))
+        const text = JSON.stringify(state)
+        storage()?.setItem(KEY, text)
+        raw = text
       } catch {
         // Lasts for this session.
       }
@@ -73,7 +98,11 @@ export function createScanStore(storage: () => StorageLike | null) {
     },
     subscribe(listener: () => void): () => void {
       listeners.add(listener)
-      return () => listeners.delete(listener)
+      if (typeof window !== 'undefined') window.addEventListener('storage', listener)
+      return () => {
+        listeners.delete(listener)
+        if (typeof window !== 'undefined') window.removeEventListener('storage', listener)
+      }
     },
   }
 }

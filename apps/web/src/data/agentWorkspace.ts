@@ -16,7 +16,7 @@ import { REPLAY_SPEEDS, type ReplaySpeed } from '../chart/replay'
 import type { SidePanelId } from '../sidePanels'
 import { patchPanes } from './agentCommands'
 import { scanWatchlist } from './scanRunner'
-import { isTimeOfDay, scanStore } from './scanStore'
+import { isTimeOfDay, scanStore, scheduleDaily } from './scanStore'
 import { searchSymbols, SYMBOL_CATEGORIES } from './symbolSearch'
 import type { PriceAlert } from './alerts'
 import type { DrawingStore } from './drawingStore'
@@ -149,14 +149,16 @@ function chartIndex(value: unknown, app: AgentApp): number {
 }
 
 function scanTool(args: Args, app: AgentApp): unknown {
+  // Checked before anything is saved, so a refused call changes nothing.
+  const asked = args.interval === undefined ? undefined : intervalOf(args.interval)
   if (args.daily !== undefined) {
     if (args.daily !== null && !isTimeOfDay(args.daily)) throw new Error('daily must be HH:MM, or null to stop')
-    scanStore.update({ daily: args.daily, ranOn: null })
-    // Only asked to change the schedule.
-    if (args.interval === undefined) return { ok: true, daily: args.daily }
+    scanStore.update(scheduleDaily(args.daily, new Date()))
   }
-  const interval = args.interval === undefined ? scanStore.get().interval : intervalOf(args.interval)
-  return scanWatchlist(app.watchlist, interval, app.store)
+  if (asked !== undefined) scanStore.update({ interval: asked })
+  // Only asked to change the schedule.
+  if (args.daily !== undefined && asked === undefined) return { ok: true, daily: args.daily }
+  return scanWatchlist(app.watchlist, asked ?? scanStore.get().interval, app.store)
 }
 
 /** The replay being practised on, on the chart named or the active one. */
