@@ -1,4 +1,5 @@
 import type { ChatEvent, ChatMessage } from '@openview/shared'
+import { describeCall } from './describe.ts'
 import type { Provider } from './providers.ts'
 import { callTool, TOOLS, type ToolContext } from './tools.ts'
 
@@ -31,7 +32,7 @@ export async function runChat(options: {
     for (const call of turn.calls) {
       // Pressing Stop must not leave later actions running.
       signal.throwIfAborted()
-      emit({ type: 'tool', id: call.id, name: call.name, status: 'running' })
+      emit({ type: 'tool', id: call.id, name: call.name, status: 'running', detail: describeCall(call.args) })
       let text: string
       let isError = false
       try {

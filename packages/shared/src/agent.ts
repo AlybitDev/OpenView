@@ -69,7 +69,8 @@ export interface ChatMessage {
 /** What the server streams back while the assistant works, one JSON per line. */
 export type ChatEvent =
   | { type: 'text'; delta: string }
-  | { type: 'tool'; id: string; name: string; status: 'running' | 'done' | 'failed' }
+  /** `detail` says in a few words what the call acted on. */
+  | { type: 'tool'; id: string; name: string; status: 'running' | 'done' | 'failed'; detail?: string }
   | { type: 'error'; message: string }
   | { type: 'done' }
 

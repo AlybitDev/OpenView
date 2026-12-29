@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
 import type { AgentChat } from '../hooks/useAgentChat'
 import { AgentAccounts, USAGE_URL } from './AgentAccounts'
+import { AgentReply } from './AgentReply'
 import { Icon } from './Icon'
 import './SidePanel.css'
 import './AgentPanel.css'
@@ -18,44 +19,6 @@ const SUGGESTIONS = [
   'Add RSI and Bollinger Bands',
   'Replay this chart at 2x speed',
 ]
-
-const STEP_LABELS: Record<string, string> = {
-  get_chart: 'Looked at the chart',
-  get_workspace: 'Looked at the screen',
-  get_candles: 'Read candles',
-  find_levels: 'Searched for levels',
-  draw_levels: 'Drew levels',
-  draw: 'Drew on the chart',
-  list_tools: 'Checked the drawing tools',
-  list_drawings: 'Checked drawings',
-  remove_drawings: 'Removed drawings',
-  update_drawings: 'Edited drawings',
-  set_chart: 'Switched chart',
-  set_layout: 'Arranged charts',
-  open_chart: 'Opened a chart',
-  close_chart: 'Closed a chart',
-  focus_chart: 'Selected a chart',
-  set_chart_type: 'Changed chart style',
-  set_indicators: 'Set indicators',
-  control_view: 'Adjusted the view',
-  set_range: 'Set the time range',
-  replay: 'Controlled replay',
-  manage_watchlist: 'Updated the watchlist',
-  manage_alerts: 'Updated alerts',
-  manage_layouts: 'Managed layouts',
-  history: 'Undo / redo',
-  drawing_settings: 'Changed drawing settings',
-  show_panel: 'Switched panel',
-  save_screenshot: 'Saved a screenshot',
-  search_symbols: 'Searched markets',
-  list_indicators: 'Checked indicators',
-  set_theme: 'Changed the theme',
-  get_paper: 'Checked the paper account',
-  paper_order: 'Updated paper orders',
-  paper_position: 'Updated a paper position',
-  paper_account: 'Changed the paper account',
-  drawing_templates: 'Updated drawing templates',
-}
 
 const WELCOMED_KEY = 'openview:chatgpt-welcome'
 
@@ -188,28 +151,16 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
           </div>
         )}
 
-        {!choosing && entries.map((entry, i) => {
-          const working = busy && i === entries.length - 1 && entry.role === 'assistant'
-          return (
-            <div key={entry.id} className={`agent-message is-${entry.role}`}>
-              {entry.steps.length > 0 && (
-                <ul className="agent-steps">
-                  {entry.steps.map((step) => (
-                    <li key={step.id} className={`is-${step.status}`}>
-                      <i aria-hidden="true">{step.status === 'done' ? '✓' : step.status === 'failed' ? '!' : ''}</i>
-                      {STEP_LABELS[step.name] ?? step.name}
-                      {step.status === 'failed' && <span> (retrying or skipped)</span>}
-                      {step.status === 'stopped' && <span> (interrupted)</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {entry.text && <p>{entry.text}</p>}
-              {entry.error && <p className="agent-error">{entry.error}</p>}
-              {working && !entry.text && <span className="agent-thinking" aria-label="Working" />}
-            </div>
-          )
-        })}
+        {!choosing &&
+          entries.map((entry, i) =>
+            entry.role === 'assistant' ? (
+              <AgentReply key={entry.id} entry={entry} working={busy && i === entries.length - 1} />
+            ) : (
+              <div key={entry.id} className="agent-message is-user">
+                <p>{entry.text}</p>
+              </div>
+            ),
+          )}
       </div>
 
       <form

@@ -8,12 +8,18 @@ export interface ToolStep {
   id: string
   name: string
   status: 'running' | 'done' | 'failed' | 'stopped'
+  detail?: string
+  /** How much of the reply had been written when the step began. */
+  textEnd: number
 }
 
 export interface ChatEntry extends ChatMessage {
   id: number
   steps: ToolStep[]
   error?: string
+  startedAt?: number
+  /** Milliseconds the reply took, once it has ended. */
+  duration?: number
 }
 
 export interface AgentChat {
@@ -31,9 +37,36 @@ export function applyChatEvent(entry: ChatEntry, event: ChatEvent): ChatEntry {
   if (event.type === 'text') return { ...entry, text: entry.text + event.delta }
   if (event.type === 'error') return { ...entry, error: event.message }
   if (event.type !== 'tool') return entry
-  const step = { id: event.id, name: event.name, status: event.status }
-  const known = entry.steps.some((s) => s.id === step.id)
-  return { ...entry, steps: known ? entry.steps.map((s) => (s.id === step.id ? step : s)) : [...entry.steps, step] }
+  const { id, name, status, detail } = event
+  if (!entry.steps.some((step) => step.id === id)) {
+    const step = { id, name, status, ...(detail ? { detail } : {}), textEnd: entry.text.length }
+    return { ...entry, steps: [...entry.steps, step] }
+  }
+  return { ...entry, steps: entry.steps.map((step) => (step.id === id ? { ...step, status } : step)) }
+}
+
+/**
+ * Parts a reply into what was said before each step and the answer after the
+ * last one. A finished reply that ended on a step shows its last words as the
+ * answer, so they are not hidden with the steps.
+ */
+export function splitReply(entry: ChatEntry, working: boolean): { notes: string[]; answer: string } {
+  const notes = entry.steps.map((step, i) => entry.text.slice(entry.steps[i - 1]?.textEnd ?? 0, step.textEnd).trim())
+  let answer = entry.text.slice(entry.steps.at(-1)?.textEnd ?? 0).trim()
+  if (!answer && !working) {
+    const last = notes.findLastIndex((note) => note !== '')
+    if (last >= 0) {
+      answer = notes[last] ?? ''
+      notes[last] = ''
+    }
+  }
+  return { notes, answer }
+}
+
+/** `8s`, or `2m 5s`. */
+export function formatDuration(milliseconds: number): string {
+  const seconds = Math.max(1, Math.round(milliseconds / 1000))
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
 }
 
 /** A reply that has ended cannot still be working on something. */
@@ -76,7 +109,8 @@ export function useAgentChat(): AgentChat {
     running.current = controller
     setBusy(true)
     const question: ChatEntry = { id: (nextId.current += 1), role: 'user', text: text.trim(), steps: [] }
-    let reply: ChatEntry = { id: (nextId.current += 1), role: 'assistant', text: '', steps: [] }
+    const startedAt = Date.now()
+    let reply: ChatEntry = { id: (nextId.current += 1), role: 'assistant', text: '', steps: [], startedAt }
     const history = [...entries, question].map(({ role, text: body }) => ({ role, text: body || 'Done.' }))
     setEntries((current) => [...current, question, reply])
 
@@ -114,7 +148,7 @@ export function useAgentChat(): AgentChat {
       const message = controller.signal.aborted ? 'Stopped.' : error instanceof Error ? error.message : 'Failed'
       update({ ...reply, error: message })
     } finally {
-      update(settleSteps(reply))
+      update({ ...settleSteps(reply), duration: Date.now() - startedAt })
       // Clearing the chat may already have started a new exchange.
       if (running.current === controller) {
         running.current = null
