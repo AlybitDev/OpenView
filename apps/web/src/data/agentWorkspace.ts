@@ -15,6 +15,8 @@ import { RANGE_PRESETS, type RangePreset } from '../chart/ranges'
 import { REPLAY_SPEEDS, type ReplaySpeed } from '../chart/replay'
 import type { SidePanelId } from '../sidePanels'
 import { patchPanes } from './agentCommands'
+import { scanWatchlist } from './scanRunner'
+import { isTimeOfDay, scanStore } from './scanStore'
 import { searchSymbols, SYMBOL_CATEGORIES } from './symbolSearch'
 import type { PriceAlert } from './alerts'
 import type { DrawingStore } from './drawingStore'
@@ -144,6 +146,17 @@ function chartIndex(value: unknown, app: AgentApp): number {
   const index = finite(value, 'chart') - 1
   if (!app.charts[index]) throw new Error(`There is no chart ${String(value)}; ${app.charts.length} open.`)
   return index
+}
+
+function scanTool(args: Args, app: AgentApp): unknown {
+  if (args.daily !== undefined) {
+    if (args.daily !== null && !isTimeOfDay(args.daily)) throw new Error('daily must be HH:MM, or null to stop')
+    scanStore.update({ daily: args.daily, ranOn: null })
+    // Only asked to change the schedule.
+    if (args.interval === undefined) return { ok: true, daily: args.daily }
+  }
+  const interval = args.interval === undefined ? scanStore.get().interval : intervalOf(args.interval)
+  return scanWatchlist(app.watchlist, interval)
 }
 
 /** The replay being practised on, on the chart named or the active one. */
@@ -412,6 +425,7 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
 
   get_paper: (args, app) => describePaper(args.practice ? practiceAt(args, app).desk : undefined),
   get_journal: (args) => describeJournal(args),
+  scan_watchlist: scanTool,
   journal_note: journalNote,
   paper_order: (args, app) => paperOrder(args, args.practice ? practiceAt(args, app) : undefined),
   paper_position: (args, app) => paperPosition(args, args.practice ? practiceAt(args, app) : undefined),

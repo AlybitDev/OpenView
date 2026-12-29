@@ -48,6 +48,9 @@ import type { Pointed } from './data/pointing'
 import type { Trade } from './trading/journal'
 import { keepJournal } from './trading/journalKeeper'
 import { journalStore } from './trading/journalStore'
+import type { Scan } from './data/scan'
+import { scanWatchlist } from './data/scanRunner'
+import { dayOf, scanDue, scanStore } from './data/scanStore'
 import { paperStore } from './trading/store'
 import { createRangeWaiter } from './data/rangeWaiter'
 import { useAgentBridge } from './hooks/useAgentBridge'
@@ -803,6 +806,38 @@ export default function App() {
     )
   }
 
+  function askAboutScan(scan: Scan) {
+    setPanel('agent')
+    chat.send('Which of these are worth a look, and why? Check their candles first.', {
+      label: `Scan · ${scan.results.length} markets · ${scan.interval}`,
+      context: `a watchlist scan on the ${scan.interval} chart: ${JSON.stringify(scan.results.slice(0, 12))}`,
+    })
+  }
+
+  // The daily scan runs from this tab, so it needs OpenView to be open.
+  const watchlistRef = useRef(watchlist)
+  useEffect(() => {
+    watchlistRef.current = watchlist
+  }, [watchlist])
+  useEffect(() => {
+    function runDue() {
+      const state = scanStore.get()
+      const now = new Date()
+      if (!scanDue(state, now) || watchlistRef.current.length === 0) return
+      // Marked first, so a slow scan is not started twice.
+      scanStore.update({ ranOn: dayOf(now) })
+      void scanWatchlist(watchlistRef.current, state.interval).then((scan) =>
+        setAgentNotice((current) => ({
+          id: (current?.id ?? 0) + 1,
+          message: `Daily scan: ${scan.results.length} of ${scan.scanned} markets worth a look`,
+        })),
+      )
+    }
+    runDue()
+    const timer = window.setInterval(runDue, 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   // The active chart first; every pane keeps its own stream as well.
   usePaperFeed(
     [symbol, ...panes.map((pane) => pane.symbol)],
@@ -1013,6 +1048,12 @@ export default function App() {
             onAdd={addToWatchlist}
             onRemove={removeFromWatchlist}
             onClose={() => setPanel(null)}
+            onOpenScan={(market, interval) =>
+              replacePanes(
+                panes.map((pane, index) => (index === activeIndex ? { ...pane, symbol: market, interval } : pane)),
+              )
+            }
+            {...(chat.status?.enabled && !chat.busy ? { onAskScan: askAboutScan } : {})}
           />
         )}
 

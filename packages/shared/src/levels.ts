@@ -1,4 +1,4 @@
-import type { Candle } from '@openview/shared'
+import type { Candle } from './market.ts'
 
 export interface PriceLevel {
   price: number
