@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { Icon } from './Icon'
+import { Markdown } from './Markdown'
 import { formatDuration, splitReply, type ChatEntry } from '../hooks/useAgentChat'
 
 const STEP_LABELS: Record<string, string> = {
@@ -77,7 +78,11 @@ export function AgentReply({
     <ul className="agent-steps">
       {entry.steps.map((step, i) => (
         <li key={step.id} className={`is-${step.status}`}>
-          {notes[i] && <p className="agent-note">{notes[i]}</p>}
+          {notes[i] && (
+            <div className="agent-note">
+              <Markdown source={notes[i]} />
+            </div>
+          )}
           <div>
             <i aria-hidden="true">{step.status === 'done' ? '✓' : step.status === 'failed' ? '!' : ''}</i>
             {STEP_LABELS[step.name] ?? step.name}
@@ -106,7 +111,7 @@ export function AgentReply({
           {steps}
         </details>
       )}
-      {answer && <p>{answer}</p>}
+      {answer && <Markdown source={answer} />}
       {entry.error && <p className="agent-error">{entry.error}</p>}
       {!working && entry.changes && !entry.undone && (
         <button type="button" className="agent-undo" onClick={onUndo}>

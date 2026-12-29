@@ -90,14 +90,14 @@
   list-style: none;
 }
 
-.agent-steps li {
+.agent-steps > li {
   display: flex;
   flex-direction: column;
   gap: 4px;
   animation: agent-rise 220ms ease;
 }
 
-.agent-steps li > div {
+.agent-steps > li > div {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -256,7 +256,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .agent-message,
-  .agent-steps li,
+  .agent-steps > li,
   .agent-thinking {
     animation: none;
   }
@@ -403,4 +403,8 @@
   .agent-panel.is-picking {
     display: none;
   }
+}
+
+.agent-steps > li > div.agent-note {
+  display: block;
 }
