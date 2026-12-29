@@ -1,6 +1,7 @@
 /** Fetches the history a test needs and keeps the result for the chart to show. */
 import { MAX_CANDLE_LIMIT, type Candle, type Interval } from '@openview/shared'
 import { backtest, type BacktestResult, type Strategy } from '../chart/backtest'
+import { INTERVAL_MS } from '../lib/intervals'
 import { fetchCandles } from './api'
 
 export const DEFAULT_TEST_BARS = 1000
@@ -14,11 +15,14 @@ export interface Backtest {
 }
 
 let current: Backtest | null = null
+/** Moves on with every new run or clear, so a slow older one is not shown. */
+let generation = 0
 const listeners = new Set<() => void>()
 
 export const backtestStore = {
   get: (): Backtest | null => current,
   set(next: Backtest | null): void {
+    generation += 1
     current = next
     for (const listener of listeners) listener()
   },
@@ -47,10 +51,25 @@ export async function loadHistory(
   return history
 }
 
-export async function runBacktest(symbol: string, interval: Interval, strategy: Strategy, bars: number): Promise<Backtest> {
-  const candles = await loadHistory(symbol, interval, bars)
-  // The newest bar has not finished, so no rule may be judged on it.
-  const run = { symbol, interval, strategy, result: backtest(candles.slice(0, -1), strategy) }
-  backtestStore.set(run)
+/** A bar is judged once it is over and no cached page can still hold it half made. */
+const SETTLED_MS = 15_000
+
+export async function runBacktest(
+  symbol: string,
+  interval: Interval,
+  strategy: Strategy,
+  bars: number,
+  fetch: typeof fetchCandles = fetchCandles,
+  now: () => number = Date.now,
+): Promise<Backtest> {
+  generation += 1
+  const mine = generation
+  // One more than asked, as the newest is usually still forming.
+  const candles = await loadHistory(symbol, interval, bars + 1, fetch)
+  const last = candles.at(-1)
+  const forming = last !== undefined && last.time + INTERVAL_MS[interval] + SETTLED_MS > now()
+  const tested = (forming ? candles.slice(0, -1) : candles).slice(-bars)
+  const run = { symbol, interval, strategy, result: backtest(tested, strategy) }
+  if (mine === generation) backtestStore.set(run)
   return run
 }

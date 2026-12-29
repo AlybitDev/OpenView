@@ -453,7 +453,13 @@ export class ChartController {
     const { candles } = this.data
     const first = candles[0]
     if (!first || time < first.time) return null
-    return this.env().x(timeToIndex(time, candles))
+    // The painted scale: a test marks thousands of trades each repaint.
+    return this.env(this.paintedExtent ?? this.extent()).x(timeToIndex(time, candles))
+  }
+
+  /** Where prices are drawn, for marks laid over the chart to stay inside. */
+  priceArea(): PlotRect {
+    return this.main
   }
 
   /** Height of a price on screen, or null when it is outside the price pane. */

@@ -175,12 +175,13 @@ function backtestTool(args: Args, app: AgentApp): unknown {
   const interval = args.interval === undefined ? chart.interval : intervalOf(args.interval)
   const bars = args.bars === undefined ? DEFAULT_TEST_BARS : Math.floor(finite(args.bars, 'bars'))
   if (bars < 100 || bars > MAX_TEST_BARS) throw new Error(`bars must be from 100 to ${MAX_TEST_BARS}`)
+  // Shown on the active chart, so it has to be on that market. Switched now:
+  // after the download the charts may have been changed.
+  if (chart.symbol !== symbol || chart.interval !== interval) {
+    const charts = markets(app).map((other, i) => (i === app.active ? { ...other, symbol, interval } : other))
+    app.setCharts(charts, app.active)
+  }
   return runBacktest(symbol, interval, strategy, bars).then(({ result }) => {
-    // Shown on the active chart, so it has to be on that market.
-    if (chart.symbol !== symbol || chart.interval !== interval) {
-      const charts = app.charts.map((other, i) => (i === app.active ? { ...other, symbol, interval } : other))
-      app.setCharts(charts.map(({ id, symbol: s, interval: i }) => ({ ...(id ? { id } : {}), symbol: s, interval: i })), app.active)
-    }
     const { trades, ...figures } = result
     return { symbol, interval, rules: describeStrategy(strategy), ...figures, tradeCount: trades.length, lastTrades: trades.slice(-10) }
   })

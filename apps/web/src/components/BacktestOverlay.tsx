@@ -38,14 +38,20 @@ export function BacktestOverlay({ run, controller }: { run: Backtest; controller
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
       ctx.clearRect(0, 0, width, height)
       const long = strategy.side === 'long'
+      const area = controller.priceArea()
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(area.x, area.y, area.width, area.height)
+      ctx.clip()
       for (const trade of result.trades) {
         const from = controller.timeToPixel(trade.entryTime)
         const to = controller.timeToPixel(trade.exitTime)
         // Cost follows what is on screen.
-        if (from === null || to === null || to < -20 || from > width + 20) continue
-        const start = controller.priceToPixel(trade.entry)
+        // The entry may be older than the loaded bars while the exit is not.
+        if (to === null || to < -20 || (from ?? to) > width + 20) continue
+        const start = from === null ? null : controller.priceToPixel(trade.entry)
         const end = controller.priceToPixel(trade.exit)
-        if (start !== null && end !== null) {
+        if (from !== null && start !== null && end !== null) {
           ctx.strokeStyle = trade.percent > 0 ? '#26a69a' : '#ef5350'
           ctx.setLineDash([4, 3])
           ctx.beginPath()
@@ -54,9 +60,10 @@ export function BacktestOverlay({ run, controller }: { run: Backtest; controller
           ctx.stroke()
           ctx.setLineDash([])
         }
-        if (start !== null) arrow(ctx, from, start, long)
+        if (from !== null && start !== null) arrow(ctx, from, start, long)
         if (end !== null) arrow(ctx, to, end, !long)
       }
+      ctx.restore()
     }
     paint()
     return controller.onPaint(paint)

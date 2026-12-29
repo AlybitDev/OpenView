@@ -92,6 +92,7 @@ function parseOperand(value: unknown): Operand {
     throw new Error(`Each side of a rule is a number or {source, period}; sources: ${SOURCES.join(', ')}`)
   }
   if (period === undefined) return { source: source as Source }
+  if (source === 'macd' || source === 'macd_signal') throw new Error('MACD is fixed at 12, 26, 9; leave out its period')
   if (typeof period !== 'number' || !Number.isInteger(period) || period < 1 || period > 400) {
     throw new Error('period must be a whole number from 1 to 400')
   }
@@ -196,7 +197,8 @@ export function backtest(candles: readonly Candle[], strategy: Strategy, commiss
   const close = (price: number, time: number, reason: BacktestTrade['reason']) => {
     if (!open) return
     const result = gain(open.price, price)
-    equity *= 1 + result
+    // A short can lose more than it put in; the account stops at nothing.
+    equity = Math.max(0, equity * (1 + result))
     trades.push({ entryTime: open.time, entry: open.price, exitTime: time, exit: price, reason, percent: result * 100 })
     open = null
   }
@@ -209,23 +211,27 @@ export function backtest(candles: readonly Candle[], strategy: Strategy, commiss
       close(bar.open, bar.time, 'rule')
       left = true
     }
-    if (!open && !left && entry.every((holds) => holds(i - 1))) open = { price: bar.open, time: bar.time }
+    // With nothing left there is nothing to trade with.
+    if (!open && !left && equity > 0 && entry.every((holds) => holds(i - 1))) open = { price: bar.open, time: bar.time }
 
     if (open) {
       const stop = strategy.stopPercent === undefined ? null : open.price * (1 - (way * strategy.stopPercent) / 100)
       const target = strategy.targetPercent === undefined ? null : open.price * (1 + (way * strategy.targetPercent) / 100)
       const worst = way > 0 ? bar.low : bar.high
       const best = way > 0 ? bar.high : bar.low
-      // A bar that reaches both is read the unlucky way: the stop first.
-      if (stop !== null && (worst - stop) * way <= 0) {
+      // A bar that opens past the target has filled it before anything else happens.
+      if (target !== null && (bar.open - target) * way >= 0) {
+        close(bar.open, bar.time, 'target')
+      } else if (stop !== null && (worst - stop) * way <= 0) {
+        // A bar that reaches both is read the unlucky way: the stop first.
         // A gap past the stop fills where the market opened.
         close((bar.open - stop) * way < 0 ? bar.open : stop, bar.time, 'stop')
       } else if (target !== null && (best - target) * way >= 0) {
-        close((bar.open - target) * way > 0 ? bar.open : target, bar.time, 'target')
+        close(target, bar.time, 'target')
       }
     }
 
-    const marked = open ? equity * (1 + gain(open.price, bar.close)) : equity
+    const marked = open ? Math.max(0, equity * (1 + gain(open.price, bar.close))) : equity
     peak = Math.max(peak, marked)
     drawdown = Math.max(drawdown, (peak - marked) / peak)
   }

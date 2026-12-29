@@ -245,6 +245,38 @@ describe('ChartController price coordinates', () => {
   })
 })
 
+describe('ChartController time coordinates', () => {
+  const at = (index: number) => candles[index]?.time ?? 0
+
+  it('has no answer without candles, or before the loaded ones', () => {
+    expect(setup({ candles: [] }).controller.timeToPixel(at(0))).toBeNull()
+    const { controller } = setup()
+    expect(controller.timeToPixel(at(0) - 1)).toBeNull()
+    expect(controller.timeToPixel(at(0))).not.toBeNull()
+  })
+
+  it('keeps bars evenly spaced, and lands on them after older history arrives', () => {
+    const { controller, input } = setup({ candles: candles.slice(100) })
+    const x = (index: number) => controller.timeToPixel(at(index)) ?? Number.NaN
+    expect(x(299) - x(298)).toBeCloseTo(x(298) - x(297))
+    expect(controller.timeToPixel(at(0))).toBeNull()
+    const before = x(299)
+    controller.update({ ...input, candles })
+    expect(x(299)).toBeCloseTo(before)
+    expect(controller.timeToPixel(at(0))).not.toBeNull()
+  })
+
+  it('moves with panning and zooming', () => {
+    const { controller, key } = setup()
+    const x = (index: number) => controller.timeToPixel(at(index)) ?? Number.NaN
+    const [last, gap] = [x(299), x(299) - x(298)]
+    key('ArrowLeft')
+    expect(x(299)).toBeGreaterThan(last)
+    key('+')
+    expect(x(299) - x(298)).toBeGreaterThan(gap)
+  })
+})
+
 describe('ChartController measure', () => {
   const measured = (controller: ChartController) => (controller as unknown as { measure: { done: boolean } | null }).measure
 
