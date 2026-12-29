@@ -202,3 +202,24 @@ describe('stopping during a candle load', () => {
     await expect(waiting).rejects.toThrow()
   })
 })
+
+it('says where among the words each call of a turn came', async () => {
+  let turns = 0
+  const model: Provider = {
+    name: 'anthropic',
+    model: 'test',
+    start: () => ({
+      addResults: () => {},
+      next: async (onText) => {
+        turns += 1
+        onText('Ab.')
+        if (turns > 2) return { calls: [] }
+        onText('Cd.')
+        return { calls: [{ id: `c${turns}`, name: 'nope', args: {}, textAt: 3 }] }
+      },
+    }),
+  }
+  const { events } = await run(model)
+  const places = events.flatMap((event) => (event.type === 'tool' && event.status === 'running' ? [event.at] : []))
+  expect(places).toEqual([3, 9])
+})

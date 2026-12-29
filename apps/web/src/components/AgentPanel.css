@@ -108,10 +108,12 @@
 }
 
 .agent-detail {
-  overflow: hidden;
+  min-width: 0;
   color: var(--text-dim);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.agent-failed {
+  color: var(--down);
 }
 
 .agent-message .agent-worked {

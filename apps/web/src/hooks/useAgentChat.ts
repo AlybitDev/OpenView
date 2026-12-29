@@ -37,9 +37,9 @@ export function applyChatEvent(entry: ChatEntry, event: ChatEvent): ChatEntry {
   if (event.type === 'text') return { ...entry, text: entry.text + event.delta }
   if (event.type === 'error') return { ...entry, error: event.message }
   if (event.type !== 'tool') return entry
-  const { id, name, status, detail } = event
+  const { id, name, status, detail, at } = event
   if (!entry.steps.some((step) => step.id === id)) {
-    const step = { id, name, status, ...(detail ? { detail } : {}), textEnd: entry.text.length }
+    const step = { id, name, status, ...(detail ? { detail } : {}), textEnd: at ?? entry.text.length }
     return { ...entry, steps: [...entry.steps, step] }
   }
   return { ...entry, steps: entry.steps.map((step) => (step.id === id ? { ...step, status } : step)) }
@@ -109,7 +109,8 @@ export function useAgentChat(): AgentChat {
     running.current = controller
     setBusy(true)
     const question: ChatEntry = { id: (nextId.current += 1), role: 'user', text: text.trim(), steps: [] }
-    const startedAt = Date.now()
+    // Monotonic, so a change of the system clock cannot skew the duration.
+    const startedAt = performance.now()
     let reply: ChatEntry = { id: (nextId.current += 1), role: 'assistant', text: '', steps: [], startedAt }
     const history = [...entries, question].map(({ role, text: body }) => ({ role, text: body || 'Done.' }))
     setEntries((current) => [...current, question, reply])
@@ -148,7 +149,7 @@ export function useAgentChat(): AgentChat {
       const message = controller.signal.aborted ? 'Stopped.' : error instanceof Error ? error.message : 'Failed'
       update({ ...reply, error: message })
     } finally {
-      update({ ...settleSteps(reply), duration: Date.now() - startedAt })
+      update({ ...settleSteps(reply), duration: performance.now() - startedAt })
       // Clearing the chat may already have started a new exchange.
       if (running.current === controller) {
         running.current = null

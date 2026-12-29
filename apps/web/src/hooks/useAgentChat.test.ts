@@ -1,3 +1,4 @@
+import type { ChatEvent } from '@openview/shared'
 import { describe, expect, it } from 'vitest'
 import { applyChatEvent, formatDuration, settleSteps, splitReply, type ChatEntry } from './useAgentChat'
 
@@ -41,6 +42,15 @@ describe('a finished reply', () => {
     const entry = events.reduce(applyChatEvent, empty)
     expect(splitReply(entry, true).answer).toBe('')
     expect(splitReply(entry, false)).toEqual({ notes: ['Looking first.', ''], answer: 'Now drawing.' })
+  })
+
+  it('places words said between calls of one turn before the right step', () => {
+    const entry = [
+      { type: 'text', delta: 'First.Second.' },
+      { type: 'tool', id: 'a', name: 'draw', status: 'done', at: 6 },
+      { type: 'tool', id: 'b', name: 'draw', status: 'done', at: 13 },
+    ].reduce((current, event) => applyChatEvent(current, event as ChatEvent), empty)
+    expect(splitReply(entry, true).notes).toEqual(['First.', 'Second.'])
   })
 
   it('says how long it took', () => {

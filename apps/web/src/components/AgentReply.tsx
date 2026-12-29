@@ -41,9 +41,9 @@ const STEP_LABELS: Record<string, string> = {
 
 /** Counts up while the assistant is busy. */
 function Elapsed({ since }: { since: number }): ReactElement {
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
+    const timer = setInterval(() => setNow(performance.now()), 1000)
     return () => clearInterval(timer)
   }, [])
   // Silent, or a screen reader would read out every second.
@@ -77,6 +77,7 @@ export function AgentReply({ entry, working }: { entry: ChatEntry; working: bool
     </ul>
   )
   const worked = entry.duration === undefined ? null : `Worked for ${formatDuration(entry.duration)}`
+  const failed = entry.steps.filter((step) => step.status === 'failed').length
 
   return (
     <div className="agent-message is-assistant">
@@ -85,7 +86,10 @@ export function AgentReply({ entry, working }: { entry: ChatEntry; working: bool
       {!working && worked && !steps && <p className="agent-worked">{worked}</p>}
       {!working && steps && (
         <details className="agent-work">
-          <summary className="agent-worked">{worked ?? 'Steps'}</summary>
+          <summary className="agent-worked">
+            {worked ?? 'Steps'}
+            {failed > 0 && <span className="agent-failed">· {failed === 1 ? '1 step' : `${failed} steps`} failed</span>}
+          </summary>
           {steps}
         </details>
       )}

@@ -22,8 +22,13 @@ export async function runChat(options: {
   const { provider, history, context, emit, signal } = options
   const conversation = provider.start(SYSTEM_PROMPT, history, TOOLS)
 
+  let written = 0
   for (let step = 0; step < MAX_STEPS; step += 1) {
-    const turn = await conversation.next((delta) => emit({ type: 'text', delta }), signal)
+    const before = written
+    const turn = await conversation.next((delta) => {
+      written += delta.length
+      emit({ type: 'text', delta })
+    }, signal)
     if (turn.problem) emit({ type: 'error', message: turn.problem })
     if (turn.calls.length === 0) return
 
@@ -32,7 +37,15 @@ export async function runChat(options: {
     for (const call of turn.calls) {
       // Pressing Stop must not leave later actions running.
       signal.throwIfAborted()
-      emit({ type: 'tool', id: call.id, name: call.name, status: 'running', detail: describeCall(call.args) })
+      emit({
+        type: 'tool',
+        id: call.id,
+        name: call.name,
+        status: 'running',
+        detail: describeCall(call.args),
+        // Its place among the words, which all arrived before the call runs.
+        ...(call.textAt === undefined ? {} : { at: before + call.textAt }),
+      })
       let text: string
       let isError = false
       try {

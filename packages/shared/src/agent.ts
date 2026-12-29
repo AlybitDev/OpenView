@@ -69,8 +69,11 @@ export interface ChatMessage {
 /** What the server streams back while the assistant works, one JSON per line. */
 export type ChatEvent =
   | { type: 'text'; delta: string }
-  /** `detail` says in a few words what the call acted on. */
-  | { type: 'tool'; id: string; name: string; status: 'running' | 'done' | 'failed'; detail?: string }
+  /**
+   * `detail` says in a few words what the call acted on. `at` is how much reply
+   * text came before the call, when that is not simply all of it so far.
+   */
+  | { type: 'tool'; id: string; name: string; status: 'running' | 'done' | 'failed'; detail?: string; at?: number }
   | { type: 'error'; message: string }
   | { type: 'done' }
 
