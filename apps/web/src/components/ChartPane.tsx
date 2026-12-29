@@ -1,11 +1,13 @@
 import type { Candle, Interval } from '@openview/shared'
 import { pointedDrawing, pointedRange, type Pointed } from '../data/pointing'
 import { PickOverlay } from './PickOverlay'
+import { BacktestOverlay } from './BacktestOverlay'
+import { backtestStore } from '../data/backtestRunner'
 import { PracticeBar } from './PracticeBar'
 import { keepJournal } from '../trading/journalKeeper'
 import { createPractice, practices, type Practice } from '../trading/practice'
 import { paperStore } from '../trading/store'
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, useSyncExternalStore } from 'react'
 import type { ChartController, MagnetMode, Tool } from '../chart/controller'
 import type { Drawing } from '../chart/drawing/types'
 import type { ReplayCommand } from '../data/agentWorkspace'
@@ -161,6 +163,7 @@ export function ChartPane({
   const [replay, setReplay] = useState<ReplayState | null>(null)
   const [replayCandles, setReplayCandles] = useState<Candle[]>([])
 
+  const test = useSyncExternalStore(backtestStore.subscribe, backtestStore.get)
   const [practice, setPractice] = useState<Practice | null>(null)
   /** A finished session that traded, offered for review. */
   const [debrief, setDebrief] = useState<string | null>(null)
@@ -464,6 +467,11 @@ export function ChartPane({
             No thanks
           </button>
         </div>
+      )}
+
+      {/* Hidden on replay, where it would give away what comes next. */}
+      {controller && !replay && active && test?.symbol === symbol && test.interval === interval && (
+        <BacktestOverlay run={test} controller={controller} />
       )}
 
       {shown.length > 0 && (

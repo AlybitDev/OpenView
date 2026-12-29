@@ -48,6 +48,7 @@ export const WORKSPACE_ACTIONS = [
   'get_journal',
   'journal_note',
   'scan_watchlist',
+  'backtest',
   'paper_order',
   'paper_position',
   'paper_account',

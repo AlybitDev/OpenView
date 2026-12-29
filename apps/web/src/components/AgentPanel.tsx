@@ -22,7 +22,7 @@ interface AgentPanelProps {
 const SUGGESTIONS = [
   'Open 4 charts: BTC, ETH, SOL and BNB on 1h',
   'Find support and resistance and draw them',
-  'Add RSI and Bollinger Bands',
+  'Test: buy when RSI drops below 30, sell above 60',
   'Replay this chart at 2x speed',
 ]
 

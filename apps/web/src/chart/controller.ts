@@ -448,6 +448,14 @@ export class ChartController {
     return this.drawingAt(this.local({ clientX, clientY }), 10)
   }
 
+  /** Where a time falls on screen, or null when it is before the loaded bars. */
+  timeToPixel(time: number): number | null {
+    const { candles } = this.data
+    const first = candles[0]
+    if (!first || time < first.time) return null
+    return this.env().x(timeToIndex(time, candles))
+  }
+
   /** Height of a price on screen, or null when it is outside the price pane. */
   priceToPixel(price: number): number | null {
     if (this.data.candles.length === 0 || this.height < 2) return null
