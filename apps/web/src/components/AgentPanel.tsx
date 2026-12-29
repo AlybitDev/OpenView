@@ -153,7 +153,7 @@ export function AgentPanel({ width, chat, onUndo, onClose }: AgentPanelProps): R
 
         {browsing && (
           <AgentHistory
-            load={chat.saved}
+            chats={chat.saved}
             current={chat.chatId}
             onOpen={(id) => {
               following.current = true
@@ -185,7 +185,7 @@ export function AgentPanel({ width, chat, onUndo, onClose }: AgentPanelProps): R
         {ready && !showAccounts && !browsing && entries.length === 0 && (
           <div className="agent-empty">
             <h3>Trade ideas, on the chart</h3>
-            <p>Ask for anything you could do by hand. You keep control: each answer’s changes can be undone.</p>
+            <p>Ask for anything you could do by hand. You keep control: what an answer changes on screen can be undone. Paper trades cannot.</p>
             {SUGGESTIONS.map((suggestion) => (
               <button key={suggestion} type="button" className="agent-suggestion" onClick={() => submit(suggestion)}>
                 {suggestion}

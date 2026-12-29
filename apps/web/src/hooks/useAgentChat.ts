@@ -1,5 +1,5 @@
 import type { AgentStatus, ChatEvent, ChatMessage } from '@openview/shared'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { changeJournal, type Change, type Reverted } from '../data/agentUndo'
 import { createChatStore, type SavedChat } from '../data/chatStore'
 import { randomId } from '../lib/id'
@@ -38,7 +38,7 @@ export interface AgentChat {
   accounts: AgentAccountsState
   /** Starts a new chat; the one left behind stays in the history. */
   clear(): void
-  saved(): SavedChat[]
+  saved: SavedChat[]
   chatId: string
   open(id: string): void
   remove(id: string): void
@@ -110,6 +110,7 @@ export function useAgentChat(): AgentChat {
     return store.list().find((chat) => chat.id === current) ?? { id: randomId(), entries: [] }
   })
   const [chatId, setChatId] = useState(start.id)
+  const saved = useSyncExternalStore(store.subscribe, store.list)
   const [entries, setEntries] = useState<ChatEntry[]>(start.entries)
   const [busy, setBusy] = useState(false)
   const running = useRef<AbortController | null>(null)
@@ -147,6 +148,8 @@ export function useAgentChat(): AgentChat {
     const controller = new AbortController()
     running.current = controller
     setBusy(true)
+    // Above any loaded from history, even if the clock has gone back since.
+    lastId.current = entries.reduce((highest, entry) => Math.max(highest, entry.id), lastId.current)
     const question: ChatEntry = { id: newId(), role: 'user', text: text.trim(), steps: [] }
     // Monotonic, so a change of the system clock cannot skew the duration.
     const startedAt = performance.now()
@@ -238,7 +241,7 @@ export function useAgentChat(): AgentChat {
     clear() {
       if (entries.length > 0) show(randomId(), [])
     },
-    saved: store.list,
+    saved,
     chatId,
     open(id) {
       const chat = store.list().find((other) => other.id === id)

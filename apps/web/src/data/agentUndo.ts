@@ -1,16 +1,21 @@
 /**
  * What the assistant changed while answering, so one reply can be taken back.
- * Each thing is noted on its own: undoing leaves alone whatever has changed
+ * Its own writes are noted as it makes them, so what the user does meanwhile is
+ * never taken for the assistant's. Undoing leaves alone whatever has changed
  * again since, rather than rolling the whole screen back.
  */
 import type { Drawing } from '../chart/drawing/types'
-import type { AgentApp } from './agentWorkspace'
+import { PRESET_INTERVAL } from '../chart/ranges'
+import { withPaneIds, type AgentApp } from './agentWorkspace'
+import type { DrawingStore } from './drawingStore'
 
 export interface Change {
   key: string
   /** Absent when the thing did not exist. */
   before?: unknown
   after?: unknown
+  /** Where a removed drawing sat, which decides what it is drawn over. */
+  at?: number
 }
 
 export type Snapshot = Map<string, unknown>
@@ -25,12 +30,17 @@ const canonical = (value: unknown): string =>
 
 const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b)
 
+const layoutOf = (charts: readonly { id?: string; symbol: string; interval: string }[], sync: AgentApp['sync']) => ({
+  charts: charts.map(({ id, symbol, interval }) => ({ id, symbol, interval })),
+  sync,
+})
+
+const byId = (kind: string, items: readonly { id: string }[]): Snapshot =>
+  new Map(items.map((item) => [`${kind}:${item.id}`, item]))
+
 export function takeSnapshot(app: AgentApp): Snapshot {
   const snapshot: Snapshot = new Map()
-  snapshot.set('charts', {
-    charts: app.charts.map(({ id, symbol, interval }) => ({ id, symbol, interval })),
-    sync: app.sync,
-  })
+  snapshot.set('charts', layoutOf(app.charts, app.sync))
   snapshot.set('chartType', app.chartType)
   snapshot.set('indicators', app.indicators)
   snapshot.set('watchlist', app.watchlist)
@@ -46,7 +56,12 @@ export function diffSnapshots(before: Snapshot, after: Snapshot): Change[] {
   const keys = new Set([...before.keys(), ...after.keys()])
   return [...keys]
     .filter((key) => !same(before.get(key), after.get(key)))
-    .map((key) => ({ key, before: before.get(key), after: after.get(key) }))
+    .map((key) => {
+      const change: Change = { key, before: before.get(key), after: after.get(key) }
+      if (!key.startsWith('drawing:') || change.after !== undefined) return change
+      const market = key.slice(0, key.indexOf(':', 'drawing:'.length) + 1)
+      return { ...change, at: [...before.keys()].filter((other) => other.startsWith(market)).indexOf(key) }
+    })
 }
 
 /** Joins the changes of several commands: first `before`, last `after`. */
@@ -54,7 +69,8 @@ export function mergeChanges(earlier: readonly Change[], later: readonly Change[
   const merged = new Map(earlier.map((change) => [change.key, change]))
   for (const change of later) {
     const first = merged.get(change.key)
-    merged.set(change.key, first ? { ...change, before: first.before } : change)
+    const at = first?.at ?? change.at
+    merged.set(change.key, first ? { ...change, before: first.before, ...(at === undefined ? {} : { at }) } : change)
   }
   return [...merged.values()].filter((change) => !same(change.before, change.after))
 }
@@ -78,7 +94,8 @@ export function revertChanges(app: AgentApp, changes: readonly Change[]): Revert
   let layouts = app.savedLayouts
   const drawings = new Map<string, Drawing[]>()
 
-  for (const { key, before } of due) {
+  // Removed drawings go back from the lowest up, so each lands where it was.
+  for (const { key, before, at } of [...due].sort((a, b) => (a.at ?? 0) - (b.at ?? 0))) {
     const [kind, ...rest] = key.split(':')
     if (kind === 'charts') {
       const value = before as { charts: AgentApp['charts']; sync: AgentApp['sync'] }
@@ -94,18 +111,15 @@ export function revertChanges(app: AgentApp, changes: readonly Change[]): Revert
     } else if (kind === 'layout') {
       layouts = withItem(layouts, rest.join(':'), before as AgentApp['savedLayouts'][number] | undefined)
     } else if (kind === 'drawing') {
-      const [symbol = '', ...id] = rest
+      const [symbol = '', ...parts] = rest
+      const id = parts.join(':')
       const list = drawings.get(symbol) ?? app.store.get(symbol)
-      const next = before as Drawing | undefined
-      const found = list.some((drawing) => drawing.id === id.join(':'))
-      drawings.set(
-        symbol,
-        !next
-          ? list.filter((drawing) => drawing.id !== id.join(':'))
-          : found
-            ? list.map((drawing) => (drawing.id === next.id ? next : drawing))
-            : [...list, next],
-      )
+      const previous = before as Drawing | undefined
+      let next: Drawing[]
+      if (!previous) next = list.filter((drawing) => drawing.id !== id)
+      else if (list.some((drawing) => drawing.id === id)) next = list.map((d) => (d.id === id ? previous : d))
+      else next = list.toSpliced(at ?? list.length, 0, previous)
+      drawings.set(symbol, next)
     }
   }
   if (alerts !== app.alerts) app.setAlerts(alerts)
@@ -117,20 +131,107 @@ export function revertChanges(app: AgentApp, changes: readonly Change[]): Revert
   return { undone: changes.length - kept.length, kept: kept.length }
 }
 
-let journal: Change[] | null = null
+type Note = (changes: Change[]) => void
 
-/** Collects the changes made between `begin` and `end`: one chat reply. */
+const drawingsOf = (store: Pick<DrawingStore, 'get'>, symbol: string): Snapshot =>
+  new Map(store.get(symbol).map((drawing) => [`drawing:${symbol}:${drawing.id}`, drawing]))
+
+/** The store as the assistant sees it: what it writes is noted. */
+export function recordingStore<
+  T extends Pick<DrawingStore, 'get' | 'commit'> & Partial<Pick<DrawingStore, 'undo' | 'redo'>>,
+>(store: T, note: Note): T {
+  const noting = (symbol: string, write: () => void) => {
+    const before = drawingsOf(store, symbol)
+    write()
+    note(diffSnapshots(before, drawingsOf(store, symbol)))
+  }
+  return {
+    ...store,
+    commit: (symbol: string, next: Drawing[]) => noting(symbol, () => store.commit(symbol, next)),
+    undo: (symbol: string) => noting(symbol, () => store.undo?.(symbol)),
+    redo: (symbol: string) => noting(symbol, () => store.redo?.(symbol)),
+  }
+}
+
+/** The app as the assistant sees it: what it sets is noted. */
+export function recordingApp(app: AgentApp, note: Note): AgentApp {
+  // What the app holds now, as far as this command knows: it may set twice.
+  let { charts, sync, chartType, indicators, watchlist, alerts, savedLayouts } = app
+  const one = (key: string, before: unknown, after: unknown) =>
+    note(diffSnapshots(new Map([[key, before]]), new Map([[key, after]])))
+  const layout = (next: AgentApp['charts'], links: AgentApp['sync']) => {
+    one('charts', layoutOf(charts, sync), layoutOf(next, links))
+    charts = next
+    sync = links
+  }
+
+  return {
+    ...app,
+    store: recordingStore(app.store, note),
+    setCharts(next, active, links) {
+      app.setCharts(next, active, links)
+      layout(withPaneIds(next).map((chart) => ({ ...chart, replaying: false })), links ?? sync)
+    },
+    showRange(range) {
+      const shown = app.showRange(range)
+      const interval = PRESET_INTERVAL[range]
+      // A replaying chart keeps its interval.
+      if (!charts[app.active]?.replaying) {
+        layout(charts.map((chart, i) => (i === app.active || sync.interval ? { ...chart, interval } : chart)), sync)
+      }
+      return shown
+    },
+    setChartType(next) {
+      app.setChartType(next)
+      one('chartType', chartType, next)
+      chartType = next
+    },
+    setIndicators(next) {
+      app.setIndicators(next)
+      one('indicators', indicators, next)
+      indicators = next
+    },
+    setWatchlist(next) {
+      app.setWatchlist(next)
+      one('watchlist', watchlist, next)
+      watchlist = next
+    },
+    setAlerts(next) {
+      app.setAlerts(next)
+      note(diffSnapshots(byId('alert', alerts), byId('alert', next)))
+      alerts = next
+    },
+    setSavedLayouts(next) {
+      app.setSavedLayouts(next)
+      note(diffSnapshots(byId('layout', savedLayouts), byId('layout', next)))
+      savedLayouts = next
+    },
+  }
+}
+
+export interface Journal {
+  /** Ignored once the reply has ended, so it can never land in the next one. */
+  note: Note
+}
+
+let open: (Journal & { changes: Change[] }) | null = null
+
+/** Collects the changes of one chat reply, between `begin` and `end`. */
 export const changeJournal = {
   begin(): void {
-    journal = []
+    const journal = {
+      changes: [] as Change[],
+      note(changes: Change[]) {
+        if (open === journal) journal.changes = mergeChanges(journal.changes, changes)
+      },
+    }
+    open = journal
   },
-  recording: (): boolean => journal !== null,
-  note(changes: readonly Change[]): void {
-    if (journal) journal = mergeChanges(journal, changes)
-  },
+  /** The reply in progress; a command keeps hold of it until it is done. */
+  current: (): Journal | null => open,
   end(): Change[] {
-    const changes = journal ?? []
-    journal = null
+    const changes = open?.changes ?? []
+    open = null
     return changes
   },
 }

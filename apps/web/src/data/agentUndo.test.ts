@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { newDrawing } from '../chart/drawing/registry'
-import { diffSnapshots, mergeChanges, revertChanges, takeSnapshot } from './agentUndo'
+import {
+  changeJournal,
+  diffSnapshots,
+  mergeChanges,
+  recordingApp,
+  revertChanges,
+  takeSnapshot,
+  type Change,
+} from './agentUndo'
 import type { AgentApp } from './agentWorkspace'
 import type { PriceAlert } from './alerts'
 import { createDrawingStore } from './drawingStore'
@@ -78,5 +86,37 @@ describe('undoing a reply', () => {
     const changes = [{ key: 'watchlist', before: [], after: app.watchlist }, { key: 'alert:a', after: alert('a') }]
     app.alerts = [Object.fromEntries(Object.entries(alert('a')).reverse()) as unknown as PriceAlert]
     expect(revertChanges(app, changes)).toEqual({ undone: 2, kept: 0 })
+  })
+
+  it('notes only what the assistant sets, not what the user does meanwhile', () => {
+    const app = fakeApp()
+    let changes: Change[] = []
+    const recording = recordingApp(app, (next) => (changes = mergeChanges(changes, next)))
+    recording.setChartType('line')
+    // The user's own edit, while the command is still settling.
+    app.watchlist = ['BTCUSDT', 'SOLUSDT']
+    expect(changes.map((change) => change.key)).toEqual(['chartType'])
+    revertChanges(app, changes)
+    expect(app.watchlist).toEqual(['BTCUSDT', 'SOLUSDT'])
+    expect(app.chartType).toBe('candles')
+  })
+
+  it('puts removed drawings back where they were', () => {
+    const app = fakeApp()
+    app.store.commit('BTCUSDT', ['a', 'b', 'c', 'd'].map(line))
+    let changes: Change[] = []
+    recordingApp(app, (next) => (changes = mergeChanges(changes, next))).store.commit('BTCUSDT', [line('b'), line('d')])
+    revertChanges(app, changes)
+    expect(app.store.get('BTCUSDT').map((drawing) => drawing.id)).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('never notes a late command in the next reply', () => {
+    changeJournal.begin()
+    const first = changeJournal.current()
+    first?.note([{ key: 'chartType', before: 'candles', after: 'line' }])
+    expect(changeJournal.end()).toHaveLength(1)
+    changeJournal.begin()
+    first?.note([{ key: 'watchlist', before: [], after: ['ETHUSDT'] }])
+    expect(changeJournal.end()).toEqual([])
   })
 })

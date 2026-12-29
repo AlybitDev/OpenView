@@ -2,7 +2,7 @@ import type { AgentReply, AgentRequest } from '@openview/shared'
 import { useCallback, useEffect, useRef } from 'react'
 import { runAgentCommand, type AgentChart } from '../data/agentCommands'
 import { settle } from '../data/agentSettle'
-import { changeJournal, diffSnapshots, revertChanges, takeSnapshot, type Change, type Reverted } from '../data/agentUndo'
+import { changeJournal, recordingApp, recordingStore, revertChanges, type Change, type Reverted } from '../data/agentUndo'
 import { runWorkspaceAction, type AgentApp } from '../data/agentWorkspace'
 
 const post = (path: string, body: unknown) =>
@@ -39,13 +39,14 @@ export function useAgentBridge(chart: AgentChart, app: AgentApp): (changes: read
       const { id, command } = JSON.parse(event.data) as AgentRequest
       let reply: AgentReply
       const action = command.type === 'workspace' ? command.action : command.type
-      const before = !READS.has(action) && changeJournal.recording() ? takeSnapshot(latest.current.app) : null
+      // Held for the whole command, even if the user moves on to another chat.
+      const journal = changeJournal.current()
       try {
         const { chart: view, app: state } = latest.current
         const workspace = command.type === 'workspace'
         let result = workspace
-          ? runWorkspaceAction(command.action, command.args, state)
-          : runAgentCommand(command, view)
+          ? runWorkspaceAction(command.action, command.args, journal ? recordingApp(state, journal.note) : state)
+          : runAgentCommand(command, journal ? { ...view, store: recordingStore(view.store, journal.note) } : view)
         if (!READS.has(action)) {
           result = await settle(result, () => latest.current.chart.ready?.() !== false)
         }
@@ -53,8 +54,6 @@ export function useAgentBridge(chart: AgentChart, app: AgentApp): (changes: read
       } catch (error) {
         reply = { id, ok: false, error: error instanceof Error ? error.message : 'The chart failed' }
       }
-      // A command that failed part way may still have changed something.
-      if (before) changeJournal.note(diffSnapshots(before, takeSnapshot(latest.current.app)))
       post('/api/agent/reply', reply)
     }
     window.addEventListener('focus', focus)

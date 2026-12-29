@@ -37,7 +37,9 @@ function isChat(value: unknown): value is SavedChat {
 }
 
 export interface ChatStore {
+  /** The same array until something changes. */
   list(): SavedChat[]
+  subscribe(listener: () => void): () => void
   save(id: string, entries: readonly ChatEntry[]): void
   remove(id: string): void
   /** The chat to show again after a reload. */
@@ -45,50 +47,72 @@ export interface ChatStore {
   setCurrent(id: string): void
 }
 
+/** For a browser that will not give us storage: chats last for the session. */
+function memoryStorage(): StorageLike {
+  const items = new Map<string, string>()
+  return { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => void items.set(key, value) }
+}
+
 export function createChatStore(storage: StorageLike | null, now: () => number = Date.now): ChatStore {
+  const backing = storage ?? memoryStorage()
+  const listeners = new Set<() => void>()
+  let raw: string | null = null
+  let chats: SavedChat[] = []
+
   function list(): SavedChat[] {
     try {
-      const value: unknown = JSON.parse(storage?.getItem(KEY) ?? '[]')
-      return Array.isArray(value) ? value.filter(isChat) : []
+      const saved = backing.getItem(KEY)
+      if (saved !== raw) {
+        raw = saved
+        const value: unknown = JSON.parse(saved ?? '[]')
+        chats = Array.isArray(value) ? value.filter(isChat) : []
+      }
     } catch {
-      return []
+      chats = []
     }
+    return chats
   }
 
   /** Drops the oldest chats until the rest fit. */
-  function write(chats: SavedChat[]): void {
-    for (let count = chats.length; count >= 0; count -= 1) {
+  function write(next: SavedChat[]): void {
+    // Never down to nothing: if even the newest cannot fit, what is saved stays.
+    for (let count = next.length; count >= Math.min(1, next.length); count -= 1) {
       try {
-        storage?.setItem(KEY, JSON.stringify(chats.slice(0, count)))
-        return
+        backing.setItem(KEY, JSON.stringify(next.slice(0, count)))
+        break
       } catch {
-        // Full or unavailable storage.
+        // Full storage.
       }
     }
+    for (const listener of listeners) listener()
   }
 
   return {
     list,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
     save(id, entries) {
       if (entries.length === 0) return
-      const chats = list()
-      const before = chats.find((chat) => chat.id === id)
+      const all = list()
+      const before = all.find((chat) => chat.id === id)
       // Looking at an old chat must not move it to the top.
       if (before && JSON.stringify(before.entries) === JSON.stringify(entries)) return
       const chat = { id, title: chatTitle(entries), updatedAt: now(), entries: [...entries] }
-      write([chat, ...chats.filter((other) => other.id !== id)].slice(0, MAX_CHATS))
+      write([chat, ...all.filter((other) => other.id !== id)].slice(0, MAX_CHATS))
     },
     remove: (id) => write(list().filter((chat) => chat.id !== id)),
     current() {
       try {
-        return storage?.getItem(CURRENT_KEY) ?? null
+        return backing.getItem(CURRENT_KEY)
       } catch {
         return null
       }
     },
     setCurrent(id) {
       try {
-        storage?.setItem(CURRENT_KEY, id)
+        backing.setItem(CURRENT_KEY, id)
       } catch {
         // The next reload starts a new chat.
       }

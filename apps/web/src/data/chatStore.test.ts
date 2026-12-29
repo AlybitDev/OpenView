@@ -43,4 +43,25 @@ describe('the chat store', () => {
     storage.setItem('openview:chats', '[{"id":1},null]')
     expect(createChatStore(storage).list()).toEqual([])
   })
+
+  it('keeps what is saved when the newest chat alone is too big', () => {
+    const store = createChatStore(memory(300))
+    store.save('old', said('hi'))
+    store.save('huge', said('x'.repeat(500)))
+    expect(store.list().map((chat) => chat.id)).toEqual(['old'])
+    store.remove('old')
+    expect(store.list()).toEqual([])
+  })
+
+  it('keeps chats for the session without storage, and says when they change', () => {
+    const store = createChatStore(null)
+    let told = 0
+    store.subscribe(() => (told += 1))
+    const before = store.list()
+    store.save('a', said('hello'))
+    expect(store.list()).not.toBe(before)
+    expect(store.list()).toBe(store.list())
+    expect([store.list().length, told]).toEqual([1, 1])
+  })
 })
+
