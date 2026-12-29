@@ -265,3 +265,78 @@
 .agent-footnote a {
   color: var(--focus);
 }
+
+.agent-undo {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    transform 120ms ease;
+}
+
+.agent-undo:hover {
+  background: var(--bg-panel);
+  color: var(--text);
+}
+
+.agent-undo:active {
+  transform: scale(0.96);
+}
+
+.agent-history {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  animation: agent-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.agent-history li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 8px;
+  transition: background 120ms ease;
+}
+
+.agent-history li:hover,
+.agent-history li.is-current {
+  background: var(--bg-active);
+}
+
+.agent-history li > button:first-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-history span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-history small {
+  color: var(--text-dim);
+  font-size: 11px;
+}

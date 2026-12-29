@@ -16,6 +16,8 @@ export interface StorageLike {
  */
 export interface DrawingStore {
   get(symbol: string): Drawing[]
+  /** Every market that has, or had this session, a drawing. */
+  symbols(): string[]
   commit(symbol: string, next: Drawing[]): void
   /** Replaces the current state without adding an undo step. */
   amend(symbol: string, next: Drawing[]): void
@@ -67,6 +69,7 @@ export function createDrawingStore(storage: StorageLike | null): DrawingStore {
 
   return {
     get: (symbol) => history(symbol).present,
+    symbols: () => [...new Set([...Object.keys(saved), ...histories.keys()])],
     isSaved: () => unsaved.size === 0,
     commit: (symbol, next) => apply(symbol, pushHistory(history(symbol), next, 100)),
     amend: (symbol, next) => apply(symbol, { ...history(symbol), present: next }),
