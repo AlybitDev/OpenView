@@ -4,7 +4,6 @@ import { usePaperAccount, usePaperPrices } from '../hooks/usePaperTrading'
 import { formatAdaptive, formatPrice } from '../lib/format'
 import { submitOrder } from '../trading/account'
 import { summarise, type OrderType, type Side } from '../trading/engine'
-import { noteReason, takeReason } from '../trading/journalStore'
 import { paperStore } from '../trading/store'
 import { CoinLogo } from './CoinLogo'
 import { Icon } from './Icon'
@@ -67,9 +66,6 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    // Noted first: the journal reads it the moment the order fills.
-    const fresh = !account.positions.some((position) => position.symbol === symbol)
-    if (fresh) noteReason(`live:${symbol}`, reason)
     const error = submitOrder({
       symbol,
       side,
@@ -78,9 +74,9 @@ export function OrderPanel({ symbol, side, onSide, width, onClose }: OrderPanelP
       ...(type === 'market' ? {} : { price: Number(price) }),
       ...(takeProfit === null ? {} : { takeProfit: Number(takeProfit) }),
       ...(stopLoss === null ? {} : { stopLoss: Number(stopLoss) }),
+      ...(reason.trim() ? { note: reason.trim() } : {}),
     })
-    if (error) takeReason(`live:${symbol}`)
-    else setReason('')
+    if (!error) setReason('')
     const lost = paperStore.isSaved() ? '' : ', but this browser did not save it'
     setMessage(error ? { text: error, failed: true } : { text: `${verb} order accepted${lost}`, failed: false })
   }

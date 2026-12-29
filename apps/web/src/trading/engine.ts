@@ -23,6 +23,8 @@ export interface OrderRequest extends Brackets {
   qty: number
   /** The limit or stop price; market orders have none. */
   price?: number
+  /** Why the order was placed, for the journal. It stays with the order. */
+  note?: string
 }
 
 export interface Order extends OrderRequest {
@@ -56,6 +58,10 @@ export interface Fill {
   pnl: number
   commission: number
   balance: number
+  /** The order's note, and what guarded the position right after this fill. */
+  note?: string
+  takeProfit?: number
+  stopLoss?: number
 }
 
 export interface PaperState {
@@ -192,6 +198,7 @@ function fill(
     reason: FillReason
     /** The price the order's brackets were set against, if not the fill price. */
     reference?: number
+    note?: string
   } & Brackets,
 ): PaperState {
   const { symbol, side, qty, price, time } = trade
@@ -236,7 +243,21 @@ function fill(
   }
 
   const balance = state.balance + pnl
-  const entry: Fill = { id: trade.id, symbol, side, qty, price, time, reason: trade.reason, pnl, commission, balance }
+  const entry: Fill = {
+    id: trade.id,
+    symbol,
+    side,
+    qty,
+    price,
+    time,
+    reason: trade.reason,
+    pnl,
+    commission,
+    balance,
+    ...(trade.note === undefined ? {} : { note: trade.note }),
+    ...(position?.takeProfit === undefined ? {} : { takeProfit: position.takeProfit }),
+    ...(position?.stopLoss === undefined ? {} : { stopLoss: position.stopLoss }),
+  }
   const others = state.positions.filter((p) => p.symbol !== symbol)
   return {
     ...state,

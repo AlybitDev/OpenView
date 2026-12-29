@@ -33,62 +33,107 @@ export interface Trade {
   reason?: string
   /** A small picture of the chart at the entry. */
   image?: string
+  /** What it takes to go on once the account has dropped the trade's first fills. */
+  tally?: { last: string; inQty: number; outQty: number }
 }
 
 export const MAX_REASON = 500
-/** As many fills as the account keeps; an older trade's start may be gone. */
-const ACCOUNT_FILLS = 500
 const tidy = (value: number) => Math.round(value * 1e8) / 1e8
+const signed = (fill: Fill) => (fill.side === 'buy' ? fill.qty : -fill.qty)
+const fillKey = (fill: Fill) => `${fill.id}:${fill.time}`
 
 type Segment = Pick<Trade, 'side' | 'openedAt' | 'entry' | 'qty' | 'closedAt' | 'exit' | 'pnl' | 'exitReason' | 'symbol'> & {
   firstFill: string
+  tally: NonNullable<Trade['tally']>
+  /** What the opening order set, for a trade that is over before it is seen. */
+  stopLoss?: number
+  takeProfit?: number
+  note?: string
 }
 
-/** Parts one market's fills, oldest first, into trades. */
-function segments(fills: readonly Fill[]): Segment[] {
+/**
+ * Parts one market's fills, oldest first, into trades. `held` is the position
+ * before the first of them, and `carried` the trade that position belongs to;
+ * without it, the fills that only finish an unknown trade are passed over.
+ */
+function segments(fills: readonly Fill[], held: number, carried: Segment | null): Segment[] {
   const result: Segment[] = []
-  let held = 0
-  let open: (Segment & { inQty: number; outQty: number }) | null = null
-  const start = (fill: Fill, qty: number, pnl: number) => ({
-    firstFill: `${fill.id}:${fill.time}`,
+  let open = carried
+  const start = (fill: Fill, qty: number, pnl: number): Segment => ({
+    firstFill: fillKey(fill),
     symbol: fill.symbol,
-    side: fill.side === 'buy' ? ('long' as const) : ('short' as const),
+    side: fill.side === 'buy' ? 'long' : 'short',
     openedAt: fill.time,
     entry: fill.price,
     qty,
     pnl,
-    inQty: qty,
-    outQty: 0,
+    tally: { last: fillKey(fill), inQty: qty, outQty: 0 },
+    ...(fill.stopLoss === undefined ? {} : { stopLoss: fill.stopLoss }),
+    ...(fill.takeProfit === undefined ? {} : { takeProfit: fill.takeProfit }),
+    ...(fill.note === undefined ? {} : { note: fill.note }),
   })
   for (const fill of fills) {
-    const change = fill.side === 'buy' ? fill.qty : -fill.qty
-    if (!open) {
-      open = start(fill, fill.qty, fill.pnl)
-      held = change
-      continue
-    }
+    const change = signed(fill)
     const before = held
     held = tidy(held + change)
+    const flipped = before !== 0 && held !== 0 && Math.sign(held) !== Math.sign(before)
+    if (!open) {
+      if (before === 0) open = start(fill, fill.qty, fill.pnl)
+      else if (flipped) open = start(fill, Math.abs(held), 0)
+      continue
+    }
+    const { tally } = open
+    tally.last = fillKey(fill)
     open.pnl += fill.pnl
     if (before * change > 0) {
-      open.entry = (open.entry * open.inQty + fill.price * fill.qty) / (open.inQty + fill.qty)
-      open.inQty += fill.qty
+      open.entry = (open.entry * tally.inQty + fill.price * fill.qty) / (tally.inQty + fill.qty)
+      tally.inQty += fill.qty
       open.qty = Math.max(open.qty, Math.abs(held))
       continue
     }
     const closing = Math.min(Math.abs(before), fill.qty)
-    open.exit = ((open.exit ?? 0) * open.outQty + fill.price * closing) / (open.outQty + closing)
-    open.outQty += closing
-    if (held === 0 || Math.sign(held) !== Math.sign(before)) {
+    open.exit = ((open.exit ?? 0) * tally.outQty + fill.price * closing) / (tally.outQty + closing)
+    tally.outQty += closing
+    if (held === 0 || flipped) {
       open.closedAt = fill.time
       open.exitReason = fill.reason
       result.push(open)
       // A reversal's remainder is a new trade; its cost went with the close.
-      open = held === 0 ? null : start(fill, Math.abs(held), 0)
+      open = flipped ? start(fill, Math.abs(held), 0) : null
     }
   }
   if (open) result.push(open)
   return result
+}
+
+/**
+ * One market's trades. The account keeps only its newest fills, so the position
+ * before them is worked back from the position now.
+ */
+function marketTrades(fills: readonly Fill[], position: number, open: Trade | undefined, prefix: string): Segment[] {
+  const before = (list: readonly Fill[]) => tidy(list.reduce((held, fill) => held - signed(fill), position))
+  const firstFill = open?.id.slice(prefix.length)
+  if (open?.tally && firstFill !== undefined && !fills.some((fill) => fillKey(fill) === firstFill)) {
+    const { last } = open.tally
+    const newer = fills.slice(fills.findIndex((fill) => fillKey(fill) === last) + 1)
+    const held = before(newer)
+    // An account that was reset holds nothing from before its first fill.
+    if (Math.sign(held) === (open.side === 'long' ? 1 : -1)) {
+      const { symbol, side, openedAt, entry, qty, pnl, exit } = open
+      return segments(newer, held, {
+        firstFill,
+        symbol,
+        side,
+        openedAt,
+        entry,
+        qty,
+        pnl,
+        ...(exit === undefined ? {} : { exit }),
+        tally: { ...open.tally },
+      })
+    }
+  }
+  return segments(fills, before(fills), null)
 }
 
 function moved(moves: readonly LevelMove[], price: number | undefined, time: number): LevelMove[] {
@@ -102,8 +147,6 @@ export interface RecordContext {
   /** Tells apart accounts that start over, such as each practice session. */
   session?: string
   now: number
-  /** Asked once for each trade seen for the first time. */
-  reasonFor?: (symbol: string) => string | undefined
 }
 
 /** The journal brought up to date with an account; the same array if nothing changed. */
@@ -121,23 +164,32 @@ export function recordAccount(journal: readonly Trade[], account: PaperState, co
     bySymbol.set(fill.symbol, [...(bySymbol.get(fill.symbol) ?? []), fill])
   }
 
-  for (const [symbol, fills] of bySymbol) {
+  for (const symbol of new Set([...bySymbol.keys(), ...account.positions.map((held) => held.symbol)])) {
     const position = account.positions.find((candidate) => candidate.symbol === symbol)
-    for (const [index, segment] of segments(fills).entries()) {
-      const { firstFill, ...facts } = segment
-      const id = `${prefix}${symbol}:${firstFill}`
+    const marketPrefix = `${prefix}${symbol}:`
+    const open = journal.find((trade) => trade.id.startsWith(marketPrefix) && trade.closedAt === undefined)
+    for (const segment of marketTrades(bySymbol.get(symbol) ?? [], position?.qty ?? 0, open, marketPrefix)) {
+      const { firstFill, stopLoss, takeProfit, note, ...facts } = segment
+      const id = `${marketPrefix}${firstFill}`
       seen.add(id)
       const before = known.get(id)
-      if (!before && index === 0 && account.fills.length >= ACCOUNT_FILLS) continue
-      const { inQty: _in, outQty: _out, ...trade } = facts as typeof facts & { inQty?: number; outQty?: number }
-      let next: Trade = { stops: [], targets: [], ...before, ...trade, id, mode }
+      const first = (price: number | undefined): LevelMove[] =>
+        price === undefined ? [] : [{ time: facts.openedAt, price }]
+      const next: Trade = {
+        ...(before ?? {
+          stops: first(stopLoss),
+          targets: first(takeProfit),
+          ...(note ? { reason: note.slice(0, MAX_REASON) } : {}),
+        }),
+        ...facts,
+        id,
+        mode,
+      }
       if (segment.closedAt === undefined && position) {
         next.stops = moved(next.stops, position.stopLoss, now)
         next.targets = moved(next.targets, position.takeProfit, now)
       }
       if (!before) {
-        const reason = context.reasonFor?.(symbol)
-        if (reason) next = { ...next, reason: reason.slice(0, MAX_REASON) }
         added.push(next)
       } else if (JSON.stringify(before) !== JSON.stringify(next)) {
         known.set(id, next)

@@ -15,8 +15,8 @@ import {
   submitOrder,
 } from '../trading/account'
 import { summarise } from '../trading/engine'
-import { journalStats, widenedStops } from '../trading/journal'
-import { journalStore, noteReason, takeReason } from '../trading/journalStore'
+import { journalStats, widenedStops, MAX_REASON } from '../trading/journal'
+import { journalStore } from '../trading/journalStore'
 import { paperStore } from '../trading/store'
 import { subscribeLive } from './liveStream'
 import { normaliseSymbol } from './watchlistStore'
@@ -140,22 +140,20 @@ export function paperOrder(args: Args): unknown {
   const type = oneOf(args.type ?? 'market', ['market', 'limit', 'stop'], 'type')
   if (qty === undefined) throw new Error('qty is required')
   const { takeProfit, stopLoss } = levels(args)
-  const reason = typeof args.reason === 'string' ? args.reason : ''
-  const place = () => {
-    const fresh = !paperStore.get().positions.some((position) => position.symbol === symbol)
-    if (fresh) noteReason(`live:${symbol}`, reason)
-    const error = submitOrder({
-      symbol,
-      side,
-      type,
-      qty,
-      ...(type === 'market' || price === undefined ? {} : { price }),
-      ...(typeof takeProfit === 'number' ? { takeProfit } : {}),
-      ...(typeof stopLoss === 'number' ? { stopLoss } : {}),
-    })
-    if (error) takeReason(`live:${symbol}`)
-    return done(error)
-  }
+  const reason = typeof args.reason === 'string' ? args.reason.trim().slice(0, MAX_REASON) : ''
+  const place = () =>
+    done(
+      submitOrder({
+        symbol,
+        side,
+        type,
+        qty,
+        ...(type === 'market' || price === undefined ? {} : { price }),
+        ...(typeof takeProfit === 'number' ? { takeProfit } : {}),
+        ...(typeof stopLoss === 'number' ? { stopLoss } : {}),
+        ...(reason ? { note: reason } : {}),
+      }),
+    )
   return priced(symbol, place)
 }
 
@@ -188,11 +186,14 @@ export function paperAccount(args: Args): unknown {
 }
 
 /** The journal as the assistant reads it: everything but the pictures. */
-export function describeJournal(): unknown {
+export function describeJournal(args: Args = {}): unknown {
   const trades = journalStore.get()
+  const offset = Math.max(0, Math.floor(number(args.offset, 'offset') ?? 0))
   return {
     summary: journalStats(trades),
-    trades: trades.slice(0, RECENT).map(({ image: _image, ...trade }) => ({ ...trade, stopWidened: widenedStops(trade) })),
+    total: trades.length,
+    offset,
+    trades: trades.slice(offset, offset + RECENT).map(({ image: _image, ...trade }) => ({ ...trade, stopWidened: widenedStops(trade) })),
   }
 }
 

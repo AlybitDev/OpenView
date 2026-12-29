@@ -2,6 +2,9 @@
 import { MAX_REASON, type Trade } from './journal.ts'
 
 const KEY = 'openview:journal'
+/** Deleted trades, so the account's history does not bring them back. */
+const REMOVED_KEY = 'openview:journal-removed'
+const MAX_REMOVED = 500
 export const MAX_TRADES = 300
 /** Pictures are large; only the newest trades keep theirs. */
 export const MAX_IMAGES = 40
@@ -34,11 +37,24 @@ export function createJournalStore(storage: () => StorageLike | null) {
   let raw: string | null = null
   let trades: Trade[] | null = null
   const listeners = new Set<() => void>()
+  let removedHere: string[] = []
+
+  function removed(): string[] {
+    try {
+      const value: unknown = JSON.parse(storage()?.getItem(REMOVED_KEY) ?? '[]')
+      if (Array.isArray(value)) return [...new Set([...removedHere, ...(value as string[])])]
+    } catch {
+      // Blocked or damaged storage: remember this session's.
+    }
+    return removedHere
+  }
 
   function get(): Trade[] {
     let saved = raw
     try {
-      saved = storage()?.getItem(KEY) ?? raw
+      const available = storage()
+      // A missing key is a real answer: the journal was cleared.
+      if (available) saved = available.getItem(KEY)
     } catch {
       // Blocked storage: the journal lasts for this session.
     }
@@ -56,11 +72,14 @@ export function createJournalStore(storage: () => StorageLike | null) {
 
   function update(change: (trades: Trade[]) => Trade[]): void {
     const before = get()
-    const next = change(before)
-    if (next === before) return
+    const changed = change(before)
+    if (changed === before) return
+    const gone = new Set(removed())
+    const next = changed.filter((trade) => !gone.has(trade.id))
+    if (next.length === before.length && next.every((trade, i) => trade === before[i])) return
     trades = trim(next, MAX_IMAGES)
     // Full storage gives up pictures first, then the oldest trades.
-    for (const attempt of [trades, trim(trades, 5), trim(trades, 0).slice(0, 50)]) {
+    for (const attempt of [trades, trim(trades, 5), trim(trades, 0), trim(trades, 0).slice(0, 50)]) {
       try {
         const text = JSON.stringify(attempt)
         storage()?.setItem(KEY, text)
@@ -79,7 +98,16 @@ export function createJournalStore(storage: () => StorageLike | null) {
     update,
     note: (id: string, reason: string) =>
       update((list) => list.map((trade) => (trade.id === id ? { ...trade, reason: reason.slice(0, MAX_REASON) } : trade))),
-    remove: (id: string) => update((list) => list.filter((trade) => trade.id !== id)),
+    remove(id: string): void {
+      removedHere = [...removed(), id].slice(-MAX_REMOVED)
+      try {
+        storage()?.setItem(REMOVED_KEY, JSON.stringify(removedHere))
+      } catch {
+        // Remembered until the tab closes.
+      }
+      // Already filtered by `update`; a new array makes it save.
+      update((list) => [...list])
+    },
     subscribe(listener: () => void): () => void {
       listeners.add(listener)
       if (typeof window !== 'undefined') window.addEventListener('storage', listener)
@@ -92,16 +120,3 @@ export function createJournalStore(storage: () => StorageLike | null) {
 }
 
 export const journalStore = createJournalStore(() => (typeof localStorage === 'undefined' ? null : localStorage))
-
-/** Reasons given with an order, waiting for its trade to appear. */
-const pending = new Map<string, string>()
-
-export function noteReason(key: string, reason: string): void {
-  if (reason.trim()) pending.set(key, reason.trim())
-}
-
-export function takeReason(key: string): string | undefined {
-  const reason = pending.get(key)
-  pending.delete(key)
-  return reason
-}

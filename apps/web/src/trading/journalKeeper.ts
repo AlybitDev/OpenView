@@ -1,7 +1,7 @@
 /** Keeps the journal up to date with an account, and pictures new trades. */
 import type { ChartController } from '../chart/controller'
 import { recordAccount, type Trade, type TradeMode } from './journal.ts'
-import { journalStore, takeReason } from './journalStore.ts'
+import { journalStore } from './journalStore.ts'
 import type { PaperStore } from './store.ts'
 
 const WIDTH = 480
@@ -42,20 +42,20 @@ export function keepJournal(
         mode,
         ...(session === undefined ? {} : { session }),
         now: Date.now(),
-        reasonFor: (symbol) => takeReason(`${mode}:${symbol}`),
       })
       const known = new Set(journal.map((trade) => trade.id))
       added.push(...next.filter((trade) => !known.has(trade.id) && trade.closedAt === undefined).map((trade) => trade.id))
       return next
     })
     if (added.length === 0) return
-    journalStore.update((journal) =>
-      journal.map((trade) => {
+    journalStore.update((journal) => {
+      if (!journal.some((trade) => added.includes(trade.id))) return journal
+      return journal.map((trade) => {
         const chart = added.includes(trade.id) ? chartFor(trade.symbol) : undefined
         const image = chart && thumbnail(chart, trade)
         return image ? { ...trade, image } : trade
-      }),
-    )
+      })
+    })
   }
   record()
   return store.subscribe(record)

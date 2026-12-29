@@ -384,8 +384,8 @@ function workspaceTools(): Tool[] {
     tool('get_paper', 'The paper (simulated) trading account: funds, positions, working orders and recent trades.', {}),
     tool(
       'get_journal',
-      'The paper trade journal: each trade with its reason, exit and how the stop moved, plus win rate and habits. Use it to review the user’s trading.',
-      {},
+      'The paper trade journal: each trade with its reason, exit and how the stop moved, plus win rate and habits. Use it to review the user’s trading. Returns 30 trades, newest first; pass offset for older ones.',
+      { offset: { type: 'integer', description: 'How many of the newest trades to skip.' } },
     ),
     tool('journal_note', 'Write the reason on a journal entry, when the user tells you why they traded.', { id: text, reason: text }, [
       'id',

@@ -408,7 +408,7 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
   set_indicators: setIndicators,
 
   get_paper: () => describePaper(),
-  get_journal: () => describeJournal(),
+  get_journal: (args) => describeJournal(args),
   journal_note: journalNote,
   paper_order: paperOrder,
   paper_position: paperPosition,

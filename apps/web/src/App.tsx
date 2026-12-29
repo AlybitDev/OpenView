@@ -760,7 +760,10 @@ export default function App() {
         mode: 'live',
         // Only a chart of that market makes a picture of the trade.
         chartFor: (market) => {
-          const pane = panesRef.current.find((candidate) => candidate.symbol === market)
+          // A replaying chart shows the past, not the market the trade was made in.
+          const pane = panesRef.current.find(
+            (candidate) => candidate.symbol === market && !replayingRef.current.has(candidate.id),
+          )
           return pane && controllers.current.get(pane.id)
         },
       }),
