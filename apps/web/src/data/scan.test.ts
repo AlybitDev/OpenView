@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDrawingStore } from './drawingStore'
+import { recordingStore, type Change } from './agentUndo'
 import { drawScan, runScan, scanMarket } from './scan'
 import { dayOf, scanDue } from './scanStore'
 
@@ -43,6 +44,16 @@ describe('scanning a market', () => {
     expect(store.get('BTCUSDT').map((drawing) => drawing.points[0]?.price)).toEqual([95, 110])
     drawScan(store, { ...scan, results: [] })
     expect(store.get('BTCUSDT')).toEqual([])
+  })
+})
+
+describe('a scan the assistant ran', () => {
+  it('has its lines noted, so they can be undone', () => {
+    const changes: Change[] = []
+    const store = recordingStore(createDrawingStore(null), (next) => changes.push(...next))
+    const result = { symbol: 'BTCUSDT', price: 100, change: 0, score: 2, reasons: [], support: 90 }
+    drawScan(store, { time: 1, interval: '1h', scanned: 1, results: [result], failed: [] })
+    expect(changes.map((change) => change.key)).toEqual(['drawing:BTCUSDT:scan-BTCUSDT-support'])
   })
 })
 

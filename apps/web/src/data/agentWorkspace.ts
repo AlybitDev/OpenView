@@ -156,7 +156,7 @@ function scanTool(args: Args, app: AgentApp): unknown {
     if (args.interval === undefined) return { ok: true, daily: args.daily }
   }
   const interval = args.interval === undefined ? scanStore.get().interval : intervalOf(args.interval)
-  return scanWatchlist(app.watchlist, interval)
+  return scanWatchlist(app.watchlist, interval, app.store)
 }
 
 /** The replay being practised on, on the chart named or the active one. */
