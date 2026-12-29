@@ -1,0 +1,42 @@
+.pick-overlay {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.pick-hint {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  width: max-content;
+  max-width: 90%;
+  margin: 0;
+  padding: 6px 12px;
+  transform: translateX(-50%);
+  border: 1px solid var(--focus);
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 12px;
+  pointer-events: none;
+  animation: pick-in 180ms ease;
+}
+
+.pick-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-inline: 1px solid var(--focus);
+  background: color-mix(in srgb, var(--focus) 18%, transparent);
+  pointer-events: none;
+}
+
+@keyframes pick-in {
+  from {
+    opacity: 0;
+  }
+}

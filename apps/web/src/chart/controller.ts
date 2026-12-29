@@ -413,6 +413,19 @@ export class ChartController {
     if (viewWindow(this.view, candles.length).from < 30) this.events.onNeedHistory()
   }
 
+  /** The loaded bar nearest a pointer's page position, and where it is drawn. */
+  barAt(clientX: number): { index: number; x: number } | null {
+    const total = this.data.candles.length
+    if (total === 0) return null
+    const env = this.env()
+    const index = clamp(Math.round(env.index(this.local({ clientX, clientY: 0 }).x)), 0, total - 1)
+    return { index, x: env.x(index) }
+  }
+
+  drawingUnder(clientX: number, clientY: number): Drawing | null {
+    return this.drawingAt(this.local({ clientX, clientY }), 10)
+  }
+
   /** Height of a price on screen, or null when it is outside the price pane. */
   priceToPixel(price: number): number | null {
     if (this.data.candles.length === 0 || this.height < 2) return null
