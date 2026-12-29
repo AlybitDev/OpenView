@@ -63,6 +63,10 @@ body {
 }
 
 /* Floating surfaces frost whatever is under them. */
+.backtest-card,
+.practice-bar,
+.practice-debrief,
+.pick-hint,
 .popover,
 .tool-menu,
 .drawing-toolbar,
@@ -137,6 +141,10 @@ option {
     --glass-float: #1e222d;
   }
 
+  .backtest-card,
+  .practice-bar,
+  .practice-debrief,
+  .pick-hint,
   .popover,
   .tool-menu,
   .drawing-toolbar,
@@ -180,7 +188,7 @@ option {
   color-scheme: light;
 }
 
-:root[data-theme='light'] :is(.popover, .tool-menu, .drawing-toolbar, .replay-bar, .chart-history, .agent-toast, .indicator-dialog, .mobile-sheet) {
+:root[data-theme='light'] :is(.backtest-card, .practice-bar, .practice-debrief, .pick-hint, .popover, .tool-menu, .drawing-toolbar, .replay-bar, .chart-history, .agent-toast, .indicator-dialog, .mobile-sheet) {
   border-color: var(--glass-edge);
   box-shadow:
     inset 0 1px 0 #fff,

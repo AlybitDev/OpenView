@@ -205,3 +205,17 @@ describe('scan_watchlist', () => {
     expect(scanStore.get().daily).toBe('09:00')
   })
 })
+
+describe('backtest', () => {
+  it('switches the chart before the download, not over later changes', async () => {
+    const target = app()
+    const run = runWorkspaceAction(
+      'backtest',
+      { symbol: 'ETHUSDT', strategy: { entry: [{ left: 1, op: 'above', right: 0 }], stop_percent: 5 } },
+      target,
+    )
+    expect(target.setCharts).toHaveBeenCalledWith([{ symbol: 'ETHUSDT', interval: '15m' }], 0)
+    // There is no server to download from here.
+    await expect(run).rejects.toThrow()
+  })
+})

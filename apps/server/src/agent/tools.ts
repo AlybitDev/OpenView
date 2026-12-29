@@ -387,6 +387,26 @@ function workspaceTools(): Tool[] {
       chart,
     }),
     tool(
+      'backtest',
+      'Test a trading idea on past bars and mark its trades on the chart. Turn the user’s words into rules: entry rules must all hold, any exit rule gets out. Each side of a rule is a number or {source, period}; sources: open, high, low, close, volume, sma, ema, rsi, atr, macd, macd_signal, bollinger_upper, bollinger_middle, bollinger_lower, highest, lowest (of the bars before), volume_average. op: above, below, crosses_above, crosses_below. “Drops below” is crosses_below. Signals fill at the next open with 0.1% commission a side. Tell the user how you read anything ambiguous.',
+      {
+        action: choice('run', 'clear'),
+        strategy: {
+          type: 'object',
+          properties: {
+            side: choice('long', 'short'),
+            entry: { type: 'array', items: { type: 'object' } },
+            exit: { type: 'array', items: { type: 'object' } },
+            stop_percent: number,
+            target_percent: number,
+          },
+        },
+        symbol: symbolProperty,
+        interval: intervalProperty,
+        bars: { type: 'integer', minimum: 100, maximum: 5000, description: 'History to test; default 1000.' },
+      },
+    ),
+    tool(
       'scan_watchlist',
       'Check every market on the watchlist for breakouts, oversold or overbought, nearby levels, volume spikes and EMA crosses; lists those worth a look and draws their levels. `daily` schedules it (HH:MM, user’s time; null stops) and runs while the app is open.',
       { interval: intervalProperty, daily: { type: ['string', 'null'] } },

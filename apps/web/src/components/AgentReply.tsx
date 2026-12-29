@@ -37,6 +37,7 @@ const STEP_LABELS: Record<string, string> = {
   get_journal: 'Read the trade journal',
   journal_note: 'Wrote in the journal',
   scan_watchlist: 'Scanned the watchlist',
+  backtest: 'Tested the idea',
   paper_order: 'Updated paper orders',
   paper_position: 'Updated a paper position',
   paper_account: 'Changed the paper account',

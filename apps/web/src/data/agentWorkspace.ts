@@ -16,6 +16,8 @@ import { REPLAY_SPEEDS, type ReplaySpeed } from '../chart/replay'
 import type { SidePanelId } from '../sidePanels'
 import { patchPanes } from './agentCommands'
 import { scanWatchlist } from './scanRunner'
+import { describeStrategy, parseStrategy } from '../chart/backtest'
+import { backtestStore, DEFAULT_TEST_BARS, MAX_TEST_BARS, runBacktest } from './backtestRunner'
 import { isTimeOfDay, scanStore, scheduleDaily } from './scanStore'
 import { searchSymbols, SYMBOL_CATEGORIES } from './symbolSearch'
 import type { PriceAlert } from './alerts'
@@ -159,6 +161,30 @@ function scanTool(args: Args, app: AgentApp): unknown {
   // Only asked to change the schedule.
   if (args.daily !== undefined && asked === undefined) return { ok: true, daily: args.daily }
   return scanWatchlist(app.watchlist, asked ?? scanStore.get().interval, app.store)
+}
+
+function backtestTool(args: Args, app: AgentApp): unknown {
+  if (args.action === 'clear') {
+    backtestStore.set(null)
+    return ok
+  }
+  const strategy = parseStrategy(args.strategy)
+  const chart = app.charts[app.active]
+  if (!chart) throw new Error('No chart is open')
+  const symbol = args.symbol === undefined ? chart.symbol : symbolOf(args.symbol)
+  const interval = args.interval === undefined ? chart.interval : intervalOf(args.interval)
+  const bars = args.bars === undefined ? DEFAULT_TEST_BARS : Math.floor(finite(args.bars, 'bars'))
+  if (bars < 100 || bars > MAX_TEST_BARS) throw new Error(`bars must be from 100 to ${MAX_TEST_BARS}`)
+  // Shown on the active chart, so it has to be on that market. Switched now:
+  // after the download the charts may have been changed.
+  if (chart.symbol !== symbol || chart.interval !== interval) {
+    const charts = markets(app).map((other, i) => (i === app.active ? { ...other, symbol, interval } : other))
+    app.setCharts(charts, app.active)
+  }
+  return runBacktest(symbol, interval, strategy, bars).then(({ result }) => {
+    const { trades, ...figures } = result
+    return { symbol, interval, rules: describeStrategy(strategy), ...figures, tradeCount: trades.length, lastTrades: trades.slice(-10) }
+  })
 }
 
 /** The replay being practised on, on the chart named or the active one. */
@@ -428,6 +454,7 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
   get_paper: (args, app) => describePaper(args.practice ? practiceAt(args, app).desk : undefined),
   get_journal: (args) => describeJournal(args),
   scan_watchlist: scanTool,
+  backtest: backtestTool,
   journal_note: journalNote,
   paper_order: (args, app) => paperOrder(args, args.practice ? practiceAt(args, app) : undefined),
   paper_position: (args, app) => paperPosition(args, args.practice ? practiceAt(args, app) : undefined),

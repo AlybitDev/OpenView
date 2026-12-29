@@ -1,11 +1,13 @@
 import type { Candle, Interval } from '@openview/shared'
 import { pointedDrawing, pointedRange, type Pointed } from '../data/pointing'
 import { PickOverlay } from './PickOverlay'
+import { BacktestOverlay } from './BacktestOverlay'
+import { backtestStore } from '../data/backtestRunner'
 import { PracticeBar } from './PracticeBar'
 import { keepJournal } from '../trading/journalKeeper'
 import { createPractice, practices, type Practice } from '../trading/practice'
 import { paperStore } from '../trading/store'
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, useSyncExternalStore } from 'react'
 import type { ChartController, MagnetMode, Tool } from '../chart/controller'
 import type { Drawing } from '../chart/drawing/types'
 import type { ReplayCommand } from '../data/agentWorkspace'
@@ -31,23 +33,11 @@ import { ChartSurface } from './ChartSurface'
 import { DrawingToolbar } from './DrawingToolbar'
 import { Icon } from './Icon'
 import { TradeOverlay } from './TradeOverlay'
+import { INTERVAL_MS } from '../lib/intervals'
 import './ChartPane.css'
 
 /** Older bars fetched when the user scrolls to the start of the series. */
 const HISTORY_STEP_BARS = 1000
-
-const INTERVAL_MS: Record<Interval, number> = {
-  '1m': 60_000,
-  '3m': 3 * 60_000,
-  '5m': 5 * 60_000,
-  '15m': 15 * 60_000,
-  '30m': 30 * 60_000,
-  '1h': 60 * 60_000,
-  '2h': 2 * 60 * 60_000,
-  '4h': 4 * 60 * 60_000,
-  '1d': 24 * 60 * 60_000,
-  '1w': 7 * 24 * 60 * 60_000,
-}
 
 const REPLAY_TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
   month: 'short',
@@ -161,6 +151,7 @@ export function ChartPane({
   const [replay, setReplay] = useState<ReplayState | null>(null)
   const [replayCandles, setReplayCandles] = useState<Candle[]>([])
 
+  const test = useSyncExternalStore(backtestStore.subscribe, backtestStore.get)
   const [practice, setPractice] = useState<Practice | null>(null)
   /** A finished session that traded, offered for review. */
   const [debrief, setDebrief] = useState<string | null>(null)
@@ -464,6 +455,11 @@ export function ChartPane({
             No thanks
           </button>
         </div>
+      )}
+
+      {/* Hidden on replay, where it would give away what comes next. */}
+      {controller && !replay && active && test?.symbol === symbol && test.interval === interval && (
+        <BacktestOverlay run={test} controller={controller} />
       )}
 
       {shown.length > 0 && (

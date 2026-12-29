@@ -235,7 +235,7 @@ export function registerAgentRoutes(
 
     const disconnect = bridge.connect({
       id: request.query.client ?? '',
-      outdated: request.query.v !== '10',
+      outdated: request.query.v !== '11',
       remote: !LOOPBACK_ADDRESSES.has(request.ip),
       send: (command) => void reply.raw.write(`data: ${JSON.stringify(command)}\n\n`),
     })
