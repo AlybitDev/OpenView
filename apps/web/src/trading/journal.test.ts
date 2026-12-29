@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { closePosition, newAccount, placeOrder, setBrackets, tick, type PaperState } from './engine.ts'
 import { journalStats, recordAccount, widenedStops, type Trade } from './journal.ts'
-import { createJournalStore } from './journalStore.ts'
+import { createJournalStore, MAX_TRADES } from './journalStore.ts'
 import { parseAccount } from './store.ts'
 
 const prices = { BTCUSDT: 100 }
@@ -109,6 +109,16 @@ describe('the trade journal', () => {
     const eth = { symbol: 'ETHUSDT', qty: 2, avgPrice: 110, openedAt: 2 }
     const journal = record([], { ...full, fills: [other, ...full.fills], positions: [eth] }, 3)
     expect(journal.map((trade) => trade.symbol)).toEqual(['ETHUSDT'])
+  })
+
+  it('keeps a just recorded trade, however old the replayed bars, when the journal is full', () => {
+    const store = createJournalStore(() => null)
+    const [trade] = record([], buy(newAccount(), 1, 1), 1)
+    const many = Array.from({ length: MAX_TRADES }, (_, i) => ({ ...trade!, id: `live:${i}`, openedAt: 1000 + i }))
+    store.update(() => many)
+    store.update((journal) => [...journal, { ...trade!, id: 'replay:old', openedAt: 1 }])
+    expect(store.get()).toHaveLength(MAX_TRADES)
+    expect(store.get().at(-1)?.id).toBe('replay:old')
   })
 
   it('does not bring back a deleted trade, or one from a cleared journal key', () => {

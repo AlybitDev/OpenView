@@ -110,6 +110,14 @@ function priced(symbol: string, action: () => unknown): unknown {
   })
 }
 
+/** A practice account trades only the market being replayed. */
+function marketOf(args: Args, practice?: Practice): string {
+  if (practice && args.symbol === undefined) return practice.symbol
+  const symbol = symbolOf(args.symbol)
+  if (practice && symbol !== practice.symbol) throw new Error(`This replay trades ${practice.symbol}, not ${symbol}`)
+  return symbol
+}
+
 export function paperOrder(args: Args, practice?: Practice): unknown {
   const desk = practice?.desk ?? liveDesk
   const { cancel, modify, submitOrder } = desk
@@ -127,7 +135,7 @@ export function paperOrder(args: Args, practice?: Practice): unknown {
     const order = desk.store.get().orders.find((candidate) => candidate.id === id)
     return order ? atPrice(order.symbol, change) : change()
   }
-  const symbol = practice?.symbol ?? symbolOf(args.symbol)
+  const symbol = marketOf(args, practice)
   const side = oneOf(args.side, ['buy', 'sell'], 'side')
   const type = oneOf(args.type ?? 'market', ['market', 'limit', 'stop'], 'type')
   if (qty === undefined) throw new Error('qty is required')
@@ -154,7 +162,7 @@ export function paperPosition(args: Args, practice?: Practice): unknown {
   const desk = practice?.desk ?? liveDesk
   const { close, reverse, protect } = desk
   const action = oneOf(args.action, ['close', 'reverse', 'protect'], 'action')
-  const symbol = practice?.symbol ?? symbolOf(args.symbol)
+  const symbol = marketOf(args, practice)
   const openedAt = () => desk.store.get().positions.find((position) => position.symbol === symbol)?.openedAt
   const asked = openedAt()
   if (asked === undefined) throw new Error(`No position in ${symbol}`)

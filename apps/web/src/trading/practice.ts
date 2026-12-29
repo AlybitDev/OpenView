@@ -35,10 +35,24 @@ export function createPractice(
   let saved = JSON.stringify(newAccount(settings.startingBalance, settings.leverage, settings.commission))
   let revealed = start
   const clock = () => candles[revealed]?.time ?? 0
-  const desk = createDesk(
+  // The bar on screen; behind the newest revealed one, nothing may be changed.
+  let shown = start
+  const account = createDesk(
     createPaperStore(() => ({ getItem: () => saved, setItem: (_key, value) => void (saved = value) })),
     clock,
   )
+  const locked = <Args extends unknown[]>(action: (...args: Args) => string | null) =>
+    (...args: Args): string | null =>
+      shown < revealed ? 'Step forward to the newest bar to trade' : action(...args)
+  const desk: Desk = {
+    ...account,
+    submitOrder: locked(account.submitOrder),
+    cancel: locked(account.cancel),
+    modify: locked(account.modify),
+    protect: locked(account.protect),
+    close: locked(account.close),
+    reverse: locked(account.reverse),
+  }
   desk.follow([symbol])
   const first = candles[start]
   if (first) desk.onPrice(symbol, first.close)
@@ -49,6 +63,7 @@ export function createPractice(
     desk,
     clock,
     advance(cursor) {
+      shown = cursor
       while (revealed < Math.min(cursor, candles.length - 1)) {
         revealed += 1
         const bar = candles[revealed]
@@ -57,8 +72,9 @@ export function createPractice(
     },
     canTrade: (cursor) => cursor >= revealed,
     finish() {
-      for (const order of desk.store.get().orders) desk.cancel(order.id)
-      for (const position of desk.store.get().positions) desk.close(position.symbol)
+      // Also while looking back: it ends at the last revealed price.
+      for (const order of account.store.get().orders) account.cancel(order.id)
+      for (const position of account.store.get().positions) account.close(position.symbol)
     },
   }
 }

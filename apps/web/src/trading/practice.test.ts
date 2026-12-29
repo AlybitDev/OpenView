@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { paperOrder, paperPosition } from '../data/agentPaper.ts'
 import { recordAccount } from './journal.ts'
 import { barPath, createPractice } from './practice.ts'
 
@@ -40,5 +41,27 @@ describe('practising on replay', () => {
 
   it('walks a bar towards its close', () => {
     expect(barPath(bar(1, 10, 12, 8, 11))).toEqual([10, 8, 12, 11])
+  })
+
+  it('changes nothing while looking back, by any route, but still ends the session', () => {
+    const practice = createPractice('BTCUSDT', candles, 0, settings)
+    practice.desk.submitOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 1 })
+    practice.advance(2)
+    practice.advance(1)
+    const before = practice.desk.store.get()
+    expect(practice.desk.close('BTCUSDT')).toMatch(/newest bar/)
+    expect(practice.desk.reverse('BTCUSDT')).toMatch(/newest bar/)
+    expect(practice.desk.protect('BTCUSDT', { stopLoss: 90 })).toMatch(/newest bar/)
+    expect(() => paperOrder({ action: 'place', side: 'buy', qty: 1 }, practice)).toThrow(/newest bar/)
+    expect(practice.desk.store.get()).toBe(before)
+    practice.finish()
+    expect(practice.desk.store.get().positions).toEqual([])
+  })
+
+  it('refuses a practice order or action for another market', () => {
+    const practice = createPractice('BTCUSDT', candles, 0, settings)
+    const order = { action: 'place', symbol: 'ETHUSDT', side: 'buy', qty: 1 }
+    expect(() => paperOrder(order, practice)).toThrow(/BTCUSDT/)
+    expect(() => paperPosition({ action: 'close', symbol: 'ETHUSDT' }, practice)).toThrow(/BTCUSDT/)
   })
 })

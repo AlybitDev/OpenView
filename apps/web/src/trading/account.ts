@@ -47,8 +47,26 @@ export function marketsOf(state: PaperState): string[] {
 
 const newId = () => `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
+/** One paper account: its prices, and the actions taken on it. */
+export interface Desk {
+  store: PaperStore
+  priceStore: { get(): Prices; subscribe(listener: () => void): () => void }
+  forgetPrice(symbol: string): void
+  follow(symbols: readonly string[]): void
+  isFollowed(symbol: string): boolean
+  onPrice(symbol: string, price: number): void
+  submitOrder(request: OrderRequest): string | null
+  cancel(id: string): string | null
+  modify(id: string, change: Parameters<typeof modifyOrder>[2]): string | null
+  protect(symbol: string, change: Parameters<typeof setBrackets>[2]): string | null
+  close(symbol: string): string | null
+  reverse(symbol: string): string | null
+  configure(settings: AccountSettings): string | null
+  reset(settings?: AccountSettings): string | null
+}
+
 /** `clock` stamps what happens: the wall clock, or the bar being replayed. */
-export function createDesk(store: PaperStore, clock: () => number = Date.now) {
+export function createDesk(store: PaperStore, clock: () => number = Date.now): Desk {
   let prices: Prices = {}
   const listeners = new Set<() => void>()
 
@@ -180,8 +198,6 @@ export function createDesk(store: PaperStore, clock: () => number = Date.now) {
     reset,
   }
 }
-
-export type Desk = ReturnType<typeof createDesk>
 
 export const liveDesk = createDesk(paperStore)
 
