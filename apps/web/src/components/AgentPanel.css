@@ -340,3 +340,67 @@
   color: var(--text-dim);
   font-size: 11px;
 }
+
+.agent-composer {
+  flex-wrap: wrap;
+}
+
+.agent-about {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.agent-pointed {
+  flex-basis: 100%;
+  animation: agent-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.agent-pointed > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-pointed button {
+  height: auto;
+  display: inline-grid;
+  padding: 3px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.agent-pointed button:hover {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.agent-composer .agent-point {
+  display: grid;
+  place-items: center;
+  align-self: flex-end;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.agent-composer .agent-point[aria-pressed='true'] {
+  border-color: var(--focus);
+  color: var(--focus);
+}
+
+/* A phone's panel covers the chart, so it steps aside while pointing. */
+@media (max-width: 900px) {
+  .agent-panel.is-picking {
+    display: none;
+  }
+}

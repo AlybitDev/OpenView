@@ -1,0 +1,74 @@
+.pick-overlay {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.pick-hint {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: 90%;
+  padding: 4px 4px 4px 12px;
+  transform: translateX(-50%);
+  border: 1px solid var(--focus);
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 12px;
+  animation: pick-in 180ms ease;
+}
+
+.pick-hint button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-active);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The keyboard's choice, shown to all and read out. */
+.pick-said {
+  position: absolute;
+  bottom: 80px;
+  left: 50%;
+  width: max-content;
+  max-width: 90%;
+  margin: 0;
+  padding: 3px 10px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.pick-said:empty {
+  padding: 0;
+}
+
+.pick-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-inline: 1px solid var(--focus);
+  background: color-mix(in srgb, var(--focus) 18%, transparent);
+  pointer-events: none;
+}
+
+@keyframes pick-in {
+  from {
+    opacity: 0;
+  }
+}

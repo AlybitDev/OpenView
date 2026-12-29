@@ -1,6 +1,7 @@
 import type { AgentStatus, ChatEvent, ChatMessage } from '@openview/shared'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { changeJournal, type Change, type Reverted } from '../data/agentUndo'
+import type { Pointed } from '../data/pointing'
 import { createChatStore, type SavedChat } from '../data/chatStore'
 import { randomId } from '../lib/id'
 import { latestOnly } from '../lib/latest'
@@ -25,6 +26,8 @@ export interface ChatEntry extends ChatMessage {
   duration?: number
   /** What the reply changed on screen, kept so it can be taken back. */
   changes?: Change[]
+  /** What the user pointed at when asking. */
+  about?: Pointed
   /** Set once taken back: what happened. */
   undone?: string
 }
@@ -33,7 +36,7 @@ export interface AgentChat {
   status: AgentStatus | null
   entries: ChatEntry[]
   busy: boolean
-  send(text: string): void
+  send(text: string, about?: Pointed): void
   stop(): void
   accounts: AgentAccountsState
   /** Starts a new chat; the one left behind stays in the history. */
@@ -56,6 +59,12 @@ function browserChatStore() {
 export function describeUndo({ undone, kept }: Reverted): string {
   if (undone === 0) return 'Nothing to undo: it has all changed since.'
   return kept === 0 ? 'Undone.' : 'Undone, except what has changed since.'
+}
+
+/** An entry as the model reads it. */
+export function messageText({ text, about }: Pick<ChatEntry, 'text' | 'about'>): string {
+  if (about) return `${text}\n\n[The user pointed at ${about.context}]`
+  return text || 'Done.'
 }
 
 /** Folds one streamed event into the assistant's reply. */
@@ -143,18 +152,18 @@ export function useAgentChat(): AgentChat {
     return () => running.current?.abort()
   }, [refresh])
 
-  async function send(text: string) {
+  async function send(text: string, about?: Pointed) {
     if (running.current || text.trim() === '') return
     const controller = new AbortController()
     running.current = controller
     setBusy(true)
     // Above any loaded from history, even if the clock has gone back since.
     lastId.current = entries.reduce((highest, entry) => Math.max(highest, entry.id), lastId.current)
-    const question: ChatEntry = { id: newId(), role: 'user', text: text.trim(), steps: [] }
+    const question: ChatEntry = { id: newId(), role: 'user', text: text.trim(), steps: [], ...(about ? { about } : {}) }
     // Monotonic, so a change of the system clock cannot skew the duration.
     const startedAt = performance.now()
     let reply: ChatEntry = { id: newId(), role: 'assistant', text: '', steps: [], startedAt }
-    const history = [...entries, question].map(({ role, text: body }) => ({ role, text: body || 'Done.' }))
+    const history = [...entries, question].map((entry) => ({ role: entry.role, text: messageText(entry) }))
     setEntries((current) => [...current, question, reply])
     // Kept at once, so a reload during the answer does not lose the question.
     store.save(chatId, [...entries, question])
@@ -236,7 +245,7 @@ export function useAgentChat(): AgentChat {
     entries,
     busy,
     accounts,
-    send: (text) => void send(text),
+    send: (text, about) => void send(text, about),
     stop: () => running.current?.abort(),
     clear() {
       if (entries.length > 0) show(randomId(), [])

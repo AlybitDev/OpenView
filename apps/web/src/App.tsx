@@ -44,6 +44,7 @@ import { withPaneIds, type ReplayAction, type ReplayCommand } from './data/agent
 import { AgentPanel } from './components/AgentPanel'
 import { useAgentChat } from './hooks/useAgentChat'
 import { initialPanel, savePanel } from './data/panelChoice'
+import type { Pointed } from './data/pointing'
 import { createRangeWaiter } from './data/rangeWaiter'
 import { useAgentBridge } from './hooks/useAgentBridge'
 import { fetchExchange, UNKNOWN_EXCHANGE } from './data/exchange'
@@ -135,6 +136,8 @@ export default function App() {
   const [panel, setPanel] = useState<SidePanelId | null>(initialPanel)
   useEffect(() => savePanel(panel), [panel])
   const chat = useAgentChat()
+  const [picking, setPicking] = useState(false)
+  const [pointed, setPointed] = useState<Pointed | null>(null)
   const [toolRailOpen, setToolRailOpen] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -351,6 +354,8 @@ export default function App() {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      // Also from the chat box, where the hint to press Escape is read.
+      if (event.key === 'Escape') setPicking(false)
       if (event.defaultPrevented || isEditableTarget(event.target)) return
       // Menus, dialogs and the panel resizer own their keys.
       const owned = '[role="dialog"], [role="menu"], [role="separator"]'
@@ -866,6 +871,15 @@ export default function App() {
                 onReplayChange={handleReplayChange}
                 onController={handleController}
                 onTrade={openOrder}
+                onPickCancel={() => setPicking(false)}
+                onPick={
+                  picking && panel === 'agent'
+                    ? (next) => {
+                        setPointed(next)
+                        setPicking(false)
+                      }
+                    : undefined
+                }
                 onToolDone={() => {
                   if (!keepDrawing) setTool('cursor')
                 }}
@@ -909,7 +923,22 @@ export default function App() {
         )}
 
         {panel === 'agent' && (
-          <AgentPanel width={panelWidth} chat={chat} onUndo={revertAssistant} onClose={() => setPanel(null)} />
+          <AgentPanel width={panelWidth} chat={chat}
+            onUndo={revertAssistant}
+            pointing={{
+              value: pointed,
+              picking,
+              toggle: () => {
+                setTool('cursor')
+                setPicking((current) => !current)
+              },
+              clear: () => setPointed(null),
+            }}
+            onClose={() => {
+              setPicking(false)
+              setPanel(null)
+            }}
+          />
         )}
 
         {panel === 'watchlist' && (

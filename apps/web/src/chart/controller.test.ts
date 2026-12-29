@@ -53,7 +53,7 @@ function setup(data: Partial<ChartData> = {}) {
   const fire = (type: string, x: number, y: number) =>
     handlers.get(type)?.({ clientX: x, clientY: y, pointerId: 1, button: 0, timeStamp: 0, pointerType: 'mouse' })
   const key = (name: string) => controller.handleKey({ key: name } as KeyboardEvent)
-  return { controller, store, events, fire, key, input }
+  return { controller, store, events, fire, key, input, host }
 }
 
 let resize: ((entries: { contentRect: { width: number; height: number } }[]) => void) | undefined
@@ -70,6 +70,38 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', () => {})
 })
 afterEach(() => vi.unstubAllGlobals())
+
+describe('bars under a pointer', () => {
+  it('has none without data', () => {
+    const { controller } = setup({ candles: [] })
+    expect(controller.barAt(10)).toBeNull()
+    expect(controller.barFrom(0, 1)).toBeNull()
+  })
+
+  it('rounds to the nearest bar, from the host’s left edge, within what is loaded', () => {
+    const { controller, host } = setup()
+    const bar = controller.barAt(400)
+    const next = controller.barFrom(bar?.time ?? 0, 1)
+    if (!bar || !next) throw new Error('no bars')
+    const middle = (bar.x + next.x) / 2
+    expect(controller.barAt(middle - 0.1)?.index).toBe(bar.index)
+    expect(controller.barAt(middle + 0.1)?.index).toBe(next.index)
+
+    host.getBoundingClientRect = () => ({ left: 50, top: 0 }) as DOMRect
+    expect(controller.barAt(bar.x + 50)).toEqual(bar)
+    expect(controller.barAt(-1e6)?.index).toBe(0)
+    expect(controller.barAt(1e6)?.index).toBe(candles.length - 1)
+    expect(controller.barFrom(candles[0]?.time ?? 0, -5)?.index).toBe(0)
+  })
+
+  it('finds the same bar after older history arrives', () => {
+    const { controller, input } = setup()
+    const before = controller.barAt(400)
+    const older = Array.from({ length: 100 }, (_, i) => ({ ...(candles[0] as Candle), time: 1_000_000 - (100 - i) * 60_000 }))
+    controller.update({ ...input, candles: [...older, ...candles] })
+    expect(controller.barFrom(before?.time ?? 0, 0)?.index).toBe((before?.index ?? 0) + 100)
+  })
+})
 
 describe('ChartController gestures', () => {
   it('draws a two-point tool by press, drag and release', () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
 import type { Change, Reverted } from '../data/agentUndo'
+import type { Pointed } from '../data/pointing'
 import type { AgentChat } from '../hooks/useAgentChat'
 import { AgentAccounts, USAGE_URL } from './AgentAccounts'
 import { AgentHistory } from './AgentHistory'
@@ -13,6 +14,8 @@ interface AgentPanelProps {
   width?: number
   chat: AgentChat
   onUndo: (changes: readonly Change[]) => Reverted
+  /** Showing the assistant a stretch of candles or a drawing. */
+  pointing: { value: Pointed | null; picking: boolean; toggle(): void; clear(): void }
   onClose: () => void
 }
 
@@ -42,7 +45,7 @@ function writeWelcomed(): void {
 }
 
 /** Chat with the assistant that works on the charts beside it. */
-export function AgentPanel({ width, chat, onUndo, onClose }: AgentPanelProps): ReactElement {
+export function AgentPanel({ width, chat, onUndo, pointing, onClose }: AgentPanelProps): ReactElement {
   const [draft, setDraft] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
   const { status, entries, busy } = chat
@@ -72,7 +75,8 @@ export function AgentPanel({ width, chat, onUndo, onClose }: AgentPanelProps): R
     setChoosing(false)
     setBrowsing(false)
     following.current = true
-    chat.send(text)
+    chat.send(text, pointing.value ?? undefined)
+    pointing.clear()
     setDraft('')
   }
 
@@ -83,7 +87,7 @@ export function AgentPanel({ width, chat, onUndo, onClose }: AgentPanelProps): R
   }
 
   return (
-    <aside className="side-panel agent-panel" aria-label="Assistant" style={width === undefined ? undefined : { flexBasis: width }}>
+    <aside className={`side-panel agent-panel${pointing.picking ? ' is-picking' : ''}`} aria-label="Assistant" style={width === undefined ? undefined : { flexBasis: width }}>
       <div className="panel-head">
         <h2 className="panel-title">
           Assistant
@@ -206,6 +210,7 @@ export function AgentPanel({ width, chat, onUndo, onClose }: AgentPanelProps): R
               />
             ) : (
               <div key={entry.id} className="agent-message is-user">
+                {entry.about && <span className="agent-about">{entry.about.label}</span>}
                 <p>{entry.text}</p>
               </div>
             ),
@@ -219,11 +224,31 @@ export function AgentPanel({ width, chat, onUndo, onClose }: AgentPanelProps): R
           submit(draft)
         }}
       >
+        {pointing.value && (
+          <div className="agent-about agent-pointed">
+            <Icon name="target" size={14} />
+            <span>{pointing.value.label}</span>
+            <button type="button" aria-label="Forget what was pointed at" title="Remove" onClick={pointing.clear}>
+              <Icon name="close" size={12} />
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          className="agent-point"
+          title="Point at the chart"
+          aria-label="Point at the chart"
+          aria-pressed={pointing.picking}
+          disabled={!ready}
+          onClick={pointing.toggle}
+        >
+          <Icon name="target" size={18} />
+        </button>
         <textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
-          placeholder={ready ? 'Ask the assistant…' : 'No model connected'}
+          placeholder={ready ? pointing.value ? 'Ask about it…' : 'Ask the assistant…' : 'No model connected'}
           aria-label="Message the assistant"
           rows={2}
           disabled={!ready}

@@ -57,6 +57,13 @@ export interface TimeRange {
   to: number
 }
 
+export interface PickedBar {
+  index: number
+  time: number
+  /** From the chart's left edge. */
+  x: number
+}
+
 export interface ScaleModes {
   auto: boolean
   log: boolean
@@ -411,6 +418,34 @@ export class ChartController {
     this.view = clampView({ bars, offset: right - candles.length }, candles.length)
     if ((keepZoom ? right - bars : left) >= 0) this.following = null
     if (viewWindow(this.view, candles.length).from < 30) this.events.onNeedHistory()
+  }
+
+  /** The loaded bar nearest a pointer's page position, and where it is drawn. */
+  barAt(clientX: number): PickedBar | null {
+    if (this.data.candles.length === 0) return null
+    return this.barByIndex(Math.round(this.env().index(this.local({ clientX, clientY: 0 }).x)))
+  }
+
+  /** The bar `by` bars on from the one at `time`; times survive older history arriving. */
+  barFrom(time: number, by: number): PickedBar | null {
+    const { candles } = this.data
+    if (candles.length === 0) return null
+    return this.barByIndex(Math.round(timeToIndex(time, candles)) + by)
+  }
+
+  private barByIndex(at: number): PickedBar {
+    const { candles } = this.data
+    const index = clamp(at, 0, candles.length - 1)
+    return { index, time: candles[index]?.time ?? 0, x: this.env().x(index) }
+  }
+
+  /** The drawings on screen that can be pointed at. */
+  visibleDrawings(): readonly Drawing[] {
+    return this.data.hidden ? [] : this.drawings
+  }
+
+  drawingUnder(clientX: number, clientY: number): Drawing | null {
+    return this.drawingAt(this.local({ clientX, clientY }), 10)
   }
 
   /** Height of a price on screen, or null when it is outside the price pane. */
