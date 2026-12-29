@@ -404,3 +404,7 @@
     display: none;
   }
 }
+
+.agent-steps li > div.agent-note {
+  display: block;
+}
