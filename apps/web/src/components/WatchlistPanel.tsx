@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ComponentProps } from 'react'
 import type { Quote } from '../data/quotes'
 import { describeSymbol } from '../data/symbols'
 import { normaliseSymbol } from '../data/watchlistStore'
 import { formatAdaptive, formatCompact, formatPercent, formatSignedAdaptive } from '../lib/format'
 import { CoinLogo } from './CoinLogo'
 import { Icon } from './Icon'
+import { ScanPanel } from './ScanPanel'
 import './SidePanel.css'
 import './WatchlistPanel.css'
 
@@ -20,6 +21,8 @@ interface WatchlistPanelProps {
   onAdd: (symbol: string) => void
   onRemove: (symbol: string) => void
   onClose: () => void
+  onOpenScan: ComponentProps<typeof ScanPanel>['onOpen']
+  onAskScan?: ComponentProps<typeof ScanPanel>['onAsk']
 }
 
 /** Right-hand watchlist: quote table plus the selected pair's detail card. */
@@ -34,6 +37,8 @@ export function WatchlistPanel({
   onAdd,
   onRemove,
   onClose,
+  onOpenScan,
+  onAskScan,
 }: WatchlistPanelProps) {
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState('')
@@ -116,6 +121,8 @@ export function WatchlistPanel({
           )}
         </form>
       )}
+
+      <ScanPanel symbols={symbols} onOpen={onOpenScan} {...(onAskScan ? { onAsk: onAskScan } : {})} />
 
       <div className="watchlist-head" aria-hidden="true">
         <span>Symbol</span>

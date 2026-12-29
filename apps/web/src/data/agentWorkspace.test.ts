@@ -4,6 +4,7 @@ import { DEFAULT_LAYOUT_SYNC } from '../chart/layouts'
 import { newDrawing } from '../chart/drawing/registry'
 import { runWorkspaceAction, withPaneIds, type AgentApp } from './agentWorkspace'
 import { createDrawingStore } from './drawingStore'
+import { scanStore } from './scanStore'
 import { defaultIndicatorSettings } from './indicatorSettings'
 
 function app(overrides: Partial<AgentApp> = {}): AgentApp {
@@ -194,5 +195,13 @@ describe('levels on the wrong tool', () => {
     target.store.commit(symbol, [line])
     expect(() => runWorkspaceAction('update_drawings', { ids: ['h'], levels: [0.5] }, target)).toThrow('no levels')
     expect(target.store.get(symbol)).toEqual([line])
+  })
+})
+
+describe('scan_watchlist', () => {
+  it('changes nothing when an argument is refused', () => {
+    scanStore.update({ daily: '09:00' })
+    expect(() => runWorkspaceAction('scan_watchlist', { daily: null, interval: 'bad' }, app())).toThrow(/interval/)
+    expect(scanStore.get().daily).toBe('09:00')
   })
 })

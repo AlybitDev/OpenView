@@ -1,4 +1,5 @@
 import {
+  findLevels,
   INTERVALS,
   isInterval,
   type AgentDrawing,
@@ -8,7 +9,6 @@ import {
 import { parseCandlesQuery } from '../market/query.ts'
 import type { CandleSource } from '../market/types.ts'
 import type { AgentBridge } from './bridge.ts'
-import { findLevels } from './levels.ts'
 
 export interface ToolContext {
   bridge: Pick<AgentBridge, 'call'>
@@ -386,6 +386,11 @@ function workspaceTools(): Tool[] {
       practice,
       chart,
     }),
+    tool(
+      'scan_watchlist',
+      'Check every market on the watchlist for breakouts, oversold or overbought, nearby levels, volume spikes and EMA crosses; lists those worth a look and draws their levels. `daily` schedules it (HH:MM, user’s time; null stops) and runs while the app is open.',
+      { interval: intervalProperty, daily: { type: ['string', 'null'] } },
+    ),
     tool(
       'get_journal',
       'The paper trade journal: each trade with its reason, exit and how the stop moved, plus win rate and habits. Use it to review the user’s trading. Returns 30 trades, newest first; pass offset for older ones.',

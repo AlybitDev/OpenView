@@ -1,0 +1,129 @@
+.scan {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  max-height: 45%;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.scan-bar,
+.scan-bar label,
+.scan-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scan-bar label {
+  gap: 4px;
+  margin-left: auto;
+  color: var(--text-muted);
+}
+
+.scan-bar select,
+.scan-bar input[type='time'] {
+  padding: 3px 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.scan-run,
+.scan-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--focus);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    filter 120ms ease,
+    transform 120ms ease;
+}
+
+.scan-run:hover:not(:disabled),
+.scan-ask:hover {
+  filter: brightness(1.12);
+}
+
+.scan-run:active:not(:disabled),
+.scan-ask:active {
+  transform: scale(0.96);
+}
+
+.scan-run:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.scan-note {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.scan-summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.scan ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.scan li > button:not(.scan-ask) {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  animation: scan-in 260ms ease backwards;
+}
+
+.scan li > button:not(.scan-ask):hover {
+  background: var(--bg-active);
+}
+
+.scan-head span:last-child {
+  margin-left: auto;
+}
+
+.scan-reasons {
+  color: var(--text-muted);
+}
+
+@keyframes scan-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

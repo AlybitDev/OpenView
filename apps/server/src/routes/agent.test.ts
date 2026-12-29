@@ -5,7 +5,7 @@ import type { Accounts } from '../agent/accounts.ts'
 import { AgentBridge } from '../agent/bridge.ts'
 import type { Runner } from '../agent/claudeCode.ts'
 import type { Conversation, Provider } from '../agent/providers.ts'
-import { findLevels } from '../agent/levels.ts'
+import { findLevels } from '@openview/shared'
 import { createServer } from '../app.ts'
 import { registerAgentRoutes } from './agent.ts'
 
