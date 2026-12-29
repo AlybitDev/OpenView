@@ -28,9 +28,10 @@ export type Block =
 const MAX_DEPTH = 6
 
 // In order: code, link, bold, strike, italic. Underscores inside words, as in
-// `end_time`, are not emphasis.
+// `end_time`, are not emphasis. A span has a longest length, so a long line of
+// openers with no end stays quick to read.
 const INLINE =
-  /`([^`\n]+)`|\[([^\]\n]{1,300})\]\(([^()\s]{1,500})\)|\*\*(?=\S)([^\n]*?\S)\*\*|__(?=\S)([^\n]*?\S)__|~~(?=\S)([^\n]*?\S)~~|\*(?=[^\s*])([^*\n]*[^\s*])\*|(?<![\p{L}\p{N}_])_(?=[^\s_])([^_\n]*[^\s_])_(?![\p{L}\p{N}_])/u
+  /`([^`\n]+)`|\[([^\]\n]{1,300})\]\(([^()\s]{1,500})\)|\*\*(?=\S)([^\n]{0,800}?\S)\*\*|__(?=\S)([^\n]{0,800}?\S)__|~~(?=\S)([^\n]{0,800}?\S)~~|\*(?=[^\s*])([^*\n]*[^\s*])\*|(?<![\p{L}\p{N}_])_(?=[^\s_])([^_\n]*[^\s_])_(?![\p{L}\p{N}_])/u
 
 export function parseInline(source: string, depth = 0): Inline[] {
   const out: Inline[] = []
@@ -60,19 +61,26 @@ export function parseInline(source: string, depth = 0): Inline[] {
   return out
 }
 
-const FENCE = /^ {0,3}```/
+const FENCE = /^ {0,3}(`{3,})/
+const FENCE_END = /^ {0,3}(`{3,})\s*$/
 const HEADING = /^ {0,3}(#{1,6})\s+(.*)$/
 const RULE = /^ {0,3}([-*_])(\s*\1){2,}\s*$/
 const QUOTE = /^ {0,3}>\s?/
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])\s+(.*)$/
-const DIVIDER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
-
+// A backslash keeps a pipe inside its cell.
 const cells = (line: string): string[] =>
   line
     .trim()
-    .replace(/^\||\|$/g, '')
-    .split('|')
-    .map((cell) => cell.trim())
+    .replace(/^\||(?<!\\)\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replace(/\\\|/g, '|'))
+
+/** A table starts where a header is followed by a `---` cell for each of its own. */
+function startsTable(line: string, next: string): boolean {
+  if (!line.includes('|') || !next.includes('-')) return false
+  const divider = cells(next)
+  return divider.length === cells(line).length && divider.every((cell) => /^:?-+:?$/.test(cell))
+}
 
 export function parseMarkdown(source: string, depth = 0): Block[] {
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
@@ -95,8 +103,10 @@ export function parseMarkdown(source: string, depth = 0): Block[] {
     } else if (FENCE.test(line)) {
       flush()
       const code: string[] = []
+      const length = FENCE.exec(line)?.[1]?.length ?? 3
+      const ends = (candidate: string) => (FENCE_END.exec(candidate)?.[1]?.length ?? 0) >= length
       // A fence still open is a reply still arriving.
-      for (i += 1; i < lines.length && !FENCE.test(lines[i] ?? ''); i += 1) code.push(lines[i] ?? '')
+      for (i += 1; i < lines.length && !ends(lines[i] ?? ''); i += 1) code.push(lines[i] ?? '')
       i += 1
       blocks.push({ type: 'code', text: code.join('\n') })
     } else if (heading) {
@@ -112,7 +122,7 @@ export function parseMarkdown(source: string, depth = 0): Block[] {
       const quoted: string[] = []
       for (; i < lines.length && QUOTE.test(lines[i] ?? ''); i += 1) quoted.push((lines[i] ?? '').replace(QUOTE, ''))
       blocks.push({ type: 'quote', blocks: parseMarkdown(quoted.join('\n'), depth + 1) })
-    } else if (line.includes('|') && DIVIDER.test(lines[i + 1] ?? '') && (lines[i + 1] ?? '').includes('-')) {
+    } else if (startsTable(line, lines[i + 1] ?? '')) {
       flush()
       const head = cells(line).map((cell) => parseInline(cell))
       const rows: Inline[][][] = []
@@ -133,6 +143,12 @@ export function parseMarkdown(source: string, depth = 0): Block[] {
   return blocks
 }
 
+/** Whether a line inside a list item begins something other than more of its words. */
+function startsBlock(line: string, next: string): boolean {
+  const bare = line.trimStart()
+  return [ITEM, FENCE, QUOTE, HEADING].some((pattern) => pattern.test(bare)) || startsTable(bare, next.trimStart())
+}
+
 /** Reads one list from `from`; returns the line after it. */
 function list(lines: readonly string[], from: number, blocks: Block[], depth: number): number {
   const first = ITEM.exec(lines[from] ?? '') as RegExpExecArray
@@ -145,16 +161,22 @@ function list(lines: readonly string[], from: number, blocks: Block[], depth: nu
     if (!match || (match[1] ?? '').length !== indent || /\d/.test(match[2] ?? '') !== ordered) break
     const text = [match[3] ?? '']
     const nested: string[] = []
+    // How far the item's own words are indented.
+    const content = (lines[i] ?? '').length - (match[3] ?? '').length
     for (i += 1; i < lines.length; i += 1) {
       const line = lines[i] ?? ''
       const deeper = line.length - line.trimStart().length > indent
       if (line.trim() === '') {
-        // A blank line ends the item unless what follows is still inside it.
-        const next = lines[i + 1] ?? ''
-        if (next.length - next.trimStart().length <= indent || !next.trim()) break
+        // Blank lines end the item unless what follows them is still inside it.
+        let after = i + 1
+        while (after < lines.length && (lines[after] ?? '').trim() === '') after += 1
+        const next = lines[after] ?? ''
+        if (!next.trim() || next.length - next.trimStart().length <= indent) break
+        if (nested.length > 0) nested.push('')
+        i = after - 1
       } else if (!deeper) break
-      else if (nested.length === 0 && !ITEM.test(line)) text.push(line.trim())
-      else nested.push(line.slice(indent + 2))
+      else if (nested.length === 0 && !startsBlock(line, lines[i + 1] ?? '')) text.push(line.trim())
+      else nested.push(line.slice(Math.min(content, line.length - line.trimStart().length)))
     }
     items.push({ children: parseInline(text.join('\n')), blocks: parseMarkdown(nested.join('\n'), depth + 1) })
     // Blank lines between items do not split the list.
