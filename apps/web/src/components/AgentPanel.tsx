@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
+import type { Change, Reverted } from '../data/agentUndo'
 import type { AgentChat } from '../hooks/useAgentChat'
 import { AgentAccounts, USAGE_URL } from './AgentAccounts'
+import { AgentHistory } from './AgentHistory'
 import { AgentReply } from './AgentReply'
 import { Icon } from './Icon'
 import './SidePanel.css'
@@ -10,6 +12,7 @@ interface AgentPanelProps {
   /** Dock width in pixels, driven by the resizer. */
   width?: number
   chat: AgentChat
+  onUndo: (changes: readonly Change[]) => Reverted
   onClose: () => void
 }
 
@@ -39,7 +42,7 @@ function writeWelcomed(): void {
 }
 
 /** Chat with the assistant that works on the charts beside it. */
-export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElement {
+export function AgentPanel({ width, chat, onUndo, onClose }: AgentPanelProps): ReactElement {
   const [draft, setDraft] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
   const { status, entries, busy } = chat
@@ -47,6 +50,7 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
   const following = useRef(true)
   const ready = status?.enabled === true
   const [choosing, setChoosing] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
   const [welcomed, setWelcomed] = useState(() => readWelcomed())
   const onPlan = status?.enabled === true && status.provider === 'chatgpt'
   // With nothing to answer, choosing is the only thing to do.
@@ -66,6 +70,7 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
   function submit(text: string) {
     if (!ready || busy || text.trim() === '') return
     setChoosing(false)
+    setBrowsing(false)
     following.current = true
     chat.send(text)
     setDraft('')
@@ -91,11 +96,36 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
             title="Accounts"
             aria-label="Accounts"
             aria-pressed={showAccounts}
-            onClick={() => setChoosing((open) => !open)}
+            onClick={() => {
+              setBrowsing(false)
+              setChoosing((open) => !open)
+            }}
           >
             <Icon name="settings" size={18} />
           </button>
-          <button type="button" className="panel-icon" title="New chat" aria-label="New chat" onClick={chat.clear}>
+          <button
+            type="button"
+            className="panel-icon"
+            title="Chat history"
+            aria-label="Chat history"
+            aria-pressed={browsing}
+            onClick={() => {
+              setChoosing(false)
+              setBrowsing((open) => !open)
+            }}
+          >
+            <Icon name="clock" size={18} />
+          </button>
+          <button
+            type="button"
+            className="panel-icon"
+            title="New chat"
+            aria-label="New chat"
+            onClick={() => {
+              setBrowsing(false)
+              chat.clear()
+            }}
+          >
             <Icon name="plus" size={18} />
           </button>
           <button type="button" className="panel-icon panel-close" title="Close panel" aria-label="Close assistant" onClick={onClose}>
@@ -121,7 +151,20 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
           </div>
         )}
 
-        {onPlan && !welcomed && (
+        {browsing && (
+          <AgentHistory
+            chats={chat.saved}
+            current={chat.chatId}
+            onOpen={(id) => {
+              following.current = true
+              setBrowsing(false)
+              chat.open(id)
+            }}
+            onRemove={chat.remove}
+          />
+        )}
+
+        {onPlan && !welcomed && !browsing && (
           <div className="agent-setup agent-welcome">
             <h3>You’re using your ChatGPT plan</h3>
             <p>What you ask here counts against your plan. You can manage usage in ChatGPT settings.</p>
@@ -139,10 +182,10 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
           </div>
         )}
 
-        {ready && !showAccounts && entries.length === 0 && (
+        {ready && !showAccounts && !browsing && entries.length === 0 && (
           <div className="agent-empty">
             <h3>Trade ideas, on the chart</h3>
-            <p>Ask for anything you could do by hand. You keep control and can undo drawings.</p>
+            <p>Ask for anything you could do by hand. You keep control: what an answer changes on screen can be undone. Paper trades cannot.</p>
             {SUGGESTIONS.map((suggestion) => (
               <button key={suggestion} type="button" className="agent-suggestion" onClick={() => submit(suggestion)}>
                 {suggestion}
@@ -152,9 +195,15 @@ export function AgentPanel({ width, chat, onClose }: AgentPanelProps): ReactElem
         )}
 
         {!choosing &&
+          !browsing &&
           entries.map((entry, i) =>
             entry.role === 'assistant' ? (
-              <AgentReply key={entry.id} entry={entry} working={busy && i === entries.length - 1} />
+              <AgentReply
+                key={entry.id}
+                entry={entry}
+                working={busy && i === entries.length - 1}
+                onUndo={() => entry.changes && chat.markUndone(entry.id, onUndo(entry.changes))}
+              />
             ) : (
               <div key={entry.id} className="agent-message is-user">
                 <p>{entry.text}</p>

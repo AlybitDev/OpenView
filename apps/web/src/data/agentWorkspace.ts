@@ -78,7 +78,7 @@ export interface AgentApp {
   savedLayouts: SavedLayout[]
   panel: SidePanelId | null
   drawing: DrawingSettings
-  store: Pick<DrawingStore, 'get' | 'commit' | 'undo' | 'redo' | 'isSaved'>
+  store: Pick<DrawingStore, 'get' | 'symbols' | 'commit' | 'undo' | 'redo' | 'isSaved'>
   setCharts(charts: Market[], active: number, sync?: LayoutSync): void
   setChartType(type: ChartType): void
   setIndicators(settings: IndicatorSettings): void

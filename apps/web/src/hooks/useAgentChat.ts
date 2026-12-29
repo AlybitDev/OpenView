@@ -1,5 +1,8 @@
 import type { AgentStatus, ChatEvent, ChatMessage } from '@openview/shared'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { changeJournal, type Change, type Reverted } from '../data/agentUndo'
+import { createChatStore, type SavedChat } from '../data/chatStore'
+import { randomId } from '../lib/id'
 import { latestOnly } from '../lib/latest'
 import { useAgentAccounts, type AgentAccountsState } from './useAgentAccounts'
 import { AGENT_CLIENT_ID } from './useAgentBridge'
@@ -20,6 +23,10 @@ export interface ChatEntry extends ChatMessage {
   startedAt?: number
   /** Milliseconds the reply took, once it has ended. */
   duration?: number
+  /** What the reply changed on screen, kept so it can be taken back. */
+  changes?: Change[]
+  /** Set once taken back: what happened. */
+  undone?: string
 }
 
 export interface AgentChat {
@@ -29,7 +36,26 @@ export interface AgentChat {
   send(text: string): void
   stop(): void
   accounts: AgentAccountsState
+  /** Starts a new chat; the one left behind stays in the history. */
   clear(): void
+  saved: SavedChat[]
+  chatId: string
+  open(id: string): void
+  remove(id: string): void
+  markUndone(entryId: number, result: Reverted): void
+}
+
+function browserChatStore() {
+  try {
+    return createChatStore(window.localStorage)
+  } catch {
+    return createChatStore(null)
+  }
+}
+
+export function describeUndo({ undone, kept }: Reverted): string {
+  if (undone === 0) return 'Nothing to undo: it has all changed since.'
+  return kept === 0 ? 'Undone.' : 'Undone, except what has changed since.'
 }
 
 /** Folds one streamed event into the assistant's reply. */
@@ -78,10 +104,24 @@ export function settleSteps(entry: ChatEntry): ChatEntry {
 /** The conversation behind the chat panel; it outlives the panel being closed. */
 export function useAgentChat(): AgentChat {
   const [status, setStatus] = useState<AgentStatus | null>(null)
-  const [entries, setEntries] = useState<ChatEntry[]>([])
+  const [store] = useState(browserChatStore)
+  const [start] = useState(() => {
+    const current = store.current()
+    return store.list().find((chat) => chat.id === current) ?? { id: randomId(), entries: [] }
+  })
+  const [chatId, setChatId] = useState(start.id)
+  const saved = useSyncExternalStore(store.subscribe, store.list)
+  const [entries, setEntries] = useState<ChatEntry[]>(start.entries)
   const [busy, setBusy] = useState(false)
   const running = useRef<AbortController | null>(null)
-  const nextId = useRef(0)
+  const lastId = useRef(0)
+  // Unique across reloads and saved chats.
+  const newId = () => (lastId.current = Math.max(lastId.current + 1, Date.now()))
+
+  useEffect(() => store.setCurrent(chatId), [chatId, store])
+  useEffect(() => {
+    if (!busy) store.save(chatId, entries)
+  }, [busy, chatId, entries, store])
 
   const [newest] = useState(latestOnly)
 
@@ -108,12 +148,17 @@ export function useAgentChat(): AgentChat {
     const controller = new AbortController()
     running.current = controller
     setBusy(true)
-    const question: ChatEntry = { id: (nextId.current += 1), role: 'user', text: text.trim(), steps: [] }
+    // Above any loaded from history, even if the clock has gone back since.
+    lastId.current = entries.reduce((highest, entry) => Math.max(highest, entry.id), lastId.current)
+    const question: ChatEntry = { id: newId(), role: 'user', text: text.trim(), steps: [] }
     // Monotonic, so a change of the system clock cannot skew the duration.
     const startedAt = performance.now()
-    let reply: ChatEntry = { id: (nextId.current += 1), role: 'assistant', text: '', steps: [], startedAt }
+    let reply: ChatEntry = { id: newId(), role: 'assistant', text: '', steps: [], startedAt }
     const history = [...entries, question].map(({ role, text: body }) => ({ role, text: body || 'Done.' }))
     setEntries((current) => [...current, question, reply])
+    // Kept at once, so a reload during the answer does not lose the question.
+    store.save(chatId, [...entries, question])
+    changeJournal.begin()
 
     const update = (next: ChatEntry) => {
       reply = next
@@ -149,13 +194,41 @@ export function useAgentChat(): AgentChat {
       const message = controller.signal.aborted ? 'Stopped.' : error instanceof Error ? error.message : 'Failed'
       update({ ...reply, error: message })
     } finally {
-      update({ ...settleSteps(reply), duration: performance.now() - startedAt })
-      // Clearing the chat may already have started a new exchange.
+      // Leaving the chat may already have started a new exchange.
+      const changes = running.current === controller ? changeJournal.end() : []
+      update({
+        ...settleSteps(reply),
+        duration: performance.now() - startedAt,
+        ...(changes.length === 0 ? {} : { changes }),
+      })
       if (running.current === controller) {
         running.current = null
         setBusy(false)
       }
     }
+  }
+
+  /** Ends any reply in progress and keeps what it had got to. */
+  function leave() {
+    if (!running.current) return
+    running.current.abort()
+    running.current = null
+    setBusy(false)
+    const changes = changeJournal.end()
+    store.save(
+      chatId,
+      entries.map((entry, i) =>
+        i === entries.length - 1 && entry.role === 'assistant'
+          ? { ...settleSteps(entry), error: 'Stopped.', ...(changes.length === 0 ? {} : { changes }) }
+          : entry,
+      ),
+    )
+  }
+
+  function show(id: string, next: ChatEntry[]) {
+    leave()
+    setChatId(id)
+    setEntries(next)
   }
 
   return {
@@ -166,10 +239,23 @@ export function useAgentChat(): AgentChat {
     send: (text) => void send(text),
     stop: () => running.current?.abort(),
     clear() {
-      running.current?.abort()
-      running.current = null
-      setBusy(false)
-      setEntries([])
+      if (entries.length > 0) show(randomId(), [])
+    },
+    saved,
+    chatId,
+    open(id) {
+      const chat = store.list().find((other) => other.id === id)
+      if (chat && id !== chatId) show(chat.id, chat.entries)
+    },
+    remove(id) {
+      // Left first, so ending its reply cannot save it again.
+      if (id === chatId) show(randomId(), [])
+      store.remove(id)
+    },
+    markUndone(entryId, result) {
+      setEntries((current) =>
+        current.map((entry) => (entry.id === entryId ? { ...entry, undone: describeUndo(result) } : entry)),
+      )
     },
   }
 }

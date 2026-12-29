@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react'
+import { Icon } from './Icon'
 import { formatDuration, splitReply, type ChatEntry } from '../hooks/useAgentChat'
 
 const STEP_LABELS: Record<string, string> = {
@@ -58,7 +59,15 @@ function Elapsed({ since }: { since: number }): ReactElement {
  * One answer: the steps are in view while it works, then fold away under how
  * long it took.
  */
-export function AgentReply({ entry, working }: { entry: ChatEntry; working: boolean }): ReactElement {
+export function AgentReply({
+  entry,
+  working,
+  onUndo,
+}: {
+  entry: ChatEntry
+  working: boolean
+  onUndo: () => void
+}): ReactElement {
   const { notes, answer } = splitReply(entry, working)
   const steps = entry.steps.length > 0 && (
     <ul className="agent-steps">
@@ -95,6 +104,17 @@ export function AgentReply({ entry, working }: { entry: ChatEntry; working: bool
       )}
       {answer && <p>{answer}</p>}
       {entry.error && <p className="agent-error">{entry.error}</p>}
+      {!working && entry.changes && !entry.undone && (
+        <button type="button" className="agent-undo" onClick={onUndo}>
+          <Icon name="undo" size={14} />
+          Undo changes
+        </button>
+      )}
+      {entry.undone && (
+        <p className="agent-worked" role="status">
+          {entry.undone}
+        </p>
+      )}
       {working && !answer && <span className="agent-thinking" aria-label="Working" />}
     </div>
   )

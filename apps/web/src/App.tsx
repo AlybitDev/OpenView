@@ -597,7 +597,7 @@ export default function App() {
   const [agentNotice, setAgentNotice] = useState<{ id: number; message: string } | null>(null)
   const candlesShowing = (market: string) =>
     panes.map((pane) => snapshots[pane.id]).find((snapshot) => snapshot?.symbol === market)?.candles
-  useAgentBridge(
+  const revertAssistant = useAgentBridge(
     {
       symbol,
       interval: timeframe,
@@ -909,7 +909,7 @@ export default function App() {
         )}
 
         {panel === 'agent' && (
-          <AgentPanel width={panelWidth} chat={chat} onClose={() => setPanel(null)} />
+          <AgentPanel width={panelWidth} chat={chat} onUndo={revertAssistant} onClose={() => setPanel(null)} />
         )}
 
         {panel === 'watchlist' && (
