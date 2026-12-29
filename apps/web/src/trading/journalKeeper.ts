@@ -32,16 +32,22 @@ export function thumbnail(chart: ChartController, trade: Pick<Trade, 'entry' | '
 
 export function keepJournal(
   store: PaperStore,
-  options: { mode: TradeMode; session?: string; chartFor: (symbol: string) => ChartController | undefined },
+  options: {
+    mode: TradeMode
+    session?: string
+    /** When stop moves happen; the replayed bar's time in practice. */
+    clock?: () => number
+    chartFor: (symbol: string) => ChartController | undefined
+  },
 ): () => void {
-  const { mode, session, chartFor } = options
+  const { mode, session, chartFor, clock = Date.now } = options
   function record() {
     const added: string[] = []
     journalStore.update((journal) => {
       const next = recordAccount(journal, store.get(), {
         mode,
         ...(session === undefined ? {} : { session }),
-        now: Date.now(),
+        now: clock(),
       })
       const known = new Set(journal.map((trade) => trade.id))
       added.push(...next.filter((trade) => !known.has(trade.id) && trade.closedAt === undefined).map((trade) => trade.id))

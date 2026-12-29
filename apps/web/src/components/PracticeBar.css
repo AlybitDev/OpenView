@@ -1,0 +1,95 @@
+.practice-bar,
+.practice-debrief {
+  position: absolute;
+  bottom: 70px;
+  left: 12px;
+  z-index: 7;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 90px);
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+  font-size: 12px;
+  animation: practice-in 200ms ease;
+}
+
+.practice-bar button,
+.practice-debrief button {
+  padding: 4px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    filter 120ms ease,
+    transform 120ms ease;
+}
+
+.practice-bar button:hover:not(:disabled),
+.practice-debrief button:hover {
+  filter: brightness(1.15);
+  background: var(--bg-active);
+}
+
+.practice-bar button:active:not(:disabled),
+.practice-debrief button:active {
+  transform: scale(0.95);
+}
+
+.practice-bar button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.practice-bar .practice-buy,
+.practice-bar .practice-buy:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--focus);
+  color: #fff;
+}
+
+.practice-bar .practice-sell,
+.practice-bar .practice-sell:hover:not(:disabled) {
+  border-color: var(--down);
+  background: var(--down);
+  color: #fff;
+}
+
+.practice-bar input {
+  width: 74px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.practice-bar .practice-reason {
+  width: 150px;
+}
+
+.practice-result {
+  min-width: 56px;
+  text-align: right;
+}
+
+.practice-bar p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+@keyframes practice-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

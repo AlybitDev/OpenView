@@ -47,6 +47,7 @@ import { initialPanel, savePanel } from './data/panelChoice'
 import type { Pointed } from './data/pointing'
 import type { Trade } from './trading/journal'
 import { keepJournal } from './trading/journalKeeper'
+import { journalStore } from './trading/journalStore'
 import { paperStore } from './trading/store'
 import { createRangeWaiter } from './data/rangeWaiter'
 import { useAgentBridge } from './hooks/useAgentBridge'
@@ -783,6 +784,25 @@ export default function App() {
     })
   }
 
+  function coachPractice(session: string) {
+    const trades = journalStore
+      .get()
+      .filter((trade) => trade.id.startsWith(`replay:${session}:`))
+      .map(({ image: _image, ...trade }) => trade)
+    if (trades.length === 0) return
+    setPanel('agent')
+    const market = trades[0]?.symbol
+    chat.send(
+      'Coach me on this practice session: go over my entries, exits and stop placement, and give me one thing to work on.',
+      {
+        label: `${market} practice · ${trades.length === 1 ? '1 trade' : `${trades.length} trades`}`,
+        context:
+          `their bar replay practice on the ${timeframe} chart: ${JSON.stringify(trades.slice(0, 20))}. ` +
+          'Times are those of the replayed bars. Read candles around each trade (get_candles with end_time) before judging it',
+      },
+    )
+  }
+
   // The active chart first; every pane keeps its own stream as well.
   usePaperFeed(
     [symbol, ...panes.map((pane) => pane.symbol)],
@@ -908,6 +928,7 @@ export default function App() {
                 onController={handleController}
                 onTrade={openOrder}
                 onPickCancel={() => setPicking(false)}
+                {...(chat.status?.enabled && !chat.busy ? { onCoach: coachPractice } : {})}
                 onPick={
                   picking && panel === 'agent'
                     ? (next) => {

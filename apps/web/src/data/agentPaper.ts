@@ -1,20 +1,7 @@
 /** What the assistant can do with the paper account: the same as a person. */
-import {
-  cancel,
-  close,
-  configure,
-  forgetPrice,
-  isFollowed,
-  marketsOf,
-  modify,
-  onPrice,
-  priceStore,
-  protect,
-  reset,
-  reverse,
-  submitOrder,
-} from '../trading/account'
+import { forgetPrice, isFollowed, liveDesk, marketsOf, onPrice, priceStore, type Desk } from '../trading/account'
 import { summarise } from '../trading/engine'
+import { practices, type Practice } from '../trading/practice'
 import { journalStats, widenedStops, MAX_REASON } from '../trading/journal'
 import { journalStore } from '../trading/journalStore'
 import { paperStore } from '../trading/store'
@@ -53,18 +40,19 @@ function levels(args: Args): { takeProfit?: number | null; stopLoss?: number | n
   return { ...(takeProfit === undefined ? {} : { takeProfit }), ...(stopLoss === undefined ? {} : { stopLoss }) }
 }
 
-function done(error: string | null): unknown {
+function done(desk: Desk, error: string | null): unknown {
   if (error) throw new Error(error)
-  return describePaper()
+  return describePaper(desk)
 }
 
-export function describePaper(): unknown {
-  const account = paperStore.get()
-  const prices = priceStore.get()
+export function describePaper(desk: Desk = liveDesk): unknown {
+  const account = desk.store.get()
+  const prices = desk.priceStore.get()
   return {
     simulated: true,
+    ...(desk === liveDesk ? {} : { practice: 'on the replayed bars' }),
     // False: the browser refused the write, so a reload loses the change.
-    saved: paperStore.isSaved(),
+    saved: desk.store.isSaved(),
     ...summarise(account, prices),
     leverage: account.leverage,
     commission: account.commission,
@@ -122,20 +110,24 @@ function priced(symbol: string, action: () => unknown): unknown {
   })
 }
 
-export function paperOrder(args: Args): unknown {
+export function paperOrder(args: Args, practice?: Practice): unknown {
+  const desk = practice?.desk ?? liveDesk
+  const { cancel, modify, submitOrder } = desk
+  // A practice account always has the price of the bar on screen.
+  const atPrice = practice ? (_symbol: string, action: () => unknown) => action() : priced
   const action = oneOf(args.action, ['place', 'cancel', 'modify'], 'action')
   const id = String(args.id)
-  if (action === 'cancel') return done(cancel(id))
+  if (action === 'cancel') return done(desk, cancel(id))
   const qty = number(args.qty, 'qty')
   const price = number(args.price, 'price')
   if (action === 'modify') {
     const changes = { ...levels(args), ...(qty === undefined ? {} : { qty }), ...(price === undefined ? {} : { price }) }
-    const change = () => done(modify(id, changes))
+    const change = () => done(desk, modify(id, changes))
     // Without a price, a stop could be moved to where it fills at once.
-    const order = paperStore.get().orders.find((candidate) => candidate.id === id)
-    return order ? priced(order.symbol, change) : change()
+    const order = desk.store.get().orders.find((candidate) => candidate.id === id)
+    return order ? atPrice(order.symbol, change) : change()
   }
-  const symbol = symbolOf(args.symbol)
+  const symbol = practice?.symbol ?? symbolOf(args.symbol)
   const side = oneOf(args.side, ['buy', 'sell'], 'side')
   const type = oneOf(args.type ?? 'market', ['market', 'limit', 'stop'], 'type')
   if (qty === undefined) throw new Error('qty is required')
@@ -143,6 +135,7 @@ export function paperOrder(args: Args): unknown {
   const reason = typeof args.reason === 'string' ? args.reason.trim().slice(0, MAX_REASON) : ''
   const place = () =>
     done(
+      desk,
       submitOrder({
         symbol,
         side,
@@ -154,21 +147,23 @@ export function paperOrder(args: Args): unknown {
         ...(reason ? { note: reason } : {}),
       }),
     )
-  return priced(symbol, place)
+  return atPrice(symbol, place)
 }
 
-export function paperPosition(args: Args): unknown {
+export function paperPosition(args: Args, practice?: Practice): unknown {
+  const desk = practice?.desk ?? liveDesk
+  const { close, reverse, protect } = desk
   const action = oneOf(args.action, ['close', 'reverse', 'protect'], 'action')
-  const symbol = symbolOf(args.symbol)
-  const openedAt = () => paperStore.get().positions.find((position) => position.symbol === symbol)?.openedAt
+  const symbol = practice?.symbol ?? symbolOf(args.symbol)
+  const openedAt = () => desk.store.get().positions.find((position) => position.symbol === symbol)?.openedAt
   const asked = openedAt()
   if (asked === undefined) throw new Error(`No position in ${symbol}`)
   const run = () => {
     // Another tab can replace the position while a price is on its way.
     if (openedAt() !== asked) throw new Error(`The ${symbol} position changed; read the account again`)
-    return done(action === 'close' ? close(symbol) : action === 'reverse' ? reverse(symbol) : protect(symbol, levels(args)))
+    return done(desk, action === 'close' ? close(symbol) : action === 'reverse' ? reverse(symbol) : protect(symbol, levels(args)))
   }
-  return priced(symbol, run)
+  return practice ? run() : priced(symbol, run)
 }
 
 export function paperAccount(args: Args): unknown {
@@ -182,7 +177,14 @@ export function paperAccount(args: Args): unknown {
     ...(commission === undefined ? {} : { commission }),
   }
   if (action === 'settings' && startingBalance !== undefined) throw new Error('A new starting_balance needs a reset')
-  return done(action === 'reset' ? reset(settings) : configure(settings))
+  return done(liveDesk, action === 'reset' ? liveDesk.reset(settings) : liveDesk.configure(settings))
+}
+
+/** The practice account of a replaying chart. */
+export function practiceOf(paneId: string | undefined): Practice {
+  const practice = paneId === undefined ? undefined : practices.get(paneId)
+  if (!practice) throw new Error('No replay is running on this chart; start one with the replay tool first')
+  return practice
 }
 
 /** The journal as the assistant reads it: everything but the pictures. */
