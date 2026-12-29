@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { ChatEvent, ChatMessage } from '@openview/shared'
+import { describeCall } from './describe.ts'
 
 const TOOL_PREFIX = 'mcp__openview__'
 const MAX_RUNS = 2
@@ -45,6 +46,7 @@ interface Block {
   id?: string
   name?: string
   tool_use_id?: string
+  input?: unknown
   is_error?: boolean
 }
 
@@ -162,7 +164,7 @@ export function claudeCode(options: {
               if (block.type === 'tool_use' && block.id && block.name) {
                 const name = block.name.replace(TOOL_PREFIX, '')
                 names.set(block.id, name)
-                emit({ type: 'tool', id: block.id, name, status: 'running' })
+                emit({ type: 'tool', id: block.id, name, status: 'running', detail: describeCall(block.input) })
               } else if (block.type === 'tool_result' && block.tool_use_id) {
                 const name = names.get(block.tool_use_id)
                 if (!name) continue

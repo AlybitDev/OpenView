@@ -229,7 +229,7 @@ describe('ChatGPT requests', () => {
     let text = ''
     const turn = await talk.next((delta) => (text += delta), new AbortController().signal)
     expect(text).toBe('ok')
-    expect(turn.calls).toEqual([{ id: 'c1', name: 'draw', args: { a: 1 } }])
+    expect(turn.calls).toEqual([{ id: 'c1', name: 'draw', args: { a: 1 }, textAt: 2 }])
     talk.addResults([{ id: 'c1', text: 'done', isError: false }])
     await talk.next(() => {}, new AbortController().signal)
     expect(bodies[0]).toMatchObject({ store: false, stream: true, instructions: 'sys', tools: [{ type: 'namespace', name: 'openview' }] })

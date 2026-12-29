@@ -16,6 +16,8 @@ export interface ToolCall {
   name: string
   /** Parsed JSON arguments; `null` when the model wrote invalid JSON. */
   args: unknown
+  /** How much of this turn's text came before the call. */
+  textAt?: number
 }
 
 export interface Turn {
@@ -164,16 +166,20 @@ function anthropic(base: string, key: string, model: string, send: Fetch): Provi
           const blocks: Json[] = []
           const inputs = new Map<number, string>()
           let stop = ''
+          let written = 0
+          const starts = new Map<number, number>()
           for await (const event of sseData(body)) {
             const index = event.index as number
             if (event.type === 'content_block_start') {
               blocks[index] = { ...(event.content_block as Json) }
+              starts.set(index, written)
             } else if (event.type === 'content_block_delta') {
               const delta = event.delta as Record<string, string>
               const block = blocks[index]
               if (!block) continue
               if (delta.type === 'text_delta') {
                 block.text = `${String(block.text ?? '')}${delta.text}`
+                written += delta.text?.length ?? 0
                 onText(delta.text ?? '')
               } else if (delta.type === 'input_json_delta') {
                 inputs.set(index, (inputs.get(index) ?? '') + (delta.partial_json ?? ''))
@@ -194,7 +200,7 @@ function anthropic(base: string, key: string, model: string, send: Fetch): Provi
             if (block.type !== 'tool_use') return
             const args = parseArgs(inputs.get(index) ?? '')
             block.input = args ?? {}
-            calls.push({ id: String(block.id), name: String(block.name), args })
+            calls.push({ id: String(block.id), name: String(block.name), args, textAt: starts.get(index) })
           })
           messages.push({ role: 'assistant', content: blocks.filter(Boolean) })
           // Tool calls in a cut-off reply may be incomplete, so none are run.
@@ -243,7 +249,7 @@ function openai(base: string, key: string | undefined, model: string, send: Fetc
           )
           let text = ''
           let stop = ''
-          const pending: { id: string; name: string; json: string }[] = []
+          const pending: { id: string; name: string; json: string; textAt: number }[] = []
           for await (const event of sseData(body)) {
             const choice = (event.choices as Json[] | undefined)?.[0]
             if (!choice) continue
@@ -256,7 +262,7 @@ function openai(base: string, key: string | undefined, model: string, send: Fetc
               onText(delta.content)
             }
             for (const part of delta.tool_calls ?? []) {
-              const slot = (pending[part.index ?? 0] ??= { id: '', name: '', json: '' })
+              const slot = (pending[part.index ?? 0] ??= { id: '', name: '', json: '', textAt: text.length })
               slot.id ||= part.id ?? ''
               slot.name ||= part.function?.name ?? ''
               slot.json += part.function?.arguments ?? ''
@@ -283,7 +289,7 @@ function openai(base: string, key: string | undefined, model: string, send: Fetc
               : {}),
           })
           return {
-            calls: calls.map((c) => ({ id: c.id, name: c.name, args: parseArgs(c.json) })),
+            calls: calls.map((c) => ({ id: c.id, name: c.name, args: parseArgs(c.json), textAt: c.textAt })),
             ...(finished ? {} : { problem: stop === 'length' ? CUT_OFF : UNFINISHED }),
           }
         },

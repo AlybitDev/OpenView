@@ -90,14 +90,18 @@ export function chatGptProvider(auth: ChatGptAuth, model: string, send: typeof f
           }
           const calls: ToolCall[] = []
           let completed = false
+          let written = 0
           for await (const event of sseData(response.body)) {
             if (event.type === 'response.output_text.delta' || event.type === 'response.refusal.delta') {
-              onText(String(event.delta ?? ''))
+              const delta = String(event.delta ?? '')
+              written += delta.length
+              onText(delta)
             } else if (event.type === 'response.output_item.done') {
               const item = event.item as Json
               input.push(item)
               if (item.type === 'function_call') {
-                calls.push({ id: String(item.call_id), name: String(item.name), args: parseArgs(String(item.arguments ?? '')) })
+                const args = parseArgs(String(item.arguments ?? ''))
+                calls.push({ id: String(item.call_id), name: String(item.name), args, textAt: written })
               }
             } else if (event.type === 'response.completed') {
               completed = true
