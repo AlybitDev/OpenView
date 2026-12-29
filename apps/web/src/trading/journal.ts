@@ -33,6 +33,8 @@ export interface Trade {
   reason?: string
   /** A small picture of the chart at the entry. */
   image?: string
+  /** When the journal first saw it; a replayed trade's own times are long past. */
+  savedAt?: number
   /** What it takes to go on once the account has dropped the trade's first fills. */
   tally?: { last: string; inQty: number; outQty: number }
 }

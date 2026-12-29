@@ -29,7 +29,7 @@ import { isLevels, MAX_LEVELS } from './levels'
 import { isPicture, MAX_TABLE_TEXT } from './picture'
 import { isDrawingKind, TOOLS } from '../chart/drawing/registry'
 import { lookOf, templateStore } from './templateStore'
-import { describeJournal, describePaper, journalNote, paperAccount, paperOrder, paperPosition } from './agentPaper'
+import { describeJournal, describePaper, journalNote, practiceOf, paperAccount, paperOrder, paperPosition } from './agentPaper'
 import { THEMES, themeStore } from './theme'
 import { normaliseLayoutName, removeSavedLayout, saveNamedLayout, type SavedLayout } from './savedLayouts'
 import { normaliseSymbol } from './watchlistStore'
@@ -145,6 +145,9 @@ function chartIndex(value: unknown, app: AgentApp): number {
   if (!app.charts[index]) throw new Error(`There is no chart ${String(value)}; ${app.charts.length} open.`)
   return index
 }
+
+/** The replay being practised on, on the chart named or the active one. */
+const practiceAt = (args: Args, app: AgentApp) => practiceOf(app.charts[chartIndex(args.chart, app)]?.id)
 
 function checkCount(count: number): void {
   if (!(LAYOUT_COUNTS as readonly number[]).includes(count)) {
@@ -407,11 +410,11 @@ const ACTIONS: Record<WorkspaceAction, Handler> = {
 
   set_indicators: setIndicators,
 
-  get_paper: () => describePaper(),
+  get_paper: (args, app) => describePaper(args.practice ? practiceAt(args, app).desk : undefined),
   get_journal: (args) => describeJournal(args),
   journal_note: journalNote,
-  paper_order: paperOrder,
-  paper_position: paperPosition,
+  paper_order: (args, app) => paperOrder(args, args.practice ? practiceAt(args, app) : undefined),
+  paper_position: (args, app) => paperPosition(args, args.practice ? practiceAt(args, app) : undefined),
   paper_account: paperAccount,
 
   set_theme(args) {

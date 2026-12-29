@@ -26,12 +26,20 @@ const isTrade = (value: unknown): value is Trade => {
   )
 }
 
-const trim = (trades: readonly Trade[], images: number): Trade[] =>
-  trades.slice(0, MAX_TRADES).map((trade, i) => {
-    if (i < images || trade.image === undefined) return trade
+const savedAt = (trade: Trade) => trade.savedAt ?? trade.openedAt
+
+/** Keeps the trades saved most recently, in the order given; `images` of them keep their picture. */
+function trim(trades: readonly Trade[], images: number, limit = MAX_TRADES): Trade[] {
+  const newest = [...trades].sort((a, b) => savedAt(b) - savedAt(a)).slice(0, limit)
+  const rank = new Map(newest.map((trade, i) => [trade, i]))
+  return trades.flatMap((trade) => {
+    const i = rank.get(trade)
+    if (i === undefined) return []
+    if (i < images || trade.image === undefined) return [trade]
     const { image: _dropped, ...rest } = trade
-    return rest
+    return [rest]
   })
+}
 
 export function createJournalStore(storage: () => StorageLike | null) {
   let raw: string | null = null
@@ -77,9 +85,15 @@ export function createJournalStore(storage: () => StorageLike | null) {
     const gone = new Set(removed())
     const next = changed.filter((trade) => !gone.has(trade.id))
     if (next.length === before.length && next.every((trade, i) => trade === before[i])) return
-    trades = trim(next, MAX_IMAGES)
+    const known = new Set(before.map((trade) => trade.id))
+    // Later than anything saved, even within the same millisecond.
+    const stamp = before.reduce((latest, trade) => Math.max(latest, savedAt(trade) + 1), Date.now())
+    trades = trim(
+      next.map((trade) => (known.has(trade.id) ? trade : { ...trade, savedAt: stamp })),
+      MAX_IMAGES,
+    )
     // Full storage gives up pictures first, then the oldest trades.
-    for (const attempt of [trades, trim(trades, 5), trim(trades, 0), trim(trades, 0).slice(0, 50)]) {
+    for (const attempt of [trades, trim(trades, 5), trim(trades, 0), trim(trades, 0, 50)]) {
       try {
         const text = JSON.stringify(attempt)
         storage()?.setItem(KEY, text)

@@ -1,6 +1,10 @@
 import type { Candle, Interval } from '@openview/shared'
 import { pointedDrawing, pointedRange, type Pointed } from '../data/pointing'
 import { PickOverlay } from './PickOverlay'
+import { PracticeBar } from './PracticeBar'
+import { keepJournal } from '../trading/journalKeeper'
+import { createPractice, practices, type Practice } from '../trading/practice'
+import { paperStore } from '../trading/store'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type { ChartController, MagnetMode, Tool } from '../chart/controller'
 import type { Drawing } from '../chart/drawing/types'
@@ -102,6 +106,8 @@ interface ChartPaneProps {
   /** Set while the user is showing the assistant what they mean. */
   onPick?: (pointed: Pointed) => void
   onPickCancel: () => void
+  /** Ask the assistant to go over a practice session. Absent while none can. */
+  onCoach?: (session: string) => void
   onTrade: (side: 'buy' | 'sell') => void
 }
 
@@ -134,6 +140,7 @@ export function ChartPane({
   onToolDone,
   onPick,
   onPickCancel,
+  onCoach,
   onTrade,
 }: ChartPaneProps) {
   const { candles, loading, loadingHistory, error, stream, loadOlderUntil, cancelHistory, reload } =
@@ -153,6 +160,10 @@ export function ChartPane({
   const [controller, setController] = useState<ChartController | null>(null)
   const [replay, setReplay] = useState<ReplayState | null>(null)
   const [replayCandles, setReplayCandles] = useState<Candle[]>([])
+
+  const [practice, setPractice] = useState<Practice | null>(null)
+  /** A finished session that traded, offered for review. */
+  const [debrief, setDebrief] = useState<string | null>(null)
 
   const attach = useCallback(
     (next: ChartController | null) => {
@@ -209,12 +220,36 @@ export function ChartPane({
     return () => window.clearInterval(timer)
   }, [replayPlaying, replaySpeed, replayCandles.length])
 
+  const cursor = replay?.cursor
+  useEffect(() => {
+    if (practice && cursor !== undefined) practice.advance(cursor)
+  }, [practice, cursor])
+
+  useEffect(() => {
+    if (!practice || !controller) return
+    const forget = practices.set(paneId, practice)
+    const stop = keepJournal(practice.desk.store, {
+      mode: 'replay',
+      session: practice.session,
+      clock: practice.clock,
+      chartFor: () => controller,
+    })
+    return () => {
+      // Closed first, so the journal writes down how it ended.
+      practice.finish()
+      forget()
+      stop()
+    }
+  }, [practice, controller, paneId])
+
   function beginReplay() {
     if (candles.length < 2) return
     const start = startReplay(candles.length)
     if (!start) return
     setReplayCandles(candles)
     setReplay(start)
+    setPractice(createPractice(symbol, candles, start.cursor, paperStore.get()))
+    setDebrief(null)
     setPreset(null)
     setHover(null)
     liveViewRef.current = controller?.currentView ?? null
@@ -222,6 +257,8 @@ export function ChartPane({
   }
 
   function stopReplay() {
+    if (practice && practice.desk.store.get().fills.length > 0) setDebrief(practice.session)
+    setPractice(null)
     setReplay(null)
     setReplayCandles([])
     setHover(null)
@@ -397,6 +434,36 @@ export function ChartPane({
           }}
           onDrawing={(drawing) => onPick(pointedDrawing(symbol, interval, drawing))}
         />
+      )}
+
+      {controller && replay && practice && (
+        <>
+          <TradeOverlay symbol={symbol} controller={controller} desk={practice.desk} />
+          <PracticeBar
+            key={practice.session}
+            practice={practice}
+            cursor={replay.cursor}
+            {...(onCoach ? { onReview: () => onCoach(practice.session) } : {})}
+          />
+        </>
+      )}
+
+      {!replay && debrief && onCoach && (
+        <div className="practice-debrief" role="status">
+          <span>Practice over. Want your entries, exits and stops reviewed?</span>
+          <button
+            type="button"
+            onClick={() => {
+              onCoach(debrief)
+              setDebrief(null)
+            }}
+          >
+            Coach me
+          </button>
+          <button type="button" onClick={() => setDebrief(null)}>
+            No thanks
+          </button>
+        </div>
       )}
 
       {shown.length > 0 && (

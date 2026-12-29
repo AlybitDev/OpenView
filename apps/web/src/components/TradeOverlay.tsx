@@ -1,8 +1,7 @@
-import { useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
+import { useEffect, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
 import type { ChartController } from '../chart/controller'
-import { usePaperAccount, usePaperPrices } from '../hooks/usePaperTrading'
 import { formatAdaptive, formatSignedPrice } from '../lib/format'
-import { cancel, close, modify, protect, reverse } from '../trading/account'
+import { liveDesk, type Desk } from '../trading/account'
 import { unrealized } from '../trading/engine'
 import { Icon } from './Icon'
 import './TradeOverlay.css'
@@ -21,9 +20,19 @@ interface Line {
 }
 
 /** The chart's own position and working orders, drawn as lines that can be dragged. */
-export function TradeOverlay({ symbol, controller }: { symbol: string; controller: ChartController }): ReactElement | null {
-  const account = usePaperAccount()
-  const prices = usePaperPrices()
+export function TradeOverlay({
+  symbol,
+  controller,
+  desk = liveDesk,
+}: {
+  symbol: string
+  controller: ChartController
+  /** Bar replay trades on a practice account. */
+  desk?: Desk
+}): ReactElement | null {
+  const { cancel, close, modify, protect, reverse } = desk
+  const account = useSyncExternalStore(desk.store.subscribe, desk.store.get)
+  const prices = useSyncExternalStore(desk.priceStore.subscribe, desk.priceStore.get)
   const position = account.positions.find((candidate) => candidate.symbol === symbol)
   const orders = account.orders.filter((order) => order.symbol === symbol)
   const [drag, setDrag] = useState<{ key: string; price: number } | null>(null)

@@ -291,6 +291,7 @@ function workspaceTools(): Tool[] {
   const text = { type: 'string' }
   const numberOrNull = { type: ['number', 'null'] }
   const flag = { type: 'boolean' }
+  const practice = { type: 'boolean', description: 'Use the practice account of a chart in bar replay, priced by the bars shown.' }
   const number = { type: 'number' }
   const texts = { type: 'array', items: text }
   const choice = (...values: string[]) => ({ type: 'string', enum: values })
@@ -381,7 +382,10 @@ function workspaceTools(): Tool[] {
         clear: flag,
       },
     ),
-    tool('get_paper', 'The paper (simulated) trading account: funds, positions, working orders and recent trades.', {}),
+    tool('get_paper', 'The paper (simulated) trading account: funds, positions, working orders and recent trades.', {
+      practice,
+      chart,
+    }),
     tool(
       'get_journal',
       'The paper trade journal: each trade with its reason, exit and how the stop moved, plus win rate and habits. Use it to review the user’s trading. Returns 30 trades, newest first; pass offset for older ones.',
@@ -405,13 +409,22 @@ function workspaceTools(): Tool[] {
         take_profit: numberOrNull,
         stop_loss: numberOrNull,
         reason: { type: 'string', description: 'Why the trade is taken, for the journal.' },
+        practice,
+        chart,
       },
       ['action'],
     ),
     tool(
       'paper_position',
       'Close or reverse a simulated position, or set its take profit and stop loss (null removes one).',
-      { action: choice('close', 'reverse', 'protect'), symbol: symbolProperty, take_profit: numberOrNull, stop_loss: numberOrNull },
+      {
+        action: choice('close', 'reverse', 'protect'),
+        symbol: symbolProperty,
+        take_profit: numberOrNull,
+        stop_loss: numberOrNull,
+        practice,
+        chart,
+      },
       ['action', 'symbol'],
     ),
     tool(
